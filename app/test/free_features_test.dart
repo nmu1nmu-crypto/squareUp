@@ -123,11 +123,11 @@ void main() {
     );
   });
 
-  testWidgets('profile: edit name, everything free', (tester) async {
+  testWidgets('profile: edit name', (tester) async {
     final repo = await start(tester);
     await tester.tap(find.text('Profile'));
     await tester.pumpAndSettle();
-    expect(find.text('Everything is free'), findsOneWidget);
+    expect(find.text('Everything is free'), findsNothing);
     await tester.tap(find.byKey(const Key('edit-name')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('name-field')), 'Naeem');

@@ -263,8 +263,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 14),
-                const _FreeCard(),
                 const _Section('Preferences'),
                 _Group(
                   children: [
@@ -467,89 +465,6 @@ class _RowIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => CategoryTile(icon, color, size: 38);
-}
-
-/// Where other apps sell an upgrade: everything here is included.
-class _FreeCard extends StatelessWidget {
-  const _FreeCard();
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    const features = [
-      'Unlimited expenses and groups',
-      'Currency conversion',
-      'Receipt photos',
-      'Split by items',
-      'Spending charts',
-      'Expense search',
-      'Saved default splits',
-    ];
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [SquaredColors.green, SquaredColors.greenDark],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Everything is free',
-            style: text.titleLarge?.copyWith(color: Colors.white),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            'No subscriptions, no ads, no limits.',
-            style: text.bodyMedium?.copyWith(
-              color: Colors.white.withValues(alpha: 0.85),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              for (final f in features)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.16),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.check_rounded,
-                        size: 14,
-                        color: Colors.white,
-                      ),
-                      const SizedBox(width: 4),
-                      Flexible(
-                        child: Text(
-                          f,
-                          style: text.labelMedium?.copyWith(
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 class _EditNameDialog extends StatefulWidget {
