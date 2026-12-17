@@ -1,0 +1,46 @@
+name: Create Android upload key (run once)
+
+# Generates the key that signs Android builds before they go to Google Play.
+# Run it once by hand, download the "android-upload-key" artifact, and copy
+# the two values in it into GitHub secrets (docs/RELEASING.md, step A2).
+# Then delete the artifact. Google Play re-signs apps with its own key (Play
+# App Signing), so if this upload key is ever lost it can be reset in Play
+# Console.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  create:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Generate the key
+        run: |
+          mkdir -p out
+          password="$(openssl rand -base64 33 | tr -d '/+=' | head -c 32)"
+          keytool -genkeypair -v -keystore out/upload-keystore.jks \
+            -storetype JKS -keyalg RSA -keysize 2048 -validity 10000 \
+            -alias upload -storepass "$password" -keypass "$password" \
+            -dname "CN=squareUp" >/dev/null 2>&1
+          {
+            echo "Add these two GitHub secrets, then delete this artifact."
+            echo
+            echo "ANDROID_KEYSTORE_PASSWORD"
+            echo "$password"
+            echo
+            echo "ANDROID_KEYSTORE_BASE64"
+            base64 -w0 out/upload-keystore.jks
+            echo
+          } > out/android-upload-key.txt
+          rm out/upload-keystore.jks
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-upload-key
+          path: out/android-upload-key.txt
+          retention-days: 1

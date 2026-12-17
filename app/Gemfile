@@ -1,0 +1,4 @@
+source "https://rubygems.org"
+
+# Used by the release workflows in .github/workflows (see docs/RELEASING.md).
+gem "fastlane", "~> 2.229"

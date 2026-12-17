@@ -1,0 +1,116 @@
+name: Android to Google Play
+
+# Builds a signed Android App Bundle (.aab). Every run keeps it as a
+# downloadable artifact; once the Play secret is set it is also uploaded to
+# the Play internal testing track. Runs on every push to main, or by hand from
+# the Actions tab. Linux runners, so it costs nothing extra. Setup:
+# docs/RELEASING.md.
+
+on:
+  push:
+    branches: [main]
+    paths: ["app/**", "packages/**", ".github/workflows/android-play.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: android-play
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: app
+    env:
+      BUNDLE_GEMFILE: ${{ github.workspace }}/app/Gemfile
+    steps:
+      - name: Check the Android secrets are set
+        id: secrets
+        working-directory: ${{ github.workspace }}
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ]; then
+            echo "::warning::Skipping. Set ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD first (run the 'Create Android upload key' workflow; see docs/RELEASING.md)"
+            echo "sign=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "sign=true" >> "$GITHUB_OUTPUT"
+          fi
+          if [ -z "$PLAY_SERVICE_ACCOUNT_JSON" ]; then
+            echo "::notice::PLAY_SERVICE_ACCOUNT_JSON is not set, so the .aab is only saved as an artifact, not uploaded to Play."
+            echo "upload=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "upload=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.secrets.outputs.sign == 'true'
+
+      - uses: actions/setup-java@v4
+        if: steps.secrets.outputs.sign == 'true'
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: subosito/flutter-action@v2
+        if: steps.secrets.outputs.sign == 'true'
+        with:
+          channel: stable
+          cache: true
+
+      - name: Write the upload key
+        if: steps.secrets.outputs.sign == 'true'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/upload-keystore.jks
+          cat > android/key.properties <<PROPS
+          storeFile=upload-keystore.jks
+          storePassword=$ANDROID_KEYSTORE_PASSWORD
+          keyPassword=$ANDROID_KEYSTORE_PASSWORD
+          keyAlias=upload
+          PROPS
+
+      - name: Build the app bundle
+        if: steps.secrets.outputs.sign == 'true'
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          flutter pub get
+          flutter build appbundle --release \
+            --build-number=${{ github.run_number }} \
+            --dart-define=SUPABASE_URL="$SUPABASE_URL" \
+            --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY"
+
+      - uses: actions/upload-artifact@v4
+        if: steps.secrets.outputs.sign == 'true'
+        with:
+          name: squareUp-android-${{ github.run_number }}
+          path: app/build/app/outputs/bundle/release/app-release.aab
+          retention-days: 30
+
+      - uses: ruby/setup-ruby@v1
+        if: steps.secrets.outputs.upload == 'true' && steps.secrets.outputs.sign == 'true'
+        with:
+          ruby-version: "3.4"
+          bundler-cache: true
+          working-directory: app
+
+      - name: Upload to Google Play
+        if: steps.secrets.outputs.upload == 'true' && steps.secrets.outputs.sign == 'true'
+        working-directory: app/android
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          PLAY_RELEASE_STATUS: ${{ vars.PLAY_RELEASE_STATUS || 'draft' }}
+        run: bundle exec fastlane android upload
+
+      - name: Remove the upload key
+        if: always()
+        working-directory: ${{ github.workspace }}
+        run: rm -f app/android/upload-keystore.jks app/android/key.properties
