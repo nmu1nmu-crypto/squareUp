@@ -1,14 +1,21 @@
 # Builds squareUp for iOS and uploads it to TestFlight.
 #
-# Signing is fully automatic: Xcode uses the App Store Connect API key to
-# create the provisioning profile and to sign with Apple's cloud-managed
-# distribution certificate, so no certificates live in this repository or in
-# GitHub secrets. That needs an API key with the Admin role.
+# Signing needs nothing stored in the repo or in GitHub secrets beyond the App
+# Store Connect API key. Each run:
+#   1. creates a fresh Apple Distribution certificate (private key lives only
+#      in a temporary keychain on the CI machine) and an App Store profile,
+#   2. signs and uploads the build,
+#   3. revokes that certificate and deletes the profile again.
+# Revoking a distribution certificate does not affect builds already uploaded
+# to TestFlight or the App Store; Apple re-signs those. It does need one free
+# distribution certificate slot on the team while the build runs.
 #
 # Environment (set by .github/workflows/ios-testflight.yml):
-#   ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_PATH  App Store Connect API key
+#   ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_PATH  App Store Connect API key (Admin)
 #   APPLE_TEAM_ID                            10-character Apple team ID
 #   APP_BUNDLE_ID                            defaults to app.squareup.split
+
+require "securerandom"
 
 opt_out_usage
 
@@ -16,6 +23,7 @@ default_platform(:ios)
 
 BUNDLE_ID = ENV.fetch("APP_BUNDLE_ID", "app.squareup.split")
 APP_NAME = "squareUp"
+CAPABILITY = Spaceship::ConnectAPI::BundleIdCapability
 
 platform :ios do
   before_all do
@@ -26,17 +34,32 @@ platform :ios do
     )
   end
 
-  desc "Register the bundle ID and check the App Store Connect app record exists"
+  desc "Register the bundle ID and its capabilities, and check the app record exists"
   lane :prepare do
-    if Spaceship::ConnectAPI::BundleId.find(BUNDLE_ID)
+    bundle_id = Spaceship::ConnectAPI::BundleId.find(BUNDLE_ID)
+    if bundle_id
       UI.message("Bundle ID #{BUNDLE_ID} is registered")
     else
-      Spaceship::ConnectAPI::BundleId.create(
+      bundle_id = Spaceship::ConnectAPI::BundleId.create(
         name: APP_NAME,
         identifier: BUNDLE_ID,
         platform: "IOS",
       )
       UI.success("Registered bundle ID #{BUNDLE_ID}")
+    end
+
+    # Sign in with Apple (Runner.entitlements) must be enabled on the App ID,
+    # or the App Store profile won't carry the entitlement.
+    has_siwa = bundle_id.get_capabilities.any? { |c| c.is_type?(CAPABILITY::Type::APPLE_ID_AUTH) }
+    unless has_siwa
+      bundle_id.create_capability(
+        CAPABILITY::Type::APPLE_ID_AUTH,
+        settings: [{
+          key: CAPABILITY::Settings::APPLE_ID_AUTH_APP_CONSENT,
+          options: [{ key: CAPABILITY::Options::PRIMARY_APP_CONSENT }],
+        }],
+      )
+      UI.success("Enabled Sign in with Apple on #{BUNDLE_ID}")
     end
 
     unless Spaceship::ConnectAPI::App.find(BUNDLE_ID)
@@ -53,19 +76,58 @@ platform :ios do
     prepare
 
     team_id = ENV.fetch("APPLE_TEAM_ID")
-    auth = [
-      "-allowProvisioningUpdates",
-      "-authenticationKeyPath #{ENV.fetch('ASC_KEY_PATH')}",
-      "-authenticationKeyID #{ENV.fetch('ASC_KEY_ID')}",
-      "-authenticationKeyIssuerID #{ENV.fetch('ASC_ISSUER_ID')}",
-    ].join(" ")
+    keychain_name = "squareup_ci"
+    keychain_password = SecureRandom.hex(16)
+    create_keychain(
+      name: keychain_name,
+      password: keychain_password,
+      default_keychain: true,
+      unlock: true,
+      timeout: 3600,
+      lock_when_sleeps: false,
+    )
+    keychain_path = File.expand_path("~/Library/Keychains/#{keychain_name}-db")
 
-    # Each fresh CI machine makes Xcode create a throwaway Apple Development
-    # certificate. Note which ones exist now so the new one can be revoked
-    # afterwards instead of piling up on the account.
-    dev_cert_ids = development_certificate_ids
-
+    cert_id = nil
+    profile_name = nil
     begin
+      begin
+        get_certificates(
+          development: false,
+          generate_apple_certs: true,
+          force: true,
+          keychain_path: keychain_path,
+          keychain_password: keychain_password,
+          output_path: File.expand_path("~/ci-signing"),
+        )
+      rescue StandardError => e
+        UI.user_error!(
+          "Could not create a distribution certificate: #{e.message}\n" \
+          "If the team already has the maximum number of Apple Distribution " \
+          "certificates, revoke an unused one at " \
+          "https://developer.apple.com/account/resources/certificates/list and run again."
+        )
+      end
+      cert_id = lane_context[SharedValues::CERT_CERTIFICATE_ID]
+
+      get_provisioning_profile(
+        app_identifier: BUNDLE_ID,
+        cert_id: cert_id,
+        force: true,
+        output_path: File.expand_path("~/ci-signing"),
+      )
+      profile_name = lane_context[SharedValues::SIGH_NAME]
+
+      update_code_signing_settings(
+        path: "Runner.xcodeproj",
+        targets: ["Runner"],
+        use_automatic_signing: false,
+        team_id: team_id,
+        bundle_identifier: BUNDLE_ID,
+        code_sign_identity: "Apple Distribution",
+        profile_name: profile_name,
+      )
+
       build_app(
         workspace: File.exist?("Runner.xcworkspace") ? "Runner.xcworkspace" : nil,
         project: File.exist?("Runner.xcworkspace") ? nil : "Runner.xcodeproj",
@@ -73,46 +135,41 @@ platform :ios do
         configuration: "Release",
         export_method: "app-store",
         export_team_id: team_id,
-        export_options: { signingStyle: "automatic", teamID: team_id },
-        xcargs: "#{auth} DEVELOPMENT_TEAM=#{team_id} CODE_SIGN_STYLE=Automatic",
-        export_xcargs: auth,
+        export_options: {
+          signingStyle: "manual",
+          teamID: team_id,
+          provisioningProfiles: { BUNDLE_ID => profile_name },
+        },
         output_directory: "../build/ios/ipa",
         output_name: "squareUp.ipa",
         clean: true,
       )
-    ensure
-      revoke_new_development_certificates(dev_cert_ids)
-    end
 
-    upload_to_testflight(
-      ipa: "../build/ios/ipa/squareUp.ipa",
-      app_identifier: BUNDLE_ID,
-      # Processing takes 10-30 minutes; don't pay for a Mac to sit and wait.
-      # Builds reach internal testers automatically once processed.
-      skip_waiting_for_build_processing: true,
-    )
+      upload_to_testflight(
+        ipa: "../build/ios/ipa/squareUp.ipa",
+        app_identifier: BUNDLE_ID,
+        # Processing takes 10-30 minutes; don't pay for a Mac to sit and wait.
+        # Builds reach internal testers automatically once processed.
+        skip_waiting_for_build_processing: true,
+      )
+    ensure
+      clean_up_signing(cert_id, profile_name)
+      delete_keychain(name: keychain_name) if File.exist?(keychain_path)
+    end
   end
 end
 
-DEV_CERT_TYPES = "DEVELOPMENT,IOS_DEVELOPMENT"
-
-def development_certificate_ids
-  Spaceship::ConnectAPI::Certificate.all(filter: { certificateType: DEV_CERT_TYPES }).map(&:id)
-rescue StandardError => e
-  UI.important("Could not list certificates: #{e.message}")
-  nil
-end
-
-def revoke_new_development_certificates(before)
-  return if before.nil?
-
-  Spaceship::ConnectAPI::Certificate
-    .all(filter: { certificateType: DEV_CERT_TYPES })
-    .reject { |cert| before.include?(cert.id) }
-    .each do |cert|
-      cert.delete!
-      UI.message("Revoked temporary CI certificate #{cert.name} (#{cert.id})")
+def clean_up_signing(cert_id, profile_name)
+  if profile_name
+    Spaceship::ConnectAPI::Profile.all(filter: { name: profile_name }).each do |profile|
+      profile.delete!
+      UI.message("Deleted CI provisioning profile #{profile_name}")
     end
+  end
+  if cert_id
+    Spaceship::ConnectAPI::Certificate.get(certificate_id: cert_id).delete!
+    UI.message("Revoked CI distribution certificate #{cert_id}")
+  end
 rescue StandardError => e
-  UI.important("Could not clean up CI certificates: #{e.message}")
+  UI.important("Could not clean up CI signing assets: #{e.message}")
 end
