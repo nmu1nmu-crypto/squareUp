@@ -98,6 +98,9 @@ jobs:
 
       - name: Sign and upload to TestFlight
         working-directory: app/ios
+        env:
+          IOS_DIST_CERT_P12: ${{ secrets.IOS_DIST_CERT_P12 }}
+          IOS_DIST_CERT_PASSWORD: ${{ secrets.IOS_DIST_CERT_PASSWORD }}
         run: bundle exec fastlane ios beta
 
       - name: Remove the API key

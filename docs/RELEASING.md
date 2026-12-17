@@ -9,6 +9,7 @@ TestFlight (iPhone) and Google Play internal testing (Android).
 | `iOS to TestFlight` | Builds, signs and uploads to TestFlight | macOS |
 | `Android to Google Play` | Builds a signed `.aab`, keeps it as a download, uploads to Play internal testing | Linux |
 | `Create Android upload key (run once)` | Makes the Android signing key | Linux |
+| `Create iOS signing certificate (run once a year)` | Makes a lasting Apple Distribution certificate | Linux |
 
 App ID on both stores: **`app.squareup.split`** (permanent once registered).
 
@@ -46,6 +47,15 @@ Paste values exactly, with nothing added.
    make a group, add yourself, and turn on automatic distribution. Install
    Apple's TestFlight app on your iPhone and accept the invite. Every later
    build then arrives automatically.
+
+8. **Stop the "certificate revoked" emails (optional, recommended).** Until
+   this is done, each iOS build makes a temporary signing certificate and
+   revokes it afterwards, and Apple emails you about it. It's harmless, but
+   noisy. Actions › Create iOS signing certificate › Run workflow. Download
+   the `ios-signing-certificate` artifact, copy the two values in it into
+   GitHub secrets `IOS_DIST_CERT_PASSWORD` and `IOS_DIST_CERT_P12`, then
+   delete the artifact. The certificate lasts a year; Apple emails before it
+   expires, and you run the workflow again then.
 
 ## Android (Google Play)
 
