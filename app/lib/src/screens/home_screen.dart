@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:squared_core/squared_core.dart';
 
 import '../app_scope.dart';
+import '../auth/sign_in_screen.dart' show SquaredLogo;
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../theme.dart';
@@ -17,7 +18,10 @@ class HomeScreen extends StatelessWidget {
     final scope = AppScope.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: const Wordmark(),
+        title: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [SquaredLogo(size: 36), SizedBox(width: 10), Wordmark()],
+        ),
         actions: [
           IconButton(
             tooltip: 'Sign out',

@@ -126,41 +126,59 @@ class _SignInScreenState extends State<SignInScreen> {
   }
 }
 
-/// App mark: a dark emerald rounded square with "sU" (mint U).
+/// App icon ("Settled"): a white U with a mint square dropping into it, on
+/// deep green. Drawn in code so it stays sharp at any size.
 class SquaredLogo extends StatelessWidget {
   const SquaredLogo({super.key, this.size = 72});
   final double size;
 
   @override
   Widget build(BuildContext context) {
-    final style = TextStyle(
-      fontSize: size * 0.42,
-      fontWeight: FontWeight.w800,
-      height: 1,
-      letterSpacing: -1,
-    );
-    return Container(
-      width: size,
-      height: size,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: SquaredColors.emerald,
-        borderRadius: BorderRadius.circular(size * 0.3),
-      ),
-      child: Text.rich(
-        TextSpan(
-          children: [
-            TextSpan(
-              text: 's',
-              style: style.copyWith(color: Colors.white),
-            ),
-            TextSpan(
-              text: 'U',
-              style: style.copyWith(color: SquaredColors.mint),
-            ),
-          ],
-        ),
-      ),
+    return Semantics(
+      label: 'squareUp logo',
+      child: CustomPaint(size: Size.square(size), painter: _LogoPainter()),
     );
   }
+}
+
+class _LogoPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    // Geometry from the brand SVG (viewBox 0 0 100 100).
+    canvas.scale(size.width / 100);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(0, 0, 100, 100),
+        const Radius.circular(23),
+      ),
+      Paint()..color = SquaredColors.emeraldDeep,
+    );
+    final u = Path()
+      ..moveTo(30, 28)
+      ..lineTo(30, 52)
+      ..arcToPoint(
+        const Offset(70, 52),
+        radius: const Radius.circular(20),
+        clockwise: false,
+      )
+      ..lineTo(70, 28);
+    canvas.drawPath(
+      u,
+      Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 11
+        ..strokeCap = StrokeCap.round,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(42, 37, 16, 16),
+        const Radius.circular(3.5),
+      ),
+      Paint()..color = const Color(0xFF6EE7B7),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
