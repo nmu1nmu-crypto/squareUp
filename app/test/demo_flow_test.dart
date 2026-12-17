@@ -31,33 +31,109 @@ void main() {
     expect(find.text('incl. -€40.00'), findsOneWidget);
     expect(find.text('-£22.00'), findsWidgets);
     expect(find.text('+£110.00'), findsOneWidget);
+    // Totals cards: owed £124.67, owe £22.00.
+    expect(find.text('£124.67'), findsOneWidget);
+    expect(find.text('£22.00'), findsOneWidget);
+    // Payments involving me across groups.
+    await tester.scrollUntilVisible(find.text('Settle up made easy!'), 200);
+    expect(find.text('Settle up made easy!'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('House Bills'), -200);
 
     // Group screen with settle-up suggestions.
     await tester.tap(find.text('House Bills'));
     await tester.pumpAndSettle();
+    expect(find.text('3 members • Home'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Priya pays You'), 200);
     expect(find.text('Priya pays You'), findsOneWidget);
     expect(find.text('Sam pays You'), findsOneWidget);
+    await tester.ensureVisible(find.text('Mark as paid').first);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Mark as paid').first);
     await tester.pumpAndSettle();
-    expect(find.text('Priya paid You'), findsOneWidget);
     expect(find.text('Priya pays You'), findsNothing);
+    await tester.scrollUntilVisible(
+      find.text('Priya paid You'),
+      -200,
+      scrollable: find
+          .descendant(
+            of: find.byType(CustomScrollView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(find.text('Priya paid You'), findsOneWidget);
     // Let the "Recorded" snackbar go away.
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
 
-    // Add a £30 expense split equally three ways.
-    await tester.tap(find.text('Add expense'));
+    // Add a £30 expense split equally three ways, with a note.
+    await tester.tap(find.byKey(const Key('group-add-expense')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('amount')), '30');
     await tester.enterText(find.byKey(const Key('description')), 'Broadband');
     await tester.pumpAndSettle();
-    expect(find.text('£10.00'), findsNWidgets(3));
-    await tester.ensureVisible(find.byKey(const Key('save')));
+    expect(find.text('£10.00 each · 3 people'), findsOneWidget);
+    await tester.dragUntilVisible(
+      find.byKey(const Key('notes')),
+      find.byType(ListView),
+      const Offset(0, -300),
+    );
+    await tester.enterText(find.byKey(const Key('notes')), 'December bill');
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('save')));
     await tester.pumpAndSettle();
 
+    await tester.scrollUntilVisible(find.text('Broadband'), -200);
     expect(find.text('Broadband'), findsOneWidget);
+    await tester.tap(find.text('Broadband'));
+    await tester.pumpAndSettle();
+    expect(find.text('December bill'), findsOneWidget);
+    expect(find.text('You lent '), findsOneWidget);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Sam pays You'), 200);
     expect(find.text('Sam pays You'), findsOneWidget);
+
+    // Add someone to the group.
+    await tester.scrollUntilVisible(find.byKey(const Key('add-member')), -300);
+    await tester.tap(find.byKey(const Key('add-member')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('member-name')), 'Jo');
+    await tester.tap(find.byKey(const Key('member-add')));
+    await tester.pumpAndSettle();
+    expect(find.text('4 members • Home'), findsOneWidget);
+
+    // Activity tab shows the new expense; Profile has the settle currency.
+    await tester.tap(find.text('Activity'));
+    await tester.pumpAndSettle();
+    expect(find.text('Broadband'), findsOneWidget);
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('settle-currency')), findsOneWidget);
+  });
+
+  testWidgets('demo: create a group with a friend', (tester) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+
+    final auth = DemoAuthService()..enterDemo();
+    await tester.pumpWidget(
+      SquaredApp(auth: auth, repository: DemoRepository()),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Groups').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('new-group')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('group-name')), 'Ski 2027');
+    await tester.enterText(find.byKey(const Key('friend-name')), 'Mia');
+    await tester.tap(find.byKey(const Key('create-group')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Ski 2027'), findsOneWidget);
+    expect(find.text('2 members • Trip'), findsOneWidget);
+    expect(find.text('All settled up'), findsOneWidget);
   });
 }

@@ -10,7 +10,7 @@ class SoftCard extends StatelessWidget {
   const SoftCard({
     super.key,
     required this.child,
-    this.padding = const EdgeInsets.all(20),
+    this.padding = const EdgeInsets.all(16),
     this.onTap,
   });
 
@@ -22,7 +22,7 @@ class SoftCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(18),
         boxShadow: softShadow(context),
       ),
       child: Card(
@@ -66,39 +66,69 @@ class BalanceText extends StatelessWidget {
   }
 }
 
+const _avatarColors = <(Color, Color)>[
+  (Color(0xFFDDF3EA), Color(0xFF2C7A61)),
+  (Color(0xFFE3E8FF), Color(0xFF4F46E5)),
+  (Color(0xFFFFE8D6), Color(0xFFC2410C)),
+  (Color(0xFFFCE7EC), Color(0xFFBE185D)),
+  (Color(0xFFE0F2FE), Color(0xFF0369A1)),
+  (Color(0xFFFEF3C7), Color(0xFFB45309)),
+  (Color(0xFFEDE9FE), Color(0xFF6D28D9)),
+];
+
+/// Round avatar with the person's initials on a colour picked from their name.
 class MemberAvatar extends StatelessWidget {
-  const MemberAvatar(this.member, {super.key, this.radius = 18});
+  const MemberAvatar(
+    this.member, {
+    super.key,
+    this.radius = 18,
+    this.ring = false,
+  });
 
   final Member member;
   final double radius;
 
+  /// White ring, for avatars that overlap each other or a photo.
+  final bool ring;
+
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return CircleAvatar(
+    final (bg, fg) =
+        _avatarColors[member.name.codeUnits.fold(0, (a, b) => a + b) %
+            _avatarColors.length];
+    final avatar = CircleAvatar(
       radius: radius,
-      backgroundColor: member.isPlaceholder
-          ? scheme.surfaceContainerHighest
-          : scheme.primaryContainer,
+      backgroundColor: bg,
       child: Text(
         member.initials,
         style: TextStyle(
-          fontSize: radius * 0.7,
-          fontWeight: FontWeight.w600,
-          color: member.isPlaceholder
-              ? scheme.onSurfaceVariant
-              : scheme.onPrimaryContainer,
+          fontSize: radius * 0.72,
+          fontWeight: FontWeight.w700,
+          color: fg,
         ),
       ),
+    );
+    if (!ring) return avatar;
+    return Container(
+      padding: const EdgeInsets.all(2.5),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        shape: BoxShape.circle,
+      ),
+      child: avatar,
     );
   }
 }
 
-/// Square emoji (or initial) tile used for groups and categories.
-class EmojiTile extends StatelessWidget {
-  const EmojiTile(this.text, {super.key, this.size = 48});
+/// Rounded tile with a category's icon on a pale tint of its colour.
+class CategoryTile extends StatelessWidget {
+  const CategoryTile(this.icon, this.color, {super.key, this.size = 48});
 
-  final String text;
+  CategoryTile.of(Category c, {Key? key, double size = 48})
+    : this(c.icon, c.color, key: key, size: size);
+
+  final IconData icon;
+  final Color color;
   final double size;
 
   @override
@@ -108,12 +138,391 @@ class EmojiTile extends StatelessWidget {
       height: size,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.primaryContainer,
+        color: color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(size * 0.3),
       ),
-      child: Text(text, style: TextStyle(fontSize: size * 0.45)),
+      child: Icon(icon, color: color, size: size * 0.52),
     );
   }
+}
+
+/// Amount in a soft pill: mint for owed, rose for owe.
+class BalancePill extends StatelessWidget {
+  const BalancePill(this.money, {super.key});
+  final Money money;
+
+  @override
+  Widget build(BuildContext context) {
+    final zero = money.isZero;
+    final positive = money.isPositive;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      decoration: BoxDecoration(
+        color: zero
+            ? SquaredColors.line
+            : (positive ? SquaredColors.mint : SquaredColors.rose),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        zero ? 'settled' : (positive ? '+${money.format()}' : money.format()),
+        style: TextStyle(
+          fontWeight: FontWeight.w700,
+          fontSize: 14,
+          color: zero
+              ? SquaredColors.mutedInk
+              : (positive ? SquaredColors.greenDark : SquaredColors.owe),
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
+    );
+  }
+}
+
+/// Group cover: the group's photo, or illustrated art for its kind.
+class GroupCover extends StatelessWidget {
+  const GroupCover({
+    super.key,
+    required this.kind,
+    this.image,
+    this.borderRadius = BorderRadius.zero,
+  });
+
+  final GroupKind kind;
+  final ImageProvider? image;
+  final BorderRadius borderRadius;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: borderRadius,
+      child: image != null
+          ? Image(
+              image: image!,
+              fit: BoxFit.cover,
+              width: double.infinity,
+              height: double.infinity,
+              errorBuilder: (_, _, _) => _art(),
+            )
+          : _art(),
+    );
+  }
+
+  Widget _art() => CustomPaint(
+    painter: CoverArtPainter(kind),
+    child: const SizedBox.expand(),
+  );
+}
+
+/// Simple flat illustrations so new groups look good before a photo is added.
+class CoverArtPainter extends CustomPainter {
+  CoverArtPainter(this.kind);
+  final GroupKind kind;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    final rect = Offset.zero & size;
+    Paint fill(Color c) => Paint()..color = c;
+    void sky(Color top, Color bottom) => canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [top, bottom],
+        ).createShader(rect),
+    );
+    Path hill(double y, double amp, double phase) {
+      final p = Path()..moveTo(0, h);
+      p.lineTo(0, y);
+      p.cubicTo(
+        w * (0.25 + phase),
+        y - amp,
+        w * (0.55 + phase),
+        y + amp,
+        w,
+        y - amp * 0.3,
+      );
+      p.lineTo(w, h);
+      return p..close();
+    }
+
+    switch (kind) {
+      case GroupKind.trip:
+        sky(const Color(0xFF7CC8F0), const Color(0xFFDDF2FF));
+        canvas.drawCircle(
+          Offset(w * 0.84, h * 0.2),
+          h * 0.09,
+          fill(const Color(0xFFFFE08A)),
+        );
+        // Hillside with whitewashed houses and blue domes, then the sea.
+        final hillTop = h * 0.5;
+        canvas.drawPath(
+          Path()
+            ..moveTo(0, h)
+            ..lineTo(0, hillTop)
+            ..quadraticBezierTo(w * 0.35, h * 0.38, w * 0.7, h * 0.52)
+            ..quadraticBezierTo(w * 0.85, h * 0.58, w, h * 0.56)
+            ..lineTo(w, h)
+            ..close(),
+          fill(const Color(0xFFD9CDB4)),
+        );
+        final u = h * 0.07;
+        for (var i = 0; i < 9; i++) {
+          final x = w * (0.04 + i * 0.075);
+          final y = h * (0.47 + (i % 3) * 0.035) + (i > 4 ? h * 0.04 : 0);
+          canvas.drawRect(Rect.fromLTWH(x, y, u * 1.2, u), fill(Colors.white));
+          canvas.drawRect(
+            Rect.fromLTWH(x + u * 0.35, y + u * 0.45, u * 0.3, u * 0.35),
+            fill(const Color(0xFF3A6EA5)),
+          );
+          if (i % 3 == 1) {
+            canvas.drawArc(
+              Rect.fromCenter(
+                center: Offset(x + u * 0.6, y),
+                width: u * 0.9,
+                height: u * 0.9,
+              ),
+              3.14159,
+              3.14159,
+              true,
+              fill(const Color(0xFF2F6FD6)),
+            );
+          }
+        }
+        canvas.drawRect(
+          Rect.fromLTWH(0, h * 0.66, w, h * 0.34),
+          fill(const Color(0xFF2B8FD0)),
+        );
+        canvas.drawPath(
+          hill(h * 0.78, h * 0.03, 0.2),
+          fill(const Color(0xFF1C6FB0)),
+        );
+        // A little boat.
+        canvas.drawPath(
+          Path()
+            ..moveTo(w * 0.62, h * 0.74)
+            ..lineTo(w * 0.74, h * 0.74)
+            ..lineTo(w * 0.71, h * 0.77)
+            ..lineTo(w * 0.65, h * 0.77)
+            ..close(),
+          fill(Colors.white),
+        );
+      case GroupKind.home:
+        sky(const Color(0xFFFFE6C7), const Color(0xFFFFF5E9));
+        canvas.drawPath(
+          hill(h * 0.78, h * 0.04, 0),
+          fill(const Color(0xFF9AD08A)),
+        );
+        final body = Rect.fromLTWH(w * 0.3, h * 0.42, w * 0.4, h * 0.38);
+        canvas.drawRect(body, fill(const Color(0xFFF7F1E8)));
+        canvas.drawPath(
+          Path()
+            ..moveTo(w * 0.25, h * 0.44)
+            ..lineTo(w * 0.5, h * 0.2)
+            ..lineTo(w * 0.75, h * 0.44)
+            ..close(),
+          fill(const Color(0xFFB4533C)),
+        );
+        canvas.drawRect(
+          Rect.fromLTWH(w * 0.46, h * 0.6, w * 0.08, h * 0.2),
+          fill(const Color(0xFF6B4A3A)),
+        );
+        for (final x in [0.35, 0.57]) {
+          canvas.drawRect(
+            Rect.fromLTWH(w * x, h * 0.5, w * 0.08, h * 0.08),
+            fill(const Color(0xFF8FC9EA)),
+          );
+        }
+      case GroupKind.sport:
+        sky(const Color(0xFFBFE6FF), const Color(0xFFEFF9FF));
+        canvas.drawPath(
+          hill(h * 0.5, h * 0.08, 0.1),
+          fill(const Color(0xFF7CC576)),
+        );
+        canvas.drawPath(
+          hill(h * 0.68, h * 0.06, -0.1),
+          fill(const Color(0xFF4FA35A)),
+        );
+        canvas.drawLine(
+          Offset(w * 0.62, h * 0.66),
+          Offset(w * 0.62, h * 0.3),
+          Paint()
+            ..color = Colors.white
+            ..strokeWidth = w * 0.012,
+        );
+        canvas.drawPath(
+          Path()
+            ..moveTo(w * 0.62, h * 0.3)
+            ..lineTo(w * 0.74, h * 0.35)
+            ..lineTo(w * 0.62, h * 0.4)
+            ..close(),
+          fill(const Color(0xFFE5484D)),
+        );
+        canvas.drawCircle(
+          Offset(w * 0.35, h * 0.8),
+          h * 0.07,
+          fill(Colors.white),
+        );
+      case GroupKind.couple:
+        sky(const Color(0xFFFFD1DC), const Color(0xFFFFEEF2));
+        _heart(
+          canvas,
+          Offset(w * 0.5, h * 0.55),
+          h * 0.28,
+          const Color(0xFFF06C8E),
+        );
+        _heart(
+          canvas,
+          Offset(w * 0.22, h * 0.3),
+          h * 0.1,
+          const Color(0xFFFFA7BC),
+        );
+        _heart(
+          canvas,
+          Offset(w * 0.8, h * 0.28),
+          h * 0.12,
+          const Color(0xFFFFA7BC),
+        );
+      case GroupKind.friends:
+        sky(const Color(0xFFD9D4FF), const Color(0xFFF3F0FF));
+        const dots = [
+          Color(0xFFFFB547),
+          Color(0xFF6D63F0),
+          Color(0xFF3F987C),
+          Color(0xFFF06C8E),
+          Color(0xFF3B82F6),
+        ];
+        for (var i = 0; i < 14; i++) {
+          final x = ((i * 37) % 100) / 100, y = ((i * 53) % 100) / 100;
+          canvas.drawCircle(
+            Offset(w * x, h * y),
+            h * (0.03 + (i % 3) * 0.015),
+            fill(dots[i % dots.length]),
+          );
+        }
+      case GroupKind.other:
+        sky(const Color(0xFFBDE8D6), const Color(0xFFEAF7F1));
+        canvas.drawCircle(
+          Offset(w * 0.85, h * 0.1),
+          h * 0.45,
+          fill(Colors.white.withValues(alpha: 0.35)),
+        );
+        canvas.drawCircle(
+          Offset(w * 0.1, h * 0.95),
+          h * 0.4,
+          fill(const Color(0xFF3F987C).withValues(alpha: 0.18)),
+        );
+    }
+  }
+
+  void _heart(Canvas canvas, Offset c, double s, Color color) {
+    final p = Path()
+      ..moveTo(c.dx, c.dy + s * 0.35)
+      ..cubicTo(
+        c.dx - s * 0.9,
+        c.dy - s * 0.2,
+        c.dx - s * 0.4,
+        c.dy - s * 0.85,
+        c.dx,
+        c.dy - s * 0.35,
+      )
+      ..cubicTo(
+        c.dx + s * 0.4,
+        c.dy - s * 0.85,
+        c.dx + s * 0.9,
+        c.dy - s * 0.2,
+        c.dx,
+        c.dy + s * 0.35,
+      )
+      ..close();
+    canvas.drawPath(p, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(CoverArtPainter old) => old.kind != kind;
+}
+
+/// "Title ........ See all >" row above a list.
+class SectionHeader extends StatelessWidget {
+  const SectionHeader(this.title, {super.key, this.action, this.onAction});
+  final String title;
+  final String? action;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Row(
+      children: [
+        Expanded(child: Text(title, style: text.titleLarge)),
+        if (onAction != null)
+          InkWell(
+            onTap: onAction,
+            borderRadius: BorderRadius.circular(8),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+              child: Row(
+                children: [
+                  Text(
+                    action ?? 'See all',
+                    style: text.bodyMedium?.copyWith(
+                      color: SquaredColors.mutedInk,
+                    ),
+                  ),
+                  const Icon(
+                    Icons.chevron_right_rounded,
+                    size: 18,
+                    color: SquaredColors.mutedInk,
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Box with a dashed outline (used for "Add photo").
+class DashedBox extends StatelessWidget {
+  const DashedBox({super.key, required this.child, this.onTap});
+  final Widget child;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: CustomPaint(painter: _DashPainter(), child: child),
+    );
+  }
+}
+
+class _DashPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()
+      ..addRRect(
+        RRect.fromRectAndRadius(
+          (Offset.zero & size).deflate(0.75),
+          const Radius.circular(14),
+        ),
+      );
+    final paint = Paint()
+      ..color = const Color(0xFFC9CDD6)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5;
+    for (final metric in path.computeMetrics()) {
+      for (double d = 0; d < metric.length; d += 10) {
+        canvas.drawPath(metric.extractPath(d, d + 5), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashPainter old) => false;
 }
 
 /// Small helper for FutureBuilder-driven screens that reload when the

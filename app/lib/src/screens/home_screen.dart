@@ -1,6 +1,5 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-
 import 'package:squared_core/squared_core.dart';
 
 import '../app_scope.dart';
@@ -44,190 +43,380 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  Future<(List<GroupSummary>, SettleView)> _load(
-    SquaredRepository repo,
-  ) async => (await repo.loadGroups(), await repo.loadSettleView());
+  Future<_HomeData> _load(SquaredRepository repo) async {
+    final groups = await repo.loadGroups();
+    final view = await repo.loadSettleView();
+    final details = await repo.loadAllGroups();
+    return _HomeData(groups, view, PendingPayment.mine(details, view).length);
+  }
 
   @override
   Widget build(BuildContext context) {
     final scope = AppScope.of(context);
     return Scaffold(
-      appBar: AppBar(
-        title: const Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [SquaredLogo(size: 36), SizedBox(width: 10), Wordmark()],
-        ),
-        actions: [
-          IconButton(
-            tooltip: 'Settings',
-            icon: const Icon(Icons.settings_outlined),
-            onPressed: () => context.push('/settings'),
-          ),
-        ],
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => context.push('/add'),
-        icon: const Icon(Icons.add_rounded),
-        label: const Text('Add expense'),
-      ),
       body: ListenableBuilder(
         listenable: scope.repository,
-        builder: (context, _) =>
-            FutureBuilder<(List<GroupSummary>, SettleView)>(
-              future: _load(scope.repository),
-              builder: (context, snap) {
-                if (!snap.hasData) return LoadingOrError(snap);
-                return _HomeBody(groups: snap.data!.$1, view: snap.data!.$2);
-              },
-            ),
+        builder: (context, _) => FutureBuilder<_HomeData>(
+          future: _load(scope.repository),
+          builder: (context, snap) {
+            if (!snap.hasData) return LoadingOrError(snap);
+            return _HomeBody(data: snap.data!);
+          },
+        ),
       ),
     );
   }
 }
 
-class _HomeBody extends StatelessWidget {
-  const _HomeBody({required this.groups, required this.view});
+class _HomeData {
+  _HomeData(this.groups, this.view, this.pendingPayments);
   final List<GroupSummary> groups;
+  final SettleView view;
+  final int pendingPayments;
+}
+
+String greeting(DateTime now) => switch (now.hour) {
+  < 12 => 'Good Morning!',
+  < 18 => 'Good Afternoon!',
+  _ => 'Good Evening!',
+};
+
+class _HomeBody extends StatelessWidget {
+  const _HomeBody({required this.data});
+  final _HomeData data;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final groups = data.groups;
+    final view = data.view;
+    final overall = OverallBalance.from(groups, view);
+    final main = overall.isEmpty
+        ? OverallBalance(Money.zero(view.currency), Money.zero(view.currency))
+        : overall.first;
+    final extra = overall.skip(1).toList();
+    final converted = groups.any((g) => view.needsConversion(g.balances.keys));
+
+    return Stack(
+      children: [
+        // Soft green circles behind the header.
+        Positioned(top: -90, right: -70, child: _Blob(size: 260, alpha: 0.22)),
+        Positioned(top: 40, right: -40, child: _Blob(size: 160, alpha: 0.14)),
+        Positioned(top: -60, left: -80, child: _Blob(size: 200, alpha: 0.10)),
+        SafeArea(
+          bottom: false,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+            children: [
+              Row(
+                children: [
+                  const SquaredLogo(size: 38),
+                  const SizedBox(width: 10),
+                  const Wordmark(),
+                  const Spacer(),
+                  IconButton(
+                    tooltip: 'Notifications',
+                    icon: const Icon(Icons.notifications_none_rounded),
+                    iconSize: 28,
+                    onPressed: () => context.go('/activity'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 22),
+              Text(
+                greeting(DateTime.now()),
+                style: text.headlineMedium?.copyWith(fontSize: 32),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                "Here's your balance overview",
+                style: text.bodyLarge?.copyWith(color: SquaredColors.mutedInk),
+              ),
+              const SizedBox(height: 22),
+              Row(
+                children: [
+                  Expanded(
+                    child: _TotalCard(
+                      label: 'You are owed',
+                      amount: main.owedToMe,
+                      owed: true,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _TotalCard(
+                      label: 'You owe',
+                      amount: main.iOwe,
+                      owed: false,
+                    ),
+                  ),
+                ],
+              ),
+              for (final b in extra)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    'Also ${b.net.format()} that could not be converted.',
+                    style: text.bodySmall?.copyWith(
+                      color: SquaredColors.mutedInk,
+                    ),
+                  ),
+                ),
+              if (converted)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8, left: 2),
+                  child: Text(
+                    ratesNote(view),
+                    style: text.bodySmall?.copyWith(
+                      color: SquaredColors.mutedInk,
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 26),
+              SectionHeader(
+                'Your Groups',
+                onAction: () => context.go('/groups'),
+              ),
+              const SizedBox(height: 12),
+              if (groups.isEmpty)
+                _EmptyGroups()
+              else
+                for (final g in groups.take(4)) ...[
+                  GroupCard(group: g, view: view),
+                  const SizedBox(height: 12),
+                ],
+              if (data.pendingPayments > 0) ...[
+                const SizedBox(height: 4),
+                _SettleBanner(count: data.pendingPayments),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _Blob extends StatelessWidget {
+  const _Blob({required this.size, required this.alpha});
+  final double size;
+  final double alpha;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: size,
+    height: size,
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      color: SquaredColors.green.withValues(alpha: alpha),
+    ),
+  );
+}
+
+class _TotalCard extends StatelessWidget {
+  const _TotalCard({
+    required this.label,
+    required this.amount,
+    required this.owed,
+  });
+  final String label;
+  final Money amount;
+  final bool owed;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final accent = owed ? SquaredColors.green : SquaredColors.roseAccent;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 16, 12, 18),
+      decoration: BoxDecoration(
+        color: owed ? SquaredColors.mint : SquaredColors.rose,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: text.bodyMedium?.copyWith(
+                    color: SquaredColors.ink.withValues(alpha: 0.75),
+                  ),
+                ),
+              ),
+              Container(
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(
+                  color: accent,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  owed
+                      ? Icons.arrow_upward_rounded
+                      : Icons.arrow_downward_rounded,
+                  color: Colors.white,
+                  size: 18,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              amount.abs().format(),
+              style: text.headlineMedium?.copyWith(
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Group row with its cover thumbnail, member count and my balance.
+class GroupCard extends StatelessWidget {
+  const GroupCard({super.key, required this.group, required this.view});
+  final GroupSummary group;
   final SettleView view;
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
-    final overall = OverallBalance.from(groups, view);
-    final converted = groups.any((g) => view.needsConversion(g.balances.keys));
-
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 120),
-      children: [
-        SoftCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Overall balance',
-                style: text.bodyMedium?.copyWith(color: muted),
-              ),
-              const SizedBox(height: 6),
-              if (overall.isEmpty)
-                Text('All settled up', style: text.headlineSmall)
-              else
-                for (final b in overall)
-                  BalanceText(b.net, style: text.displaySmall),
-              if (converted)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(
-                    ratesNote(view),
-                    style: text.bodySmall?.copyWith(color: muted),
-                  ),
-                ),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  Expanded(
-                    child: _Stat(
-                      label: 'You are owed',
-                      values: [for (final b in overall) b.owedToMe],
-                    ),
-                  ),
-                  Expanded(
-                    child: _Stat(
-                      label: 'You owe',
-                      values: [for (final b in overall) -b.iOwe],
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 28),
-        Text('Your groups', style: text.titleMedium),
-        const SizedBox(height: 12),
-        if (groups.isEmpty)
-          Padding(
-            padding: const EdgeInsets.all(24),
-            child: Text(
-              'No groups yet. Create one for your next trip or your house bills.',
-              style: text.bodyMedium?.copyWith(color: muted),
+    final g = group;
+    final total = view.myTotal(g);
+    final others = g.myBalances.where((b) => b.currency != view.currency);
+    return SoftCard(
+      padding: const EdgeInsets.all(12),
+      onTap: () => context.go('/groups/${g.id}'),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 76,
+            height: 66,
+            child: GroupCover(
+              kind: g.kind,
+              image: g.image,
+              borderRadius: BorderRadius.circular(14),
             ),
           ),
-        for (final g in groups) ...[
-          SoftCard(
-            padding: const EdgeInsets.all(16),
-            onTap: () => context.push('/groups/${g.id}'),
-            child: Row(
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                EmojiTile(g.emoji ?? g.name.characters.first.toUpperCase()),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(g.name, style: text.titleMedium),
-                      Text(
-                        '${g.memberCount} people',
-                        style: text.bodySmall?.copyWith(color: muted),
-                      ),
-                    ],
+                Text(
+                  g.name,
+                  style: text.titleMedium?.copyWith(fontSize: 17),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${g.memberCount} members',
+                  style: text.bodyMedium?.copyWith(
+                    color: SquaredColors.mutedInk,
                   ),
                 ),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: _groupBalance(context, g),
-                ),
+                if (total != null && others.isNotEmpty)
+                  Text(
+                    'incl. ${others.map((b) => b.format()).join(', ')}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: text.labelSmall?.copyWith(
+                      color: SquaredColors.mutedInk,
+                    ),
+                  ),
               ],
             ),
           ),
-          const SizedBox(height: 12),
+          if (total != null)
+            BalancePill(total)
+          else
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              mainAxisSize: MainAxisSize.min,
+              children: [for (final b in g.myBalances) BalancePill(b)],
+            ),
+          const SizedBox(width: 4),
+          const Icon(Icons.chevron_right_rounded, color: SquaredColors.ink),
         ],
-      ],
+      ),
     );
-  }
-
-  List<Widget> _groupBalance(BuildContext context, GroupSummary g) {
-    final text = Theme.of(context).textTheme;
-    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
-    if (g.myBalances.isEmpty) {
-      return [Text('settled', style: text.bodyMedium?.copyWith(color: muted))];
-    }
-    final total = view.myTotal(g);
-    if (total == null) return [for (final b in g.myBalances) BalanceText(b)];
-    final others = g.myBalances.where((b) => b.currency != view.currency);
-    return [
-      BalanceText(total),
-      if (others.isNotEmpty)
-        Text(
-          'incl. ${others.map((b) => b.format()).join(', ')}',
-          style: text.labelSmall?.copyWith(color: muted),
-        ),
-    ];
   }
 }
 
-class _Stat extends StatelessWidget {
-  const _Stat({required this.label, required this.values});
-  final String label;
-  final List<Money> values;
+class _SettleBanner extends StatelessWidget {
+  const _SettleBanner({required this.count});
+  final int count;
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: text.bodySmall?.copyWith(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
+    return Material(
+      color: SquaredColors.mint,
+      borderRadius: BorderRadius.circular(18),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: () => context.go('/settle'),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          child: Row(
+            children: [
+              const Text('🥂', style: TextStyle(fontSize: 30)),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Settle up made easy!', style: text.titleSmall),
+                    Text(
+                      count == 1
+                          ? '1 payment to complete'
+                          : '$count payments to complete',
+                      style: text.bodySmall?.copyWith(
+                        color: SquaredColors.mutedInk,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(Icons.chevron_right_rounded),
+            ],
           ),
         ),
-        const SizedBox(height: 2),
-        if (values.every((v) => v.isZero)) Text('—', style: text.titleMedium),
-        for (final v in values)
-          if (!v.isZero) BalanceText(v, signed: false),
-      ],
+      ),
+    );
+  }
+}
+
+class _EmptyGroups extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return SoftCard(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        children: [
+          Text(
+            'No groups yet. Create one for your next trip or your house bills.',
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodyMedium
+                ?.copyWith(color: SquaredColors.mutedInk),
+          ),
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            onPressed: () => context.push('/new-group'),
+            icon: const Icon(Icons.add_rounded),
+            label: const Text('Create a group'),
+          ),
+        ],
+      ),
     );
   }
 }

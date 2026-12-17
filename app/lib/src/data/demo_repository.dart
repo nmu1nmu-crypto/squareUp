@@ -1,3 +1,6 @@
+import 'dart:typed_data';
+
+import 'package:material_ui/material_ui.dart';
 import 'package:squared_core/squared_core.dart';
 
 import 'models.dart';
@@ -57,7 +60,7 @@ class DemoRepository extends SquaredRepository {
     final greece = _DemoGroup(
       'g-greece',
       'Greece Trip',
-      '🏝️',
+      GroupKind.trip,
       'GBP',
       daysAgo(4),
       [
@@ -96,12 +99,19 @@ class DemoRepository extends SquaredRepository {
         daysAgo(2),
       );
 
-    final golf = _DemoGroup('g-golf', 'Golf Weekend', '⛳', 'GBP', daysAgo(10), [
-      const Member(id: 'me2', name: 'Alex', userId: 'me', isMe: true),
-      const Member(id: 'james2', name: 'James', userId: 'james'),
-      const Member(id: 'tom2', name: 'Tom', userId: 'tom'),
-      const Member(id: 'ali2', name: 'Ali'),
-    ]);
+    final golf = _DemoGroup(
+      'g-golf',
+      'Golf Weekend',
+      GroupKind.sport,
+      'GBP',
+      daysAgo(10),
+      [
+        const Member(id: 'me2', name: 'Alex', userId: 'me', isMe: true),
+        const Member(id: 'james2', name: 'James', userId: 'james'),
+        const Member(id: 'tom2', name: 'Tom', userId: 'tom'),
+        const Member(id: 'ali2', name: 'Ali'),
+      ],
+    );
     golf.add(
       _id('e'),
       'Green fees',
@@ -115,7 +125,7 @@ class DemoRepository extends SquaredRepository {
     final house = _DemoGroup(
       'g-house',
       'House Bills',
-      '🏠',
+      GroupKind.home,
       'GBP',
       daysAgo(60),
       [
@@ -143,6 +153,37 @@ class DemoRepository extends SquaredRepository {
   Future<List<GroupSummary>> loadGroups() async =>
       _groups.values.map((g) => g.summary()).toList()
         ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+
+  @override
+  Future<String> createGroup({
+    required String name,
+    required GroupKind kind,
+    required String currency,
+    Uint8List? photo,
+  }) async {
+    final g = _DemoGroup(_id('g'), name, kind, currency, DateTime.now(), [
+      const Member(id: 'me', name: 'Alex', userId: 'me', isMe: true),
+    ]);
+    if (photo != null) g.image = MemoryImage(photo);
+    _groups[g.id] = g;
+    notifyListeners();
+    return g.id;
+  }
+
+  @override
+  Future<void> addMember(String groupId, String name) async {
+    _groups[groupId]!.members.add(Member(id: _id('m'), name: name));
+    notifyListeners();
+  }
+
+  @override
+  Future<void> setGroupPhoto(String groupId, Uint8List photo) async {
+    _groups[groupId]!.image = MemoryImage(photo);
+    notifyListeners();
+  }
+
+  @override
+  Future<String> loadMyName() async => 'Alex';
 
   @override
   Future<UserSettings> loadSettings() async => _settings;
@@ -178,6 +219,8 @@ class DemoRepository extends SquaredRepository {
         amount: Money(e.amountMinor, e.currency),
         ledger: LedgerExpense(currency: e.currency, paid: e.paid, owed: e.owed),
         date: DateTime.now(),
+        notes: e.notes,
+        receipt: e.receipt == null ? null : MemoryImage(e.receipt!),
       ),
     );
     notifyListeners();
@@ -211,7 +254,11 @@ class _DemoExpense {
     required this.amount,
     required this.ledger,
     required this.date,
+    this.notes,
+    this.receipt,
   });
+  final String? notes;
+  final ImageProvider? receipt;
   final String id;
   final String description;
   final String categoryId;
@@ -224,17 +271,18 @@ class _DemoGroup {
   _DemoGroup(
     this.id,
     this.name,
-    this.emoji,
+    this.kind,
     this.currency,
     this.createdAt,
-    this.members,
-  );
+    List<Member> members,
+  ) : members = [...members];
   final String id;
   final DateTime createdAt;
   final String name;
-  final String emoji;
+  final GroupKind kind;
   final String currency;
   final List<Member> members;
+  ImageProvider? image;
   final expenses = <_DemoExpense>[];
   final payments = <PaymentItem>[];
 
@@ -281,7 +329,8 @@ class _DemoGroup {
   GroupSummary summary() => GroupSummary(
     id: id,
     name: name,
-    emoji: emoji,
+    kind: kind,
+    image: image,
     memberCount: members.length,
     createdAt: createdAt,
     balances: balances(),
@@ -309,6 +358,9 @@ class _DemoGroup {
               (e.ledger.paid[meId] ?? 0) - (e.ledger.owed[meId] ?? 0),
               e.amount.currency,
             ),
+            peopleCount: e.ledger.owed.length,
+            notes: e.notes,
+            receipt: e.receipt,
           ),
       ],
     );

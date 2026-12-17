@@ -1,13 +1,18 @@
+import 'dart:typed_data';
+
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:squared_core/squared_core.dart';
 
 import '../app_scope.dart';
 import '../data/models.dart';
+import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/photo_picker.dart';
 import 'split_draft.dart';
 
-const _currencies = [
+const expenseCurrencies = [
   'GBP',
   'EUR',
   'USD',
@@ -23,7 +28,7 @@ const _currencies = [
 class AddExpenseScreen extends StatefulWidget {
   const AddExpenseScreen({super.key, this.groupId});
 
-  /// Pre-selected group. If null the first group is used and can be changed.
+  /// Pre-selected group. If null the newest group is used and can be changed.
   final String? groupId;
 
   @override
@@ -34,8 +39,10 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
   List<GroupSummary>? _groups;
   GroupDetail? _group;
   SplitDraft? _draft;
-  String _categoryId = 'general';
+  String _categoryId = 'food';
   final _description = TextEditingController();
+  final _notes = TextEditingController();
+  Uint8List? _receipt;
   bool _saving = false;
 
   @override
@@ -64,6 +71,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
         participants: active,
         payers: [detail.me?.id ?? active.first],
         amountText: _draft?.amountText ?? '',
+        method: _draft?.method ?? SplitMethod.equal,
       );
     });
   }
@@ -71,6 +79,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
   @override
   void dispose() {
     _description.dispose();
+    _notes.dispose();
     super.dispose();
   }
 
@@ -90,6 +99,8 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
           paid: result.paid,
           owed: result.owed,
           inputs: result.inputs,
+          notes: _notes.text.trim().isEmpty ? null : _notes.text.trim(),
+          receipt: _receipt,
         ),
       );
       if (mounted) context.pop();
@@ -103,19 +114,253 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     }
   }
 
+  Future<void> _addReceipt({ImageSource? source}) async {
+    final photo = await pickPhoto(context, source: source);
+    if (photo != null) setState(() => _receipt = photo);
+  }
+
+  // ---------------------------------------------------------------- pickers
+
+  Future<T?> _sheet<T>(
+    String title,
+    List<Widget> Function(BuildContext) rows,
+  ) => showModalBottomSheet<T>(
+    context: context,
+    isScrollControlled: true,
+    builder: (context) => SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.7,
+        ),
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Text(title, style: Theme.of(context).textTheme.titleLarge),
+            ),
+            ...rows(context),
+            const SizedBox(height: 12),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Future<void> _pickGroup() async {
+    final id = await _sheet<String>(
+      'Group',
+      (context) => [
+        for (final x in _groups!)
+          ListTile(
+            leading: SizedBox(
+              width: 44,
+              height: 44,
+              child: GroupCover(
+                kind: x.kind,
+                image: x.image,
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+            title: Text(x.name),
+            trailing: x.id == _group!.summary.id
+                ? const Icon(Icons.check_rounded, color: SquaredColors.green)
+                : null,
+            onTap: () => Navigator.pop(context, x.id),
+          ),
+      ],
+    );
+    if (id != null && id != _group!.summary.id) await _selectGroup(id);
+  }
+
+  Future<void> _pickCurrency() async {
+    final d = _draft!;
+    final c = await _sheet<String>(
+      'Currency',
+      (context) => [
+        for (final c in {d.currency, ...expenseCurrencies})
+          ListTile(
+            title: Text('${currencySymbol(c).trim()}  $c'),
+            trailing: c == d.currency
+                ? const Icon(Icons.check_rounded, color: SquaredColors.green)
+                : null,
+            onTap: () => Navigator.pop(context, c),
+          ),
+      ],
+    );
+    if (c != null) setState(() => d.currency = c);
+  }
+
+  Future<void> _pickPayer() async {
+    final g = _group!;
+    final d = _draft!;
+    final picked = await _sheet<String>(
+      'Paid by',
+      (context) => [
+        for (final m in g.members)
+          ListTile(
+            leading: MemberAvatar(m),
+            title: Text(m.isMe ? 'You' : m.name),
+            trailing: d.payers.length == 1 && d.payers.single == m.id
+                ? const Icon(Icons.check_rounded, color: SquaredColors.green)
+                : null,
+            onTap: () => Navigator.pop(context, m.id),
+          ),
+        ListTile(
+          leading: const CircleAvatar(
+            backgroundColor: SquaredColors.canvas,
+            child: Icon(Icons.group_rounded, color: SquaredColors.mutedInk),
+          ),
+          title: const Text('Several people'),
+          subtitle: const Text('Enter how much each person paid'),
+          trailing: d.payers.length > 1
+              ? const Icon(Icons.check_rounded, color: SquaredColors.green)
+              : null,
+          onTap: () => Navigator.pop(context, '*'),
+        ),
+      ],
+    );
+    if (picked == null) return;
+    setState(() {
+      d.payers = picked == '*' ? [for (final m in g.members) m.id] : [picked];
+    });
+  }
+
+  Future<void> _pickParticipants() async {
+    final g = _group!;
+    final d = _draft!;
+    await showModalBottomSheet<void>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setSheet) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                child: Text(
+                  'Split between',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+              for (final m in g.members)
+                CheckboxListTile(
+                  secondary: MemberAvatar(m),
+                  title: Text(m.isMe ? 'You' : m.name),
+                  value: d.participants.contains(m.id),
+                  activeColor: SquaredColors.green,
+                  onChanged: (on) {
+                    // Keep the group's member order so rounding stays
+                    // predictable.
+                    final set = d.participants.toSet();
+                    on == true ? set.add(m.id) : set.remove(m.id);
+                    d.participants = [
+                      for (final x in g.members)
+                        if (set.contains(x.id)) x.id,
+                    ];
+                    setSheet(() {});
+                    setState(() {});
+                  },
+                ),
+              const SizedBox(height: 12),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _pickCategory() async {
+    final id = await _sheet<String>(
+      'Category',
+      (context) => [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Wrap(
+            children: [
+              for (final c in categories)
+                SizedBox(
+                  width: (MediaQuery.sizeOf(context).width - 24) / 4,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () => Navigator.pop(context, c.id),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      child: Column(
+                        children: [
+                          CategoryTile.of(c, size: 50),
+                          const SizedBox(height: 6),
+                          Text(
+                            c.name,
+                            textAlign: TextAlign.center,
+                            maxLines: 2,
+                            style: Theme.of(context).textTheme.labelSmall,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+    if (id != null) setState(() => _categoryId = id);
+  }
+
+  // ---------------------------------------------------------------- build
+
   @override
   Widget build(BuildContext context) {
     final groups = _groups;
+    final appBar = AppBar(
+      backgroundColor: Colors.white,
+      leadingWidth: 64,
+      leading: Center(
+        child: _CircleIcon(
+          icon: Icons.close_rounded,
+          tooltip: 'Close',
+          onTap: () => context.pop(),
+        ),
+      ),
+      title: const Text('Add Expense'),
+      actions: [
+        Padding(
+          padding: const EdgeInsets.only(right: 16),
+          child: _CircleIcon(
+            icon: Icons.photo_camera_outlined,
+            tooltip: 'Photograph receipt',
+            tinted: true,
+            onTap: () => _addReceipt(source: ImageSource.camera),
+          ),
+        ),
+      ],
+    );
     if (groups == null || (groups.isNotEmpty && _group == null)) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Add expense')),
+        backgroundColor: Colors.white,
+        appBar: appBar,
         body: const Center(child: CircularProgressIndicator()),
       );
     }
     if (groups.isEmpty) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Add expense')),
-        body: const Center(child: Text('Create a group first.')),
+        backgroundColor: Colors.white,
+        appBar: appBar,
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(32),
+            child: FilledButton(
+              onPressed: () {
+                context.pop();
+                context.push('/new-group');
+              },
+              child: const Text('Create a group first'),
+            ),
+          ),
+        ),
       );
     }
 
@@ -124,266 +369,456 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     final result = d.compute();
     final descriptionOk = _description.text.trim().isNotEmpty;
     final text = Theme.of(context).textTheme;
-    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    final category = categoryById(_categoryId);
+    final payer = d.payers.length == 1 ? g.member(d.payers.single) : null;
+    final everyone = d.participants.length == g.members.length;
 
     return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          icon: const Icon(Icons.close_rounded),
-          onPressed: () => context.pop(),
-        ),
-        title: const Text('Add expense'),
-      ),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
-          children: [
-            // Group picker.
-            if (widget.groupId == null && groups.length > 1)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 16),
-                child: DropdownButtonFormField<String>(
-                  initialValue: g.summary.id,
-                  decoration: const InputDecoration(labelText: 'Group'),
-                  items: [
-                    for (final x in groups)
-                      DropdownMenuItem(value: x.id, child: Text(x.name)),
-                  ],
-                  onChanged: (id) => id == null ? null : _selectGroup(id),
-                ),
-              ),
+      backgroundColor: Colors.white,
+      appBar: appBar,
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+        children: [
+          // Group chip.
+          Center(
+            child: ActionChip(
+              key: const Key('group-chip'),
+              avatar: Icon(g.summary.kind.icon, size: 18),
+              label: Text(g.summary.name),
+              backgroundColor: SquaredColors.canvas,
+              onPressed: groups.length > 1 ? _pickGroup : null,
+            ),
+          ),
+          const SizedBox(height: 4),
 
-            // Amount.
-            SoftCard(
-              child: Row(
-                children: [
-                  DropdownButton<String>(
-                    value: d.currency,
-                    underline: const SizedBox.shrink(),
-                    items: [
-                      for (final c in {..._currencies, d.currency})
-                        DropdownMenuItem(value: c, child: Text(c)),
-                    ],
-                    onChanged: (c) => setState(() => d.currency = c!),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: TextField(
-                      key: const Key('amount'),
-                      autofocus: true,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
-                      style: text.displaySmall,
-                      decoration: InputDecoration(
-                        hintText: '0.00',
-                        prefixText: currencySymbol(d.currency).trim(),
-                        filled: false,
-                      ),
-                      onChanged: (v) => setState(() => d.amountText = v),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              key: const Key('description'),
-              controller: _description,
-              textCapitalization: TextCapitalization.sentences,
-              decoration: const InputDecoration(hintText: 'What was it for?'),
-              onChanged: (_) => setState(() {}),
-            ),
-            const SizedBox(height: 16),
-
-            // Category.
-            SizedBox(
-              height: 40,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                children: [
-                  for (final c in categories)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ChoiceChip(
-                        showCheckmark: false,
-                        label: Text('${c.emoji}  ${c.name}'),
-                        selected: _categoryId == c.id,
-                        onSelected: (_) => setState(() => _categoryId = c.id),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 24),
-
-            // Who paid.
-            Text('Paid by', style: text.titleMedium),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final m in g.members)
-                  FilterChip(
-                    showCheckmark: false,
-                    avatar: MemberAvatar(m, radius: 12),
-                    label: Text(m.isMe ? 'You' : m.name),
-                    selected: d.payers.contains(m.id),
-                    onSelected: (on) => setState(() {
-                      on ? d.payers.add(m.id) : d.payers.remove(m.id);
-                    }),
-                  ),
-              ],
-            ),
-            if (d.payers.length > 1)
-              for (final id in d.payers)
-                _PersonInput(
-                  member: g.member(id),
-                  hint: '0.00',
-                  value: d.payerInputs[id],
-                  onChanged: (v) => setState(() => d.payerInputs[id] = v),
-                ),
-            const SizedBox(height: 24),
-
-            // Split.
-            Text('Split', style: text.titleMedium),
-            const SizedBox(height: 8),
-            SegmentedButton<SplitMethod>(
-              showSelectedIcon: false,
-              segments: const [
-                ButtonSegment(value: SplitMethod.equal, label: Text('Equally')),
-                ButtonSegment(value: SplitMethod.percentage, label: Text('%')),
-                ButtonSegment(value: SplitMethod.exact, label: Text('Exact')),
-                ButtonSegment(value: SplitMethod.shares, label: Text('Shares')),
-              ],
-              selected: {d.method},
-              onSelectionChanged: (s) => setState(() {
-                d.method = s.first;
-                d.inputs.clear();
-              }),
-            ),
-            const SizedBox(height: 12),
-            SoftCard(
-              padding: const EdgeInsets.symmetric(vertical: 4),
+          // Amount.
+          Center(
+            child: IntrinsicWidth(
               child: Column(
                 children: [
-                  for (final m in g.members)
-                    _SplitRow(
-                      member: m,
-                      draft: d,
-                      share: result.owed[m.id],
-                      onChanged: () => setState(() {}),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      GestureDetector(
+                        onTap: _pickCurrency,
+                        child: Text(
+                          currencySymbol(d.currency).trim(),
+                          style: text.displayMedium?.copyWith(fontSize: 52),
+                        ),
+                      ),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          minWidth: 120,
+                          maxWidth: 240,
+                        ),
+                        child: IntrinsicWidth(
+                          child: TextField(
+                            key: const Key('amount'),
+                            autofocus: true,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            style: text.displayMedium?.copyWith(fontSize: 52),
+                            decoration: InputDecoration(
+                              hintText: '0.00',
+                              hintStyle: text.displayMedium?.copyWith(
+                                fontSize: 52,
+                                color: SquaredColors.ink,
+                              ),
+                              filled: false,
+                              border: InputBorder.none,
+                              enabledBorder: InputBorder.none,
+                              focusedBorder: InputBorder.none,
+                              contentPadding: EdgeInsets.zero,
+                              isDense: true,
+                            ),
+                            onChanged: (v) => setState(() => d.amountText = v),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  Container(
+                    height: 3,
+                    margin: const EdgeInsets.only(top: 6),
+                    decoration: BoxDecoration(
+                      color: SquaredColors.green,
+                      borderRadius: BorderRadius.circular(2),
                     ),
+                  ),
                 ],
               ),
             ),
-            if (result.error != null && d.amountText.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: Text(
-                  result.error!,
-                  style: text.bodyMedium?.copyWith(
-                    color: Theme.of(context).colorScheme.error,
+          ),
+          Center(
+            child: TextButton(
+              onPressed: _pickCurrency,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(d.currency),
+                  const Icon(Icons.expand_more_rounded, size: 18),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+
+          // Description, with the category icon in front.
+          TextField(
+            key: const Key('description'),
+            controller: _description,
+            textCapitalization: TextCapitalization.sentences,
+            style: text.bodyLarge?.copyWith(fontWeight: FontWeight.w500),
+            decoration: InputDecoration(
+              hintText: 'What was it for?',
+              prefixIcon: Icon(category.icon, color: category.color),
+            ),
+            onChanged: (_) => setState(() {}),
+          ),
+
+          _Label('Paid by'),
+          _SelectTile(
+            key: const Key('paid-by'),
+            leading: payer != null
+                ? MemberAvatar(payer, radius: 16)
+                : const Icon(
+                    Icons.group_rounded,
+                    color: SquaredColors.mutedInk,
+                  ),
+            label: payer != null
+                ? (payer.isMe ? 'You' : payer.name)
+                : '${d.payers.length} people',
+            onTap: _pickPayer,
+          ),
+          if (d.payers.length > 1)
+            for (final id in d.payers)
+              _PersonInput(
+                member: g.member(id),
+                label: g.member(id).isMe
+                    ? 'You paid'
+                    : '${g.member(id).name} paid',
+                hint: '0.00',
+                value: d.payerInputs[id],
+                onChanged: (v) => setState(() => d.payerInputs[id] = v),
+              ),
+
+          _Label('Split between'),
+          _SelectTile(
+            key: const Key('split-between'),
+            leading: const Icon(
+              Icons.group_rounded,
+              color: SquaredColors.mutedInk,
+            ),
+            label: everyone
+                ? 'All ${g.members.length} members'
+                : '${d.participants.length} of ${g.members.length} members',
+            onTap: _pickParticipants,
+          ),
+
+          _Label('Split method'),
+          _MethodToggle(
+            value: d.method,
+            onChanged: (m) => setState(() {
+              d.method = m;
+              d.inputs.clear();
+            }),
+          ),
+          const SizedBox(height: 10),
+          if (d.method == SplitMethod.equal)
+            Padding(
+              padding: const EdgeInsets.only(left: 4),
+              child: Text(
+                result.isValid && d.participants.isNotEmpty
+                    ? _equalSummary(result, d)
+                    : 'Split equally between ${d.participants.length} people',
+                key: const Key('equal-summary'),
+                style: text.bodyMedium?.copyWith(color: SquaredColors.mutedInk),
+              ),
+            )
+          else
+            for (final id in d.participants)
+              _PersonInput(
+                member: g.member(id),
+                label: g.member(id).isMe ? 'You' : g.member(id).name,
+                hint: d.method == SplitMethod.percentage ? '%' : '0.00',
+                value: d.inputs[id],
+                share: result.owed[id] == null
+                    ? null
+                    : Money(result.owed[id]!, d.currency),
+                onChanged: (v) => setState(() => d.inputs[id] = v),
+              ),
+          if (result.error != null && d.amountText.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 10, left: 4),
+              child: Text(
+                result.error!,
+                style: text.bodyMedium?.copyWith(color: SquaredColors.owe),
+              ),
+            ),
+
+          _Label('Category'),
+          _SelectTile(
+            key: const Key('category'),
+            leading: Icon(category.icon, color: category.color),
+            label: category.name,
+            onTap: _pickCategory,
+          ),
+
+          _Label('Add receipt (optional)'),
+          Row(
+            children: [
+              if (_receipt != null) ...[
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: Image.memory(
+                        _receipt!,
+                        width: 64,
+                        height: 56,
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                    Positioned(
+                      right: -8,
+                      top: -8,
+                      child: GestureDetector(
+                        onTap: () => setState(() => _receipt = null),
+                        child: const CircleAvatar(
+                          radius: 11,
+                          backgroundColor: SquaredColors.ink,
+                          child: Icon(
+                            Icons.close_rounded,
+                            size: 14,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(width: 12),
+              ],
+              Expanded(
+                child: DashedBox(
+                  onTap: _addReceipt,
+                  child: SizedBox(
+                    height: 56,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Icon(Icons.photo_camera_outlined, size: 22),
+                        const SizedBox(width: 8),
+                        Text(
+                          _receipt == null ? 'Add photo' : 'Replace photo',
+                          style: text.titleSmall,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
-            const SizedBox(height: 16),
-            OutlinedButton.icon(
-              onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Receipt photos are coming soon.'),
-                ),
+            ],
+          ),
+
+          _Label('Notes (optional)'),
+          TextField(
+            key: const Key('notes'),
+            controller: _notes,
+            minLines: 1,
+            maxLines: 4,
+            maxLength: 2000,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(
+              hintText: 'Add a note...',
+              counterText: '',
+            ),
+          ),
+          if (!descriptionOk && result.isValid)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Text(
+                'Add a description to save.',
+                textAlign: TextAlign.center,
+                style: text.bodySmall?.copyWith(color: SquaredColors.mutedInk),
               ),
-              icon: const Icon(Icons.photo_camera_outlined),
-              label: const Text('Add receipt photo'),
             ),
-            const SizedBox(height: 12),
-            FilledButton(
-              key: const Key('save'),
-              onPressed: result.isValid && descriptionOk && !_saving
-                  ? () => _save(result)
-                  : null,
-              child: Text(_saving ? 'Saving…' : 'Save'),
-            ),
-            if (!descriptionOk && result.isValid)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
+        ],
+      ),
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            8,
+            20,
+            12 + MediaQuery.viewInsetsOf(context).bottom,
+          ),
+          child: FilledButton(
+            key: const Key('save'),
+            onPressed: result.isValid && descriptionOk && !_saving
+                ? () => _save(result)
+                : null,
+            child: Text(_saving ? 'Saving…' : 'Save Expense'),
+          ),
+        ),
+      ),
+    );
+  }
+
+  String _equalSummary(SplitResult result, SplitDraft d) {
+    final shares = result.owed.values.toSet();
+    final n = d.participants.length;
+    if (shares.length == 1) {
+      return '${Money(shares.single, d.currency).format()} each · $n people';
+    }
+    // Uneven by a penny: show the range.
+    final lo = shares.reduce((a, b) => a < b ? a : b);
+    final hi = shares.reduce((a, b) => a > b ? a : b);
+    return '${Money(lo, d.currency).format()}–${Money(hi, d.currency).format()} '
+        'each · $n people';
+  }
+}
+
+class _Label extends StatelessWidget {
+  const _Label(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(2, 18, 0, 8),
+    child: Text(
+      text,
+      style: Theme.of(context).textTheme.titleSmall
+          ?.copyWith(fontWeight: FontWeight.w600),
+    ),
+  );
+}
+
+/// Looks like a dropdown field; opens a sheet.
+class _SelectTile extends StatelessWidget {
+  const _SelectTile({
+    super.key,
+    required this.leading,
+    required this.label,
+    required this.onTap,
+  });
+
+  final Widget leading;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: const BorderSide(color: SquaredColors.line),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(
+            children: [
+              SizedBox(width: 32, child: Center(child: leading)),
+              const SizedBox(width: 12),
+              Expanded(
                 child: Text(
-                  'Add a description to save.',
-                  textAlign: TextAlign.center,
-                  style: text.bodySmall?.copyWith(color: muted),
+                  label,
+                  style: Theme.of(context).textTheme.bodyLarge
+                      ?.copyWith(fontWeight: FontWeight.w500),
                 ),
               ),
-          ],
+              const Icon(Icons.keyboard_arrow_down_rounded),
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-class _SplitRow extends StatelessWidget {
-  const _SplitRow({
-    required this.member,
-    required this.draft,
-    required this.share,
-    required this.onChanged,
-  });
+/// Equal / By % / Custom pill toggle.
+class _MethodToggle extends StatelessWidget {
+  const _MethodToggle({required this.value, required this.onChanged});
+  final SplitMethod value;
+  final ValueChanged<SplitMethod> onChanged;
 
-  final Member member;
-  final SplitDraft draft;
-  final int? share;
-  final VoidCallback onChanged;
+  static const _options = [
+    (SplitMethod.equal, 'Equal'),
+    (SplitMethod.percentage, 'By %'),
+    (SplitMethod.exact, 'Custom'),
+  ];
 
   @override
   Widget build(BuildContext context) {
-    final included = draft.participants.contains(member.id);
-    final text = Theme.of(context).textTheme;
-    final needsInput = draft.method != SplitMethod.equal && included;
-
-    return ListTile(
-      leading: Checkbox(
-        value: included,
-        onChanged: (on) {
-          if (on == true) {
-            // Keep the group's member order so rounding stays predictable.
-            draft.participants = [
-              for (final id in draft.participants.toSet()..add(member.id)) id,
-            ];
-          } else {
-            draft.participants = [...draft.participants]..remove(member.id);
-          }
-          onChanged();
-        },
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: SquaredColors.canvas,
+        borderRadius: BorderRadius.circular(26),
       ),
-      title: Text(member.isMe ? 'You' : member.name),
-      subtitle: share == null || !included
-          ? null
-          : Text(Money(share!, draft.currency).format(), style: text.bodySmall),
-      trailing: needsInput
-          ? SizedBox(
-              width: 96,
-              child: TextFormField(
-                initialValue: draft.inputs[member.id],
-                textAlign: TextAlign.end,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
+      child: Row(
+        children: [
+          for (final (m, label) in _options)
+            Expanded(
+              child: GestureDetector(
+                onTap: () => onChanged(m),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  height: 42,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: value == m ? SquaredColors.green : null,
+                    borderRadius: BorderRadius.circular(22),
+                  ),
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 15,
+                      color: value == m ? Colors.white : SquaredColors.ink,
+                    ),
+                  ),
                 ),
-                decoration: InputDecoration(
-                  isDense: true,
-                  hintText: switch (draft.method) {
-                    SplitMethod.percentage => '%',
-                    SplitMethod.shares => 'shares',
-                    _ => '0.00',
-                  },
-                ),
-                onChanged: (v) {
-                  draft.inputs[member.id] = v;
-                  onChanged();
-                },
               ),
-            )
-          : null,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CircleIcon extends StatelessWidget {
+  const _CircleIcon({
+    required this.icon,
+    required this.onTap,
+    this.tooltip,
+    this.tinted = false,
+  });
+
+  final IconData icon;
+  final VoidCallback onTap;
+  final String? tooltip;
+  final bool tinted;
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onTap,
+      style: IconButton.styleFrom(
+        backgroundColor: tinted ? const Color(0xFFE8EEF6) : Colors.white,
+        side: tinted ? null : const BorderSide(color: SquaredColors.line),
+        fixedSize: const Size(42, 42),
+      ),
+      icon: Icon(icon, color: tinted ? const Color(0xFF4A6A8A) : null),
     );
   }
 }
@@ -391,30 +826,48 @@ class _SplitRow extends StatelessWidget {
 class _PersonInput extends StatelessWidget {
   const _PersonInput({
     required this.member,
+    required this.label,
     required this.hint,
     required this.value,
     required this.onChanged,
+    this.share,
   });
 
   final Member member;
+  final String label;
   final String hint;
   final String? value;
   final ValueChanged<String> onChanged;
+  final Money? share;
 
   @override
   Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: Row(
         children: [
-          MemberAvatar(member, radius: 14),
+          MemberAvatar(member, radius: 16),
           const SizedBox(width: 12),
           Expanded(
-            child: Text(member.isMe ? 'You paid' : '${member.name} paid'),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: text.bodyLarge),
+                if (share != null)
+                  Text(
+                    share!.format(),
+                    style: text.bodySmall?.copyWith(
+                      color: SquaredColors.mutedInk,
+                    ),
+                  ),
+              ],
+            ),
           ),
           SizedBox(
             width: 110,
             child: TextFormField(
+              key: ValueKey('input-${member.id}-$hint'),
               initialValue: value,
               textAlign: TextAlign.end,
               keyboardType: const TextInputType.numberWithOptions(
