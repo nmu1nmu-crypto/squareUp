@@ -86,7 +86,7 @@ security definer
 set search_path = ''
 as $$
 begin
-  insert into public.profiles (id, display_name)
+  insert into public.profiles (id, display_name, settle_currency)
   values (
     new.id,
     coalesce(
@@ -94,7 +94,10 @@ begin
       nullif(trim(new.raw_user_meta_data ->> 'name'), ''),
       nullif(split_part(coalesce(new.email, ''), '@', 1), ''),
       'Friend'
-    )
+    ),
+    -- The app can pass the device's currency at sign-up (email link).
+    case when new.raw_user_meta_data ->> 'settle_currency' ~ '^[A-Z]{3}$'
+         then new.raw_user_meta_data ->> 'settle_currency' else 'GBP' end
   );
   return new;
 end;

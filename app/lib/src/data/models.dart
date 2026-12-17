@@ -32,8 +32,10 @@ class GroupSummary {
     required this.id,
     required this.name,
     this.emoji,
-    required this.myBalances,
     required this.memberCount,
+    required this.createdAt,
+    required this.balances,
+    required this.myMemberId,
   });
 
   final String id;
@@ -41,10 +43,20 @@ class GroupSummary {
 
   /// Optional emoji shown on the group's tile; falls back to its initial.
   final String? emoji;
-
-  /// What the group owes me (positive) or I owe (negative), per currency.
-  final List<Money> myBalances;
   final int memberCount;
+  final DateTime createdAt;
+
+  /// Every member's net balance, by original currency then member id.
+  final Map<String, Map<String, int>> balances;
+  final String? myMemberId;
+
+  /// What the group owes me (positive) or I owe (negative), in each original
+  /// currency. Non-zero entries only.
+  List<Money> get myBalances => [
+    if (myMemberId != null)
+      for (final e in balances.entries)
+        if ((e.value[myMemberId] ?? 0) != 0) Money(e.value[myMemberId]!, e.key),
+  ];
 }
 
 class ExpenseItem {
@@ -95,7 +107,6 @@ class GroupDetail {
     required this.members,
     required this.expenses,
     required this.payments,
-    required this.balances,
     required this.defaultCurrency,
   });
 
@@ -105,17 +116,11 @@ class GroupDetail {
   final List<PaymentItem> payments;
 
   /// Net balance by currency, then member id.
-  final Map<String, Map<String, int>> balances;
+  Map<String, Map<String, int>> get balances => summary.balances;
   final String defaultCurrency;
 
   Member member(String id) => members.firstWhere((m) => m.id == id);
   Member? get me => members.where((m) => m.isMe).firstOrNull;
-
-  /// "Who pays whom" to settle up, per currency.
-  Map<String, List<Transfer<String>>> get suggestedPayments => {
-    for (final e in balances.entries)
-      if (e.value.values.any((v) => v != 0)) e.key: simplifyDebts(e.value),
-  };
 }
 
 /// What the Add Expense screen sends to the repository. Amounts are minor
@@ -154,6 +159,17 @@ class Category {
   final String id;
   final String name;
   final String emoji;
+}
+
+/// The person's account settings.
+class UserSettings {
+  const UserSettings({required this.settleCurrency, required this.auto});
+
+  /// Currency balances are shown and settled in.
+  final String settleCurrency;
+
+  /// True while it follows the device's country rather than a manual choice.
+  final bool auto;
 }
 
 /// Mirrors the categories seeded in the database migration.

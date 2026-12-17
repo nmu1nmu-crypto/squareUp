@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'models.dart';
 import 'repository.dart';
+import 'settle_view.dart';
 
 /// Reads and writes the Supabase schema in /supabase/migrations.
 ///
@@ -19,49 +20,105 @@ class SupabaseRepository extends SquaredRepository {
   Future<List<GroupSummary>> loadGroups() async {
     final mine = await _db
         .from('group_members')
-        .select('id, group_id, groups(id, name)')
+        .select('id, group_id, groups(id, name, created_at)')
         .eq('user_id', _uid)
         .isFilter('left_at', null);
     if (mine.isEmpty) return [];
 
-    final myMemberIds = [for (final r in mine) r['id'] as String];
     final groupIds = [for (final r in mine) r['group_id'] as String];
-
-    final balances = await _db
+    final balanceRows = await _db
         .from('member_balances')
-        .select('member_id, currency, balance_minor')
-        .inFilter('member_id', myMemberIds);
+        .select('group_id, member_id, currency, balance_minor')
+        .inFilter('group_id', groupIds);
     final members = await _db
         .from('group_members')
         .select('group_id')
         .inFilter('group_id', groupIds)
         .isFilter('left_at', null);
 
-    return [
+    final groups = [
       for (final r in mine)
         GroupSummary(
           id: r['group_id'] as String,
           name: (r['groups'] as Map)['name'] as String,
+          createdAt: DateTime.parse(
+            (r['groups'] as Map)['created_at'] as String,
+          ),
           memberCount: members
               .where((m) => m['group_id'] == r['group_id'])
               .length,
-          myBalances: [
-            for (final b in balances)
-              if (b['member_id'] == r['id'] && (b['balance_minor'] as num) != 0)
-                Money(
-                  (b['balance_minor'] as num).toInt(),
-                  b['currency'] as String,
-                ),
-          ],
+          myMemberId: r['id'] as String,
+          balances: _balanceMap(
+            balanceRows.where((b) => b['group_id'] == r['group_id']),
+          ),
         ),
-    ];
+    ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return groups;
+  }
+
+  static Map<String, Map<String, int>> _balanceMap(Iterable<Map> rows) {
+    final out = <String, Map<String, int>>{};
+    for (final b in rows) {
+      (out[b['currency'] as String] ??= {})[b['member_id'] as String] =
+          (b['balance_minor'] as num).toInt();
+    }
+    return out;
+  }
+
+  @override
+  Future<UserSettings> loadSettings() async {
+    final p = await _db
+        .from('profiles')
+        .select('settle_currency, settle_currency_auto')
+        .eq('id', _uid)
+        .single();
+    return UserSettings(
+      settleCurrency: p['settle_currency'] as String,
+      auto: p['settle_currency_auto'] as bool,
+    );
+  }
+
+  @override
+  Future<void> setSettleCurrency(String currency, {bool auto = false}) async {
+    await _db
+        .from('profiles')
+        .update({'settle_currency': currency, 'settle_currency_auto': auto})
+        .eq('id', _uid);
+    notifyListeners();
+  }
+
+  @override
+  Future<ExchangeRates?> loadRates() async {
+    final rows = await _db
+        .from('exchange_rates')
+        .select('currency, per_usd, rate_date');
+    if (rows.length < 2) return null;
+    return ExchangeRates(
+      base: 'USD',
+      perBase: {
+        for (final r in rows)
+          r['currency'] as String: num.parse(r['per_usd'].toString()),
+      },
+      asOf: rows
+          .map((r) => DateTime.parse(r['rate_date'] as String))
+          .reduce((a, b) => a.isAfter(b) ? a : b),
+    );
+  }
+
+  @override
+  Future<SettleView> loadSettleView() async {
+    final settings = await loadSettings();
+    return SettleView(
+      currency: settings.settleCurrency,
+      rates: await loadRates(),
+    );
   }
 
   @override
   Future<GroupDetail> loadGroup(String groupId) async {
     final group = await _db
         .from('groups')
-        .select('id, name, default_currency')
+        .select('id, name, default_currency, created_at')
         .eq('id', groupId)
         .single();
     final memberRows = await _db
@@ -107,11 +164,7 @@ class SupabaseRepository extends SquaredRepository {
         .from('member_balances')
         .select('member_id, currency, balance_minor')
         .eq('group_id', groupId);
-    final balances = <String, Map<String, int>>{};
-    for (final b in balanceRows) {
-      (balances[b['currency'] as String] ??= {})[b['member_id'] as String] =
-          (b['balance_minor'] as num).toInt();
-    }
+    final balances = _balanceMap(balanceRows);
 
     int sumFor(List rows, String key, String? memberId) => rows
         .where((r) => r['member_id'] == memberId)
@@ -122,16 +175,12 @@ class SupabaseRepository extends SquaredRepository {
         id: groupId,
         name: group['name'] as String,
         memberCount: members.length,
-        myBalances: [
-          if (me != null)
-            for (final c in balances.keys)
-              if ((balances[c]![me.id] ?? 0) != 0)
-                Money(balances[c]![me.id]!, c),
-        ],
+        createdAt: DateTime.parse(group['created_at'] as String),
+        balances: balances,
+        myMemberId: me?.id,
       ),
       members: members,
       defaultCurrency: group['default_currency'] as String,
-      balances: balances,
       expenses: [
         for (final e in expenseRows)
           () {

@@ -226,3 +226,24 @@ select test.ok((select count(*) from public.member_balances
   where member_id = (select v from test.ids where k='bob_m')) = 2, 'bob''s history stays in the group');
 
 reset role;
+
+-- ---------------------------------------------------------------- Settle currency + rates
+reset role;
+insert into auth.users (id, email, raw_user_meta_data) values
+  ('00000000-0000-0000-0000-00000000000e', 'erin@example.com', '{"settle_currency":"PKR"}'),
+  ('00000000-0000-0000-0000-00000000000f', 'finn@example.com', '{"settle_currency":"nonsense"}');
+select test.ok((select settle_currency from public.profiles where id = '00000000-0000-0000-0000-00000000000e') = 'PKR',
+  'settle currency taken from sign-up');
+select test.ok((select settle_currency from public.profiles where id = '00000000-0000-0000-0000-00000000000f') = 'GBP',
+  'bad settle currency falls back to GBP');
+
+select test.as_user('00000000-0000-0000-0000-00000000000a');
+update public.profiles set settle_currency = 'EUR', settle_currency_auto = false where id = auth.uid();
+select test.ok((select settle_currency from public.profiles where id = auth.uid()) = 'EUR', 'user can change settle currency');
+select test.fails($$update public.profiles set settle_currency = 'euros' where id = auth.uid()$$, 'settle currency must be a currency code');
+select test.ok((select count(*) from public.exchange_rates) >= 1, 'signed-in users can read rates');
+select test.fails($$insert into public.exchange_rates (currency, per_usd, rate_date) values ('GBP', 0.8, current_date)$$,
+  'users cannot write rates');
+select test.as_user(null);
+select test.fails($$select * from public.exchange_rates$$, 'anonymous users cannot read rates');
+reset role;

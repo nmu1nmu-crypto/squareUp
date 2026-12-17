@@ -19,10 +19,14 @@ iOS and Android, built with Flutter and Supabase.
 
 * Money is stored in whole pence (cents), never decimals. Splits use the
   largest-remainder rule, so £10 between three is £3.34 + £3.33 + £3.33.
-* Balances are kept **per currency**; exchange rates come later.
+* Expenses can be in **any currency** and keep their exact original amount.
+  Each person picks a **settle currency** (defaulting to their country's) and
+  sees every balance, and every settle-up suggestion, in it, converted at
+  daily rates from [Frankfurter](https://frankfurter.dev) (free, no key).
 * Friends who aren't on the app can be added as placeholders and claim their
   history when they join via an invite link.
 * "Settle up" suggests the fewest payments, and "Mark as paid" records them.
+* The + button adds to your most recently created group.
 * One theme (Modern Apple) with automatic dark mode. Midnight and Playful later.
 * Sign-in: Apple and email magic link. Google can follow.
 

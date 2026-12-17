@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
+import 'package:squared_core/squared_core.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config.dart';
@@ -108,6 +109,12 @@ class SupabaseAuthService extends AuthService {
   Future<void> sendMagicLink(String email) => _client.auth.signInWithOtp(
     email: email.trim(),
     emailRedirectTo: AppConfig.authRedirectUrl,
+    // New accounts start with the currency of the phone's country.
+    data: {
+      'settle_currency': currencyForCountry(
+        PlatformDispatcher.instance.locale.countryCode,
+      ),
+    },
   );
 
   @override

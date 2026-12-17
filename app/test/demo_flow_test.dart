@@ -10,7 +10,9 @@ void main() {
   ) async {
     tester.view.physicalSize = const Size(1170, 2532);
     tester.view.devicePixelRatio = 3;
+    tester.platformDispatcher.localeTestValue = const Locale('en', 'GB');
     addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearLocaleTestValue);
 
     await tester.pumpWidget(
       SquaredApp(auth: DemoAuthService(), repository: DemoRepository()),
@@ -22,12 +24,13 @@ void main() {
     await tester.tap(find.text('Try the demo'));
     await tester.pumpAndSettle();
 
-    // Home: the plan's example balances.
+    // Home: everything shown in pounds (the phone is set to the UK).
+    // Greece: +£48 and -€40 (= -£33.33 at the demo rate) -> +£14.67.
     expect(find.text('Greece Trip'), findsOneWidget);
-    expect(find.text('+£48.00'), findsOneWidget);
+    expect(find.text('+£14.67'), findsOneWidget);
+    expect(find.text('incl. -€40.00'), findsOneWidget);
     expect(find.text('-£22.00'), findsWidgets);
     expect(find.text('+£110.00'), findsOneWidget);
-    expect(find.text('-€40.00'), findsWidgets); // kept separate from pounds
 
     // Group screen with settle-up suggestions.
     await tester.tap(find.text('House Bills'));

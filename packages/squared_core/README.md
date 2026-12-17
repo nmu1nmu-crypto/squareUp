@@ -8,6 +8,10 @@ milliseconds and reused by the app (and later by server code).
 * `allocate` and the `split*` helpers: turn a total into per-person shares
   that always add back up to the exact total (see "Rounding rule" below).
 * `computeBalances`: net balance per member, **per currency**.
+* `ExchangeRates`: exact (integer) conversion; `convertBalances` and
+  `consolidate` fold several currencies into one while keeping the group's
+  total at exactly zero.
+* `currencyForCountry`: default settle currency for a country.
 * `simplifyDebts`: the fewest "A pays B £x" transfers that settle a group.
 
 ## Rounding rule

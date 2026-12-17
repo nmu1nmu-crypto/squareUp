@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:squared_core/squared_core.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'src/app.dart';
@@ -24,6 +25,15 @@ Future<void> main() async {
     );
   } else {
     // No keys yet: run on sample data so the app can be tried right away.
-    runApp(SquaredApp(auth: DemoAuthService(), repository: DemoRepository()));
+    runApp(
+      SquaredApp(
+        auth: DemoAuthService(),
+        repository: DemoRepository(
+          settleCurrency: currencyForCountry(
+            WidgetsBinding.instance.platformDispatcher.locale.countryCode,
+          ),
+        ),
+      ),
+    );
   }
 }
