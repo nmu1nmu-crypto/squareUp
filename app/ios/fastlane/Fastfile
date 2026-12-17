@@ -119,7 +119,7 @@ platform :ios do
       UI.success("Answered export compliance for build #{build.version} (no non-exempt encryption)")
     end
 
-    detail = client.get_build_beta_details(filter: { build: build.id }).to_models.first
+    detail = Spaceship::ConnectAPI::Build.get(build_id: build.id, includes: "buildBetaDetail").build_beta_detail
     UI.message("Build #{build.version} internal testing state: #{detail&.internal_build_state}")
 
     groups = app.get_beta_groups.select(&:is_internal_group)
@@ -135,13 +135,19 @@ platform :ios do
       UI.message("Group '#{g.name}': automatic=#{g.has_access_to_all_builds} " \
                  "has_build=#{in_group.include?(build.id)} testers=#{testers.size}")
       testers.each do |t|
-        UI.message("  tester #{t.first_name} #{t.last_name} state=#{t.respond_to?(:state) ? t.state : 'n/a'}")
+        UI.message("  tester #{t.first_name} #{t.last_name} state=#{t.beta_tester_state} " \
+                   "installed=#{t.installed_cf_bundle_short_version_string} (#{t.installed_cf_bundle_version})")
       end
       UI.important("Group '#{g.name}' has no testers; add yourself in App Store Connect") if testers.empty?
-      next if g.has_access_to_all_builds || in_group.include?(build.id)
+      next if in_group.include?(build.id)
 
-      build.add_beta_groups(beta_groups: [g])
-      UI.success("Added build #{build.version} to '#{g.name}'")
+      begin
+        build.add_beta_groups(beta_groups: [g])
+        UI.success("Added build #{build.version} to '#{g.name}'")
+      rescue StandardError => e
+        # Groups with automatic distribution may refuse a manual add.
+        UI.message("Not added to '#{g.name}' by hand: #{e.message}")
+      end
     end
     UI.success("Build #{build.version} is ready in TestFlight")
   end
