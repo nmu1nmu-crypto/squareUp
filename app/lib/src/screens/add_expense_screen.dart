@@ -6,10 +6,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:squared_core/squared_core.dart';
 
 import '../app_scope.dart';
+import '../data/local_prefs.dart';
 import '../data/models.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/photo_picker.dart';
+import 'itemize_screen.dart';
 import 'split_draft.dart';
 
 const expenseCurrencies = [
@@ -42,7 +44,14 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
   String _categoryId = 'food';
   final _description = TextEditingController();
   final _notes = TextEditingController();
+  final _amount = TextEditingController();
   Uint8List? _receipt;
+
+  /// Save this split as the group's default.
+  bool _remember = false;
+
+  /// Bumped when "Split by items" fills the per-person fields.
+  int _itemsVersion = 0;
   bool _saving = false;
 
   @override
@@ -62,16 +71,23 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
 
   Future<void> _selectGroup(String id) async {
     final detail = await AppScope.of(context).repository.loadGroup(id);
+    final saved = await LocalPrefs.defaultSplit(id);
     if (!mounted) return;
     final active = detail.members.map((m) => m.id).toList();
+    final savedPeople = [
+      for (final m in active)
+        if (saved?.participants.contains(m) ?? false) m,
+    ];
     setState(() {
       _group = detail;
+      _remember = saved != null;
       _draft = SplitDraft(
         currency: detail.defaultCurrency,
-        participants: active,
+        participants: savedPeople.isNotEmpty ? savedPeople : active,
         payers: [detail.me?.id ?? active.first],
         amountText: _draft?.amountText ?? '',
-        method: _draft?.method ?? SplitMethod.equal,
+        method: saved?.method ?? SplitMethod.equal,
+        inputs: saved == null ? null : {...saved.inputs},
       );
     });
   }
@@ -80,6 +96,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
   void dispose() {
     _description.dispose();
     _notes.dispose();
+    _amount.dispose();
     super.dispose();
   }
 
@@ -103,6 +120,16 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
           receipt: _receipt,
         ),
       );
+      await LocalPrefs.setDefaultSplit(
+        g.summary.id,
+        _remember && _canRemember(d, g)
+            ? DefaultSplit(
+                method: d.method,
+                participants: d.participants,
+                inputs: d.method == SplitMethod.percentage ? {...d.inputs} : {},
+              )
+            : null,
+      );
       if (mounted) context.pop();
     } catch (e) {
       if (mounted) {
@@ -112,6 +139,41 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  /// Exact amounts belong to one bill, so only equal and % splits can be
+  /// remembered.
+  bool _canRemember(SplitDraft d, GroupDetail g) =>
+      d.method != SplitMethod.exact &&
+      (d.method != SplitMethod.equal ||
+          d.participants.length != g.members.length);
+
+  Future<void> _splitByItems() async {
+    final g = _group!;
+    final d = _draft!;
+    final r = await Navigator.of(context).push<ItemizeResult>(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => ItemizeScreen(members: g.members, currency: d.currency),
+      ),
+    );
+    if (r == null || !mounted) return;
+    setState(() {
+      _itemsVersion++;
+      d.method = SplitMethod.exact;
+      d.amountText = Money(r.total, d.currency).toDecimalString();
+      _amount.text = d.amountText;
+      d.participants = [
+        for (final m in g.members)
+          if ((r.perPerson[m.id] ?? 0) > 0) m.id,
+      ];
+      d.inputs
+        ..clear()
+        ..addAll({
+          for (final e in r.perPerson.entries)
+            e.key: Money(e.value, d.currency).toDecimalString(),
+        });
+    });
   }
 
   Future<void> _addReceipt({ImageSource? source}) async {
@@ -416,6 +478,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                         child: IntrinsicWidth(
                           child: TextField(
                             key: const Key('amount'),
+                            controller: _amount,
                             autofocus: true,
                             keyboardType: const TextInputType.numberWithOptions(
                               decimal: true,
@@ -526,7 +589,15 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
               d.inputs.clear();
             }),
           ),
-          const SizedBox(height: 10),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: const Key('split-items'),
+              onPressed: _splitByItems,
+              icon: const Icon(Icons.format_list_bulleted_rounded, size: 20),
+              label: const Text('Split by items'),
+            ),
+          ),
           if (d.method == SplitMethod.equal)
             Padding(
               padding: const EdgeInsets.only(left: 4),
@@ -541,6 +612,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
           else
             for (final id in d.participants)
               _PersonInput(
+                key: ValueKey('person-$id-$_itemsVersion'),
                 member: g.member(id),
                 label: g.member(id).isMe ? 'You' : g.member(id).name,
                 hint: d.method == SplitMethod.percentage ? '%' : '0.00',
@@ -557,6 +629,17 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                 result.error!,
                 style: text.bodyMedium?.copyWith(color: SquaredColors.owe),
               ),
+            ),
+
+          if (_canRemember(d, g))
+            CheckboxListTile(
+              key: const Key('remember-split'),
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              activeColor: SquaredColors.green,
+              value: _remember,
+              title: Text('Use this split next time in ${g.summary.name}'),
+              onChanged: (v) => setState(() => _remember = v ?? false),
             ),
 
           _Label('Category'),
@@ -825,6 +908,7 @@ class _CircleIcon extends StatelessWidget {
 
 class _PersonInput extends StatelessWidget {
   const _PersonInput({
+    super.key,
     required this.member,
     required this.label,
     required this.hint,

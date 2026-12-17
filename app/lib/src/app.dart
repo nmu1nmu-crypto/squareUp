@@ -11,9 +11,13 @@ import 'screens/create_group_screen.dart';
 import 'screens/group_screen.dart';
 import 'screens/groups_screen.dart';
 import 'screens/home_screen.dart';
+import 'screens/info_screens.dart';
 import 'screens/profile_screen.dart';
+import 'screens/search_screen.dart';
 import 'screens/settle_up_screen.dart';
+import 'screens/spending_screen.dart';
 import 'theme.dart';
+import 'widgets/app_lock.dart';
 import 'widgets/app_shell.dart';
 
 class SquaredApp extends StatefulWidget {
@@ -55,6 +59,27 @@ class _SquaredAppState extends State<SquaredApp> {
           fullscreenDialog: true,
           child: CreateGroupScreen(),
         ),
+      ),
+      GoRoute(
+        path: '/search',
+        parentNavigatorKey: _rootKey,
+        builder: (_, _) => const SearchScreen(),
+      ),
+      GoRoute(
+        path: '/spending',
+        parentNavigatorKey: _rootKey,
+        builder: (_, state) =>
+            SpendingScreen(groupId: state.uri.queryParameters['group']),
+      ),
+      GoRoute(
+        path: '/help',
+        parentNavigatorKey: _rootKey,
+        builder: (_, _) => const HelpScreen(),
+      ),
+      GoRoute(
+        path: '/privacy',
+        parentNavigatorKey: _rootKey,
+        builder: (_, _) => const PrivacyScreen(),
       ),
       StatefulShellRoute.indexedStack(
         builder: (_, _, shell) => AppShell(shell: shell),
@@ -126,6 +151,7 @@ class _SquaredAppState extends State<SquaredApp> {
         theme: buildTheme(),
         themeMode: ThemeMode.light,
         routerConfig: _router,
+        builder: (context, child) => AppLockGate(child: child!),
       ),
     );
   }

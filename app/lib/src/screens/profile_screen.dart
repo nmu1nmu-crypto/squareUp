@@ -1,11 +1,17 @@
+import 'package:go_router/go_router.dart';
+import 'package:in_app_review/in_app_review.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:squared_core/squared_core.dart';
 
 import '../app_scope.dart';
+import '../data/local_prefs.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../theme.dart';
+import '../widgets/app_lock.dart';
 import '../widgets/common.dart';
+import '../widgets/photo_picker.dart';
 
 /// Names for the currencies people are most likely to pick. Anything else is
 /// shown by its code.
@@ -60,11 +66,117 @@ String currencyLabel(String code) {
   return name == null ? code : '$name ($code)';
 }
 
-class ProfileScreen extends StatelessWidget {
+class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
 
-  Future<(String, UserSettings)> _load(SquaredRepository repo) async =>
-      (await repo.loadMyName(), await repo.loadSettings());
+  @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<ProfileScreen> {
+  bool? _lock;
+  bool _lockAvailable = false;
+  String _version = '';
+
+  @override
+  void initState() {
+    super.initState();
+    LocalPrefs.appLock().then(
+      (v) => mounted ? setState(() => _lock = v) : null,
+    );
+    canUseAppLock().then(
+      (v) => mounted ? setState(() => _lockAvailable = v) : null,
+    );
+    PackageInfo.fromPlatform()
+        .then((i) {
+          if (mounted) {
+            setState(() => _version = '${i.version} (${i.buildNumber})');
+          }
+        })
+        .catchError((_) {});
+  }
+
+  Future<(MyProfile, UserSettings)> _load(SquaredRepository repo) async =>
+      (await repo.loadProfile(), await repo.loadSettings());
+
+  Future<void> _editName(String current) async {
+    final name = await showDialog<String>(
+      context: context,
+      builder: (_) => _EditNameDialog(current),
+    );
+    if (name == null || name.trim().isEmpty || !mounted) return;
+    await AppScope.of(context).repository.updateMyName(name.trim());
+  }
+
+  Future<void> _changePhoto() async {
+    final photo = await pickPhoto(context);
+    if (photo == null || !mounted) return;
+    await AppScope.of(context).repository.setMyPhoto(photo);
+  }
+
+  Future<void> _toggleLock(bool on) async {
+    final ok = await confirmOwner(
+      on ? 'Turn on the squareUp lock' : 'Turn off the squareUp lock',
+    );
+    if (!ok) return;
+    await LocalPrefs.setAppLock(on);
+    if (mounted) setState(() => _lock = on);
+  }
+
+  Future<void> _rate() async {
+    final review = InAppReview.instance;
+    try {
+      if (await review.isAvailable()) {
+        await review.requestReview();
+        return;
+      }
+    } catch (_) {}
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Rating opens once squareUp is in the App Store.'),
+        ),
+      );
+    }
+  }
+
+  Future<void> _deleteAccount() async {
+    final scope = AppScope.of(context);
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete your account?'),
+        content: const Text(
+          'This deletes your squareUp account and signs you out. It cannot '
+          'be undone.\n\nExpenses you shared with friends stay in their '
+          'groups under your name, so their balances still add up.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            key: const Key('confirm-delete'),
+            style: TextButton.styleFrom(foregroundColor: SquaredColors.owe),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete account'),
+          ),
+        ],
+      ),
+    );
+    if (sure != true) return;
+    try {
+      await scope.repository.deleteAccount();
+      await scope.auth.signOut();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not delete your account: $e')),
+        );
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -76,33 +188,65 @@ class ProfileScreen extends StatelessWidget {
       appBar: AppBar(
         title: const Text('Profile'),
         centerTitle: false,
-        titleTextStyle: Theme.of(context).textTheme.headlineMedium,
+        titleTextStyle: text.headlineMedium,
         toolbarHeight: 68,
       ),
       body: ListenableBuilder(
         listenable: scope.repository,
-        builder: (context, _) => FutureBuilder<(String, UserSettings)>(
+        builder: (context, _) => FutureBuilder<(MyProfile, UserSettings)>(
           future: _load(scope.repository),
           builder: (context, snap) {
             if (!snap.hasData) return LoadingOrError(snap);
-            final (name, s) = snap.data!;
+            final (me, s) = snap.data!;
             return ListView(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
               children: [
                 SoftCard(
-                  padding: const EdgeInsets.all(18),
+                  padding: const EdgeInsets.all(16),
                   child: Row(
                     children: [
-                      MemberAvatar(
-                        Member(id: 'me', name: name, isMe: true),
-                        radius: 30,
+                      GestureDetector(
+                        key: const Key('change-photo'),
+                        onTap: _changePhoto,
+                        child: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            me.photo != null
+                                ? CircleAvatar(
+                                    radius: 32,
+                                    backgroundImage: me.photo,
+                                  )
+                                : MemberAvatar(
+                                    Member(id: 'me', name: me.name, isMe: true),
+                                    radius: 32,
+                                  ),
+                            const Positioned(
+                              right: -4,
+                              bottom: -4,
+                              child: CircleAvatar(
+                                radius: 13,
+                                backgroundColor: Colors.white,
+                                child: Icon(
+                                  Icons.photo_camera_rounded,
+                                  size: 15,
+                                  color: SquaredColors.ink,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                       const SizedBox(width: 16),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(name, style: text.titleLarge),
+                            Text(me.name, style: text.titleLarge),
+                            if (me.email != null)
+                              Text(
+                                me.email!,
+                                style: text.bodySmall?.copyWith(color: muted),
+                              ),
                             if (scope.auth.isDemo)
                               Text(
                                 'Demo mode · sample data',
@@ -111,51 +255,112 @@ class ProfileScreen extends StatelessWidget {
                           ],
                         ),
                       ),
+                      TextButton(
+                        key: const Key('edit-name'),
+                        onPressed: () => _editName(me.name),
+                        child: const Text('Edit'),
+                      ),
                     ],
                   ),
                 ),
+                const SizedBox(height: 14),
+                const _FreeCard(),
+                const _Section('Preferences'),
+                _Group(
+                  children: [
+                    ListTile(
+                      key: const Key('settle-currency'),
+                      leading: const _RowIcon(Icons.currency_exchange_rounded),
+                      title: const Text('Settle currency'),
+                      subtitle: Text(
+                        s.auto
+                            ? '${currencyLabel(s.settleCurrency)} · from your country'
+                            : currencyLabel(s.settleCurrency),
+                      ),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => _pickCurrency(context, s),
+                    ),
+                    ListTile(
+                      leading: const _RowIcon(Icons.bar_chart_rounded),
+                      title: const Text('Spending charts'),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => context.push('/spending'),
+                    ),
+                    ListTile(
+                      leading: const _RowIcon(Icons.search_rounded),
+                      title: const Text('Search expenses'),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => context.push('/search'),
+                    ),
+                  ],
+                ),
+                const _Section('Privacy & security'),
+                _Group(
+                  children: [
+                    SwitchListTile(
+                      key: const Key('app-lock'),
+                      secondary: const _RowIcon(Icons.face_rounded),
+                      title: const Text('Lock with Face ID'),
+                      subtitle: Text(
+                        _lockAvailable
+                            ? 'Ask for Face ID or your passcode when opening squareUp'
+                            : 'Set up Face ID or a passcode on this phone first',
+                      ),
+                      activeThumbColor: SquaredColors.green,
+                      value: _lock ?? false,
+                      onChanged: _lockAvailable ? _toggleLock : null,
+                    ),
+                    ListTile(
+                      leading: const _RowIcon(Icons.privacy_tip_outlined),
+                      title: const Text('Privacy'),
+                      subtitle: const Text('What we keep and what we never do'),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => context.push('/privacy'),
+                    ),
+                    ListTile(
+                      key: const Key('delete-account'),
+                      leading: const _RowIcon(
+                        Icons.delete_outline_rounded,
+                        color: SquaredColors.owe,
+                      ),
+                      title: Text(
+                        'Delete account',
+                        style: TextStyle(color: SquaredColors.owe),
+                      ),
+                      onTap: _deleteAccount,
+                    ),
+                  ],
+                ),
+                const _Section('Help & support'),
+                _Group(
+                  children: [
+                    ListTile(
+                      leading: const _RowIcon(Icons.help_outline_rounded),
+                      title: const Text('Help & FAQ'),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => context.push('/help'),
+                    ),
+                    ListTile(
+                      leading: const _RowIcon(Icons.star_outline_rounded),
+                      title: const Text('Rate squareUp'),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: _rate,
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 24),
-                Text('Settings', style: text.titleMedium),
-                const SizedBox(height: 10),
-                SoftCard(
-                  padding: EdgeInsets.zero,
-                  child: ListTile(
-                    key: const Key('settle-currency'),
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 6,
-                    ),
-                    leading: const CategoryTile(
-                      Icons.currency_exchange_rounded,
-                      SquaredColors.green,
-                      size: 40,
-                    ),
-                    title: const Text('Settle currency'),
-                    subtitle: Text(
-                      s.auto
-                          ? '${currencyLabel(s.settleCurrency)} · from your country'
-                          : currencyLabel(s.settleCurrency),
-                    ),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () => _pickCurrency(context, s),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
-                  child: Text(
-                    'All your balances are shown in this currency, and '
-                    'settle-up payments are suggested in it. Expenses keep '
-                    'the currency they were paid in.\n\n'
-                    'Exchange rates come from Frankfurter (central-bank '
-                    'data) and are updated once a day.',
-                    style: text.bodySmall?.copyWith(color: muted),
-                  ),
-                ),
-                const SizedBox(height: 32),
                 OutlinedButton.icon(
                   onPressed: scope.auth.signOut,
                   icon: const Icon(Icons.logout_rounded),
                   label: const Text('Sign out'),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  _version.isEmpty
+                      ? 'squareUp · free, no ads'
+                      : 'squareUp $_version · free, no ads',
+                  textAlign: TextAlign.center,
+                  style: text.bodySmall?.copyWith(color: muted),
                 ),
               ],
             );
@@ -222,5 +427,172 @@ class ProfileScreen extends StatelessWidget {
     if (picked != null) {
       await repo.setSettleCurrency(picked.$1, auto: picked.$2);
     }
+  }
+}
+
+class _Section extends StatelessWidget {
+  const _Section(this.title);
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(4, 22, 0, 8),
+    child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+  );
+}
+
+/// White card holding a list of rows with dividers.
+class _Group extends StatelessWidget {
+  const _Group({required this.children});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => SoftCard(
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    child: Column(
+      children: [
+        for (var i = 0; i < children.length; i++) ...[
+          if (i > 0) const Divider(indent: 68),
+          children[i],
+        ],
+      ],
+    ),
+  );
+}
+
+class _RowIcon extends StatelessWidget {
+  const _RowIcon(this.icon, {this.color = SquaredColors.green});
+  final IconData icon;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => CategoryTile(icon, color, size: 38);
+}
+
+/// Where other apps sell an upgrade: everything here is included.
+class _FreeCard extends StatelessWidget {
+  const _FreeCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    const features = [
+      'Unlimited expenses and groups',
+      'Currency conversion',
+      'Receipt photos',
+      'Split by items',
+      'Spending charts',
+      'Expense search',
+      'Saved default splits',
+    ];
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [SquaredColors.green, SquaredColors.greenDark],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Everything is free',
+            style: text.titleLarge?.copyWith(color: Colors.white),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            'No subscriptions, no ads, no limits.',
+            style: text.bodyMedium?.copyWith(
+              color: Colors.white.withValues(alpha: 0.85),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final f in features)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.check_rounded,
+                        size: 14,
+                        color: Colors.white,
+                      ),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          f,
+                          style: text.labelMedium?.copyWith(
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EditNameDialog extends StatefulWidget {
+  const _EditNameDialog(this.current);
+  final String current;
+
+  @override
+  State<_EditNameDialog> createState() => _EditNameDialogState();
+}
+
+class _EditNameDialogState extends State<_EditNameDialog> {
+  late final _controller = TextEditingController(text: widget.current);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Your name'),
+      content: TextField(
+        key: const Key('name-field'),
+        controller: _controller,
+        autofocus: true,
+        maxLength: 80,
+        textCapitalization: TextCapitalization.words,
+        decoration: const InputDecoration(counterText: ''),
+        onSubmitted: (v) => Navigator.pop(context, v),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        TextButton(
+          key: const Key('save-name'),
+          onPressed: () => Navigator.pop(context, _controller.text),
+          child: const Text('Save'),
+        ),
+      ],
+    );
   }
 }

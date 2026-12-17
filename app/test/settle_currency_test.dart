@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:squared/src/app.dart';
 import 'package:squared/src/auth/auth_service.dart';
 import 'package:squared/src/data/demo_repository.dart';
@@ -21,6 +22,8 @@ Future<DemoRepository> startDemo(WidgetTester tester, Locale locale) async {
 }
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   testWidgets('settle currency follows the phone\'s country', (tester) async {
     final repo = await startDemo(tester, const Locale('fr', 'FR'));
     expect((await repo.loadSettings()).settleCurrency, 'EUR');

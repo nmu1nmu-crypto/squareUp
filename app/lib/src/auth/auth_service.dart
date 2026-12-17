@@ -16,6 +16,9 @@ abstract class AuthService extends ChangeNotifier {
   bool get isDemo;
   bool get appleAvailable => true;
 
+  /// Email of the signed-in account, if known.
+  String? get email => null;
+
   Future<void> signInWithApple();
 
   /// Sends a one-tap sign-in link by email.
@@ -30,6 +33,8 @@ class DemoAuthService extends AuthService {
   bool get isSignedIn => _signedIn;
   @override
   bool get isDemo => true;
+  @override
+  String? get email => 'alex@example.com';
 
   void enterDemo() {
     _signedIn = true;
@@ -58,6 +63,8 @@ class SupabaseAuthService extends AuthService {
   bool get isSignedIn => _client.auth.currentSession != null;
   @override
   bool get isDemo => false;
+  @override
+  String? get email => _client.auth.currentUser?.email;
 
   bool get _isApplePlatform =>
       defaultTargetPlatform == TargetPlatform.iOS ||

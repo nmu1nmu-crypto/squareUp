@@ -20,6 +20,19 @@ class ActivityScreen extends StatelessWidget {
         centerTitle: false,
         titleTextStyle: Theme.of(context).textTheme.headlineMedium,
         toolbarHeight: 68,
+        actions: [
+          IconButton(
+            tooltip: 'Search expenses',
+            icon: const Icon(Icons.search_rounded),
+            onPressed: () => context.push('/search'),
+          ),
+          IconButton(
+            tooltip: 'Spending charts',
+            icon: const Icon(Icons.bar_chart_rounded),
+            onPressed: () => context.push('/spending'),
+          ),
+          const SizedBox(width: 8),
+        ],
       ),
       body: ListenableBuilder(
         listenable: repo,

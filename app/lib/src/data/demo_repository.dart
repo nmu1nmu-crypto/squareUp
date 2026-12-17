@@ -182,8 +182,31 @@ class DemoRepository extends SquaredRepository {
     notifyListeners();
   }
 
+  String _myName = 'Alex';
+  ImageProvider? _myPhoto;
+
   @override
-  Future<String> loadMyName() async => 'Alex';
+  Future<MyProfile> loadProfile() async =>
+      MyProfile(name: _myName, email: 'alex@example.com', photo: _myPhoto);
+
+  @override
+  Future<void> updateMyName(String name) async {
+    _myName = name;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> setMyPhoto(Uint8List photo) async {
+    _myPhoto = MemoryImage(photo);
+    notifyListeners();
+  }
+
+  @override
+  Future<void> deleteAccount() async {
+    _groups.clear();
+    _seed();
+    notifyListeners();
+  }
 
   @override
   Future<UserSettings> loadSettings() async => _settings;
@@ -359,6 +382,7 @@ class _DemoGroup {
               e.amount.currency,
             ),
             peopleCount: e.ledger.owed.length,
+            myCost: e.ledger.owed[meId] ?? 0,
             notes: e.notes,
             receipt: e.receipt,
           ),

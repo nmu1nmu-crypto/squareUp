@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSFaceIDUsageDescription</key>
+	<string>squareUp can use Face ID to lock the app.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>squareUp uses the camera to photograph receipts and group cover photos.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

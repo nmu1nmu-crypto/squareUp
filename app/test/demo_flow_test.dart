@@ -1,10 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:squared/src/app.dart';
 import 'package:squared/src/auth/auth_service.dart';
 import 'package:squared/src/data/demo_repository.dart';
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   testWidgets('demo: sign in, see balances, settle up, add an expense', (
     tester,
   ) async {
