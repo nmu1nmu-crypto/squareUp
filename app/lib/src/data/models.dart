@@ -21,10 +21,7 @@ class Member {
     final parts = name.trim().split(RegExp(r'\s+'))
       ..removeWhere((p) => p.isEmpty);
     if (parts.isEmpty) return '?';
-    if (parts.length == 1) {
-      final p = parts.first;
-      return p.substring(0, p.length < 2 ? p.length : 2).toUpperCase();
-    }
+    if (parts.length == 1) return parts.first[0].toUpperCase();
     return (parts.first[0] + parts.last[0]).toUpperCase();
   }
 }

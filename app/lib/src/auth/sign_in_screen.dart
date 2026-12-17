@@ -47,24 +47,7 @@ class _SignInScreenState extends State<SignInScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(24, 48, 24, 24),
           children: [
-            Container(
-              width: 72,
-              height: 72,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: SquaredColors.emerald,
-                borderRadius: BorderRadius.circular(22),
-              ),
-              child: const Text(
-                '²',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 44,
-                  fontWeight: FontWeight.w800,
-                  height: 1.1,
-                ),
-              ),
-            ),
+            const Align(alignment: Alignment.centerLeft, child: SquaredLogo()),
             const SizedBox(height: 28),
             Text('Squared', style: text.displaySmall),
             const SizedBox(height: 8),
@@ -138,6 +121,52 @@ class _SignInScreenState extends State<SignInScreen> {
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// App mark: an emerald rounded square with "S" and a small superscript 2.
+class SquaredLogo extends StatelessWidget {
+  const SquaredLogo({super.key, this.size = 72});
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: SquaredColors.emerald,
+        borderRadius: BorderRadius.circular(size * 0.3),
+      ),
+      child: Stack(
+        children: [
+          Center(
+            child: Text(
+              'S',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: size * 0.55,
+                fontWeight: FontWeight.w800,
+                height: 1,
+              ),
+            ),
+          ),
+          Positioned(
+            top: size * 0.14,
+            right: size * 0.16,
+            child: Text(
+              '2',
+              style: TextStyle(
+                color: SquaredColors.mint,
+                fontSize: size * 0.24,
+                fontWeight: FontWeight.w800,
+                height: 1,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -206,6 +206,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                     Padding(
                       padding: const EdgeInsets.only(right: 8),
                       child: ChoiceChip(
+                        showCheckmark: false,
                         label: Text('${c.emoji}  ${c.name}'),
                         selected: _categoryId == c.id,
                         onSelected: (_) => setState(() => _categoryId = c.id),
@@ -225,6 +226,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
               children: [
                 for (final m in g.members)
                   FilterChip(
+                    showCheckmark: false,
                     avatar: MemberAvatar(m, radius: 12),
                     label: Text(m.isMe ? 'You' : m.name),
                     selected: d.payers.contains(m.id),

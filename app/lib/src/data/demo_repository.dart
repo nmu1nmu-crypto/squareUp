@@ -19,7 +19,7 @@ class DemoRepository extends SquaredRepository {
     DateTime daysAgo(int d) => now.subtract(Duration(days: d));
 
     final greece = _DemoGroup('g-greece', 'Greece Trip', '🏝️', 'GBP', [
-      const Member(id: 'me1', name: 'You', userId: 'me', isMe: true),
+      const Member(id: 'me1', name: 'Alex', userId: 'me', isMe: true),
       const Member(id: 'tom1', name: 'Tom', userId: 'tom'),
       const Member(id: 'james1', name: 'James', userId: 'james'),
       const Member(id: 'sarah1', name: 'Sarah'), // not on the app yet
@@ -54,7 +54,7 @@ class DemoRepository extends SquaredRepository {
       );
 
     final golf = _DemoGroup('g-golf', 'Golf Weekend', '⛳', 'GBP', [
-      const Member(id: 'me2', name: 'You', userId: 'me', isMe: true),
+      const Member(id: 'me2', name: 'Alex', userId: 'me', isMe: true),
       const Member(id: 'james2', name: 'James', userId: 'james'),
       const Member(id: 'tom2', name: 'Tom', userId: 'tom'),
       const Member(id: 'ali2', name: 'Ali'),
@@ -70,7 +70,7 @@ class DemoRepository extends SquaredRepository {
     );
 
     final house = _DemoGroup('g-house', 'House Bills', '🏠', 'GBP', [
-      const Member(id: 'me3', name: 'You', userId: 'me', isMe: true),
+      const Member(id: 'me3', name: 'Alex', userId: 'me', isMe: true),
       const Member(id: 'priya3', name: 'Priya', userId: 'priya'),
       const Member(id: 'sam3', name: 'Sam', userId: 'sam'),
     ]);

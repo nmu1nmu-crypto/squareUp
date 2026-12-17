@@ -161,8 +161,9 @@ class _Stat extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 2),
-        if (values.isEmpty) Text('—', style: text.titleMedium),
-        for (final v in values) BalanceText(v, signed: false),
+        if (values.every((v) => v.isZero)) Text('—', style: text.titleMedium),
+        for (final v in values)
+          if (!v.isZero) BalanceText(v, signed: false),
       ],
     );
   }
