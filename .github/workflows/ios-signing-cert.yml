@@ -1,0 +1,71 @@
+name: Create iOS signing certificate (run once a year)
+
+# Creates a lasting Apple Distribution certificate so iOS builds stop making
+# and revoking a temporary one each run (which triggers an Apple email every
+# time). Run it by hand, download the "ios-signing-certificate" artifact, copy
+# the two values into GitHub secrets (docs/RELEASING.md), then delete the
+# artifact. The certificate expires after a year; run this again then.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  create:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app/ios
+    env:
+      BUNDLE_GEMFILE: ${{ github.workspace }}/app/Gemfile
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4"
+          bundler-cache: true
+          working-directory: app
+
+      - name: Write the App Store Connect API key
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          key_path="$RUNNER_TEMP/AuthKey_${ASC_KEY_ID}.p8"
+          printf '%s\n' "$ASC_KEY_P8" > "$key_path"
+          echo "ASC_KEY_PATH=$key_path" >> "$GITHUB_ENV"
+
+      - name: Create the certificate
+        run: bundle exec fastlane ios create_signing_certificate output_dir:"$RUNNER_TEMP/signing"
+
+      - name: Package it for GitHub secrets
+        run: |
+          cd "$RUNNER_TEMP/signing"
+          password="$(openssl rand -base64 33 | tr -d '/+=' | head -c 32)"
+          # 3DES/SHA1 so the macOS keychain on the build machine can import it.
+          openssl pkcs12 -export -inkey key.pem -in cert.pem -out distribution.p12 \
+            -name "squareUp distribution" -passout "pass:$password" \
+            -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          {
+            echo "Add these two GitHub secrets, then delete this artifact."
+            echo
+            echo "IOS_DIST_CERT_PASSWORD"
+            echo "$password"
+            echo
+            echo "IOS_DIST_CERT_P12"
+            base64 -w0 distribution.p12
+            echo
+          } > "$GITHUB_WORKSPACE/out/ios-signing-certificate.txt"
+          rm -f key.pem distribution.p12
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-signing-certificate
+          path: out/ios-signing-certificate.txt
+          retention-days: 1
+
+      - name: Remove the API key
+        if: always()
+        run: rm -f "$RUNNER_TEMP"/AuthKey_*.p8 && rm -rf "$RUNNER_TEMP/signing"

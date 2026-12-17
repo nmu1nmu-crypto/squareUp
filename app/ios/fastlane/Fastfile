@@ -1,21 +1,24 @@
 # Builds squareUp for iOS and uploads it to TestFlight.
 #
-# Signing needs nothing stored in the repo or in GitHub secrets beyond the App
-# Store Connect API key. Each run:
-#   1. creates a fresh Apple Distribution certificate (private key lives only
-#      in a temporary keychain on the CI machine) and an App Store profile,
-#   2. signs and uploads the build,
-#   3. revokes that certificate and deletes the profile again.
-# Revoking a distribution certificate does not affect builds already uploaded
-# to TestFlight or the App Store; Apple re-signs those. It does need one free
-# distribution certificate slot on the team while the build runs.
+# Signing: each run makes a fresh App Store provisioning profile (deleted
+# afterwards) for an Apple Distribution certificate:
+#   - IOS_DIST_CERT_P12 / IOS_DIST_CERT_PASSWORD set (made once by the
+#     "Create iOS signing certificate" workflow): that lasting certificate is
+#     used. It expires after a year; run that workflow again then.
+#   - Not set: a temporary certificate is created and revoked at the end of
+#     the run. That works with no other setup, but Apple emails a
+#     "certificate revoked" notice every time.
 #
 # Environment (set by .github/workflows/ios-testflight.yml):
 #   ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_PATH  App Store Connect API key (Admin)
 #   APPLE_TEAM_ID                            10-character Apple team ID
 #   APP_BUNDLE_ID                            defaults to app.squareup.split
+#   IOS_DIST_CERT_P12, IOS_DIST_CERT_PASSWORD optional lasting certificate
 
 require "securerandom"
+require "base64"
+require "openssl"
+require "fileutils"
 
 opt_out_usage
 
@@ -71,6 +74,21 @@ platform :ios do
     end
   end
 
+  desc "Create a lasting Apple Distribution certificate (run once, see docs/RELEASING.md)"
+  lane :create_signing_certificate do |options|
+    out_dir = File.expand_path(options[:output_dir] || "signing-out")
+    FileUtils.mkdir_p(out_dir)
+    csr, key = Spaceship::ConnectAPI::Certificate.create_certificate_signing_request
+    cert = Spaceship::ConnectAPI::Certificate.create(
+      certificate_type: Spaceship::ConnectAPI::Certificate::CertificateType::DISTRIBUTION,
+      csr_content: csr.to_pem,
+    )
+    x509 = OpenSSL::X509::Certificate.new(Base64.decode64(cert.certificate_content))
+    File.write(File.join(out_dir, "key.pem"), key.to_pem)
+    File.write(File.join(out_dir, "cert.pem"), x509.to_pem)
+    UI.success("Created Apple Distribution certificate #{cert.id}, expires #{cert.expiration_date}")
+  end
+
   desc "Build a signed release and upload it to TestFlight"
   lane :beta do
     prepare
@@ -89,26 +107,17 @@ platform :ios do
     keychain_path = File.expand_path("~/Library/Keychains/#{keychain_name}-db")
 
     cert_id = nil
+    temporary_cert = false
     profile_name = nil
     begin
-      begin
-        get_certificates(
-          development: false,
-          generate_apple_certs: true,
-          force: true,
-          keychain_path: keychain_path,
-          keychain_password: keychain_password,
-          output_path: File.expand_path("~/ci-signing"),
-        )
-      rescue StandardError => e
-        UI.user_error!(
-          "Could not create a distribution certificate: #{e.message}\n" \
-          "If the team already has the maximum number of Apple Distribution " \
-          "certificates, revoke an unused one at " \
-          "https://developer.apple.com/account/resources/certificates/list and run again."
-        )
+      if ENV["IOS_DIST_CERT_P12"].to_s.empty?
+        # No lasting certificate yet: make a temporary one and revoke it at
+        # the end (Apple emails "certificate revoked" each time).
+        cert_id = create_temporary_certificate(keychain_path, keychain_password)
+        temporary_cert = true
+      else
+        cert_id = import_lasting_certificate(keychain_name, keychain_password)
       end
-      cert_id = lane_context[SharedValues::CERT_CERTIFICATE_ID]
 
       get_provisioning_profile(
         app_identifier: BUNDLE_ID,
@@ -116,7 +125,7 @@ platform :ios do
         force: true,
         output_path: File.expand_path("~/ci-signing"),
       )
-      profile_name = lane_context[SharedValues::SIGH_NAME]
+      profile_name = lane_context[Fastlane::Actions::SharedValues::SIGH_NAME]
 
       update_code_signing_settings(
         path: "Runner.xcodeproj",
@@ -153,7 +162,7 @@ platform :ios do
         skip_waiting_for_build_processing: true,
       )
     ensure
-      clean_up_signing(cert_id, profile_name)
+      clean_up_signing(temporary_cert ? cert_id : nil, profile_name)
       delete_keychain(name: keychain_name) if File.exist?(keychain_path)
     end
   end
@@ -172,4 +181,53 @@ def clean_up_signing(cert_id, profile_name)
   end
 rescue StandardError => e
   UI.important("Could not clean up CI signing assets: #{e.message}")
+end
+
+def create_temporary_certificate(keychain_path, keychain_password)
+  get_certificates(
+    development: false,
+    generate_apple_certs: true,
+    force: true,
+    keychain_path: keychain_path,
+    keychain_password: keychain_password,
+    output_path: File.expand_path("~/ci-signing"),
+  )
+  lane_context[Fastlane::Actions::SharedValues::CERT_CERTIFICATE_ID]
+rescue StandardError => e
+  UI.user_error!(
+    "Could not create a distribution certificate: #{e.message}\n" \
+    "If the team already has the maximum number of Apple Distribution " \
+    "certificates, revoke an unused one at " \
+    "https://developer.apple.com/account/resources/certificates/list and run again."
+  )
+end
+
+def import_lasting_certificate(keychain_name, keychain_password)
+  password = ENV.fetch("IOS_DIST_CERT_PASSWORD")
+  der = Base64.decode64(ENV.fetch("IOS_DIST_CERT_P12"))
+  serial = OpenSSL::PKCS12.new(der, password).certificate.serial.to_s(16).upcase.sub(/\A0+/, "")
+
+  p12_path = File.expand_path("~/ci-signing/distribution.p12")
+  FileUtils.mkdir_p(File.dirname(p12_path))
+  File.binwrite(p12_path, der)
+  import_certificate(
+    certificate_path: p12_path,
+    certificate_password: password,
+    keychain_name: keychain_name,
+    keychain_password: keychain_password,
+  )
+  File.delete(p12_path)
+
+  cert = Spaceship::ConnectAPI::Certificate
+         .all(filter: { certificateType: "DISTRIBUTION,IOS_DISTRIBUTION" })
+         .find { |c| c.serial_number.to_s.upcase.sub(/\A0+/, "") == serial }
+  unless cert
+    UI.user_error!(
+      "The certificate in IOS_DIST_CERT_P12 is no longer valid at Apple (revoked or " \
+      "expired). Run the 'Create iOS signing certificate' workflow again and update " \
+      "the two IOS_DIST_CERT secrets."
+    )
+  end
+  UI.message("Using lasting distribution certificate #{cert.id}, expires #{cert.expiration_date}")
+  cert.id
 end
