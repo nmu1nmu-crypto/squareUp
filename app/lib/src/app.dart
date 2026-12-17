@@ -8,6 +8,7 @@ import 'data/repository.dart';
 import 'screens/add_expense_screen.dart';
 import 'screens/group_screen.dart';
 import 'screens/home_screen.dart';
+import 'screens/settings_screen.dart';
 import 'theme.dart';
 
 class SquaredApp extends StatefulWidget {
@@ -44,6 +45,7 @@ class _SquaredAppState extends State<SquaredApp> {
               ),
             ),
           ),
+          GoRoute(path: 'settings', builder: (_, _) => const SettingsScreen()),
           GoRoute(
             path: 'groups/:id',
             builder: (_, state) =>

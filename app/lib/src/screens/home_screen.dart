@@ -7,11 +7,46 @@ import '../app_scope.dart';
 import '../auth/sign_in_screen.dart' show SquaredLogo;
 import '../data/models.dart';
 import '../data/repository.dart';
+import '../data/settle_view.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  bool _checkedCurrency = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_checkedCurrency) {
+      _checkedCurrency = true;
+      _followDeviceCountry();
+    }
+  }
+
+  /// Until the person picks a settle currency, keep it in line with the
+  /// country the phone is set to (a stand-in for the store country).
+  Future<void> _followDeviceCountry() async {
+    final repo = AppScope.of(context).repository;
+    final country =
+        WidgetsBinding.instance.platformDispatcher.locale.countryCode;
+    if (country == null) return;
+    final settings = await repo.loadSettings();
+    final wanted = currencyForCountry(country);
+    if (settings.auto && settings.settleCurrency != wanted) {
+      await repo.setSettleCurrency(wanted, auto: true);
+    }
+  }
+
+  Future<(List<GroupSummary>, SettleView)> _load(
+    SquaredRepository repo,
+  ) async => (await repo.loadGroups(), await repo.loadSettleView());
 
   @override
   Widget build(BuildContext context) {
@@ -24,9 +59,9 @@ class HomeScreen extends StatelessWidget {
         ),
         actions: [
           IconButton(
-            tooltip: 'Sign out',
-            icon: const Icon(Icons.logout_rounded),
-            onPressed: scope.auth.signOut,
+            tooltip: 'Settings',
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: () => context.push('/settings'),
           ),
         ],
       ),
@@ -37,27 +72,30 @@ class HomeScreen extends StatelessWidget {
       ),
       body: ListenableBuilder(
         listenable: scope.repository,
-        builder: (context, _) => FutureBuilder<List<GroupSummary>>(
-          future: scope.repository.loadGroups(),
-          builder: (context, snap) {
-            if (!snap.hasData) return LoadingOrError(snap);
-            return _HomeBody(groups: snap.data!);
-          },
-        ),
+        builder: (context, _) =>
+            FutureBuilder<(List<GroupSummary>, SettleView)>(
+              future: _load(scope.repository),
+              builder: (context, snap) {
+                if (!snap.hasData) return LoadingOrError(snap);
+                return _HomeBody(groups: snap.data!.$1, view: snap.data!.$2);
+              },
+            ),
       ),
     );
   }
 }
 
 class _HomeBody extends StatelessWidget {
-  const _HomeBody({required this.groups});
+  const _HomeBody({required this.groups, required this.view});
   final List<GroupSummary> groups;
+  final SettleView view;
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
-    final overall = OverallBalance.from(groups);
+    final overall = OverallBalance.from(groups, view);
+    final converted = groups.any((g) => view.needsConversion(g.balances.keys));
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 120),
@@ -76,6 +114,14 @@ class _HomeBody extends StatelessWidget {
               else
                 for (final b in overall)
                   BalanceText(b.net, style: text.displaySmall),
+              if (converted)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    ratesNote(view),
+                    style: text.bodySmall?.copyWith(color: muted),
+                  ),
+                ),
               const SizedBox(height: 16),
               Row(
                 children: [
@@ -129,14 +175,7 @@ class _HomeBody extends StatelessWidget {
                 ),
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
-                  children: g.myBalances.isEmpty
-                      ? [
-                          Text(
-                            'settled',
-                            style: text.bodyMedium?.copyWith(color: muted),
-                          ),
-                        ]
-                      : [for (final b in g.myBalances) BalanceText(b)],
+                  children: _groupBalance(context, g),
                 ),
               ],
             ),
@@ -145,6 +184,25 @@ class _HomeBody extends StatelessWidget {
         ],
       ],
     );
+  }
+
+  List<Widget> _groupBalance(BuildContext context, GroupSummary g) {
+    final text = Theme.of(context).textTheme;
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    if (g.myBalances.isEmpty) {
+      return [Text('settled', style: text.bodyMedium?.copyWith(color: muted))];
+    }
+    final total = view.myTotal(g);
+    if (total == null) return [for (final b in g.myBalances) BalanceText(b)];
+    final others = g.myBalances.where((b) => b.currency != view.currency);
+    return [
+      BalanceText(total),
+      if (others.isNotEmpty)
+        Text(
+          'incl. ${others.map((b) => b.format()).join(', ')}',
+          style: text.labelSmall?.copyWith(color: muted),
+        ),
+    ];
   }
 }
 

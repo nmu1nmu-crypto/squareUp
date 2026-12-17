@@ -4,24 +4,29 @@ import 'package:squared_core/squared_core.dart';
 
 import '../app_scope.dart';
 import '../data/models.dart';
+import '../data/repository.dart';
+import '../data/settle_view.dart';
 import '../widgets/common.dart';
 
 class GroupScreen extends StatelessWidget {
   const GroupScreen({super.key, required this.groupId});
   final String groupId;
 
+  Future<(GroupDetail, SettleView)> _load(SquaredRepository repo) async =>
+      (await repo.loadGroup(groupId), await repo.loadSettleView());
+
   @override
   Widget build(BuildContext context) {
     final repo = AppScope.of(context).repository;
     return ListenableBuilder(
       listenable: repo,
-      builder: (context, _) => FutureBuilder<GroupDetail>(
-        future: repo.loadGroup(groupId),
+      builder: (context, _) => FutureBuilder<(GroupDetail, SettleView)>(
+        future: _load(repo),
         builder: (context, snap) {
           if (!snap.hasData) {
             return Scaffold(appBar: AppBar(), body: LoadingOrError(snap));
           }
-          return _GroupView(detail: snap.data!);
+          return _GroupView(detail: snap.data!.$1, view: snap.data!.$2);
         },
       ),
     );
@@ -29,15 +34,18 @@ class GroupScreen extends StatelessWidget {
 }
 
 class _GroupView extends StatelessWidget {
-  const _GroupView({required this.detail});
+  const _GroupView({required this.detail, required this.view});
   final GroupDetail detail;
+  final SettleView view;
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     final g = detail.summary;
-    final suggestions = detail.suggestedPayments;
+    final suggestions = view.suggestions(detail.balances);
+    final total = view.myTotal(g);
+    final converted = view.needsConversion(detail.balances.keys);
 
     // Expenses and payments in one timeline, newest first.
     final timeline = <(DateTime, Widget)>[
@@ -90,7 +98,18 @@ class _GroupView extends StatelessWidget {
                 const SizedBox(height: 4),
                 if (g.myBalances.isEmpty)
                   Text('All settled up', style: text.headlineSmall)
-                else
+                else if (total != null) ...[
+                  BalanceText(total, style: text.headlineSmall),
+                  if (converted)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(
+                        'Made up of ${g.myBalances.map((b) => b.format()).join(' and ')}. '
+                        '${ratesNote(view)}',
+                        style: text.bodySmall?.copyWith(color: muted),
+                      ),
+                    ),
+                ] else
                   for (final b in g.myBalances)
                     BalanceText(b, style: text.headlineSmall),
               ],
@@ -109,13 +128,8 @@ class _GroupView extends StatelessWidget {
               padding: const EdgeInsets.symmetric(vertical: 4),
               child: Column(
                 children: [
-                  for (final entry in suggestions.entries)
-                    for (final t in entry.value)
-                      _SettleRow(
-                        detail: detail,
-                        transfer: t,
-                        currency: entry.key,
-                      ),
+                  for (final (t, currency) in suggestions)
+                    _SettleRow(detail: detail, transfer: t, currency: currency),
                 ],
               ),
             ),

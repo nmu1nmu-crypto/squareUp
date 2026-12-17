@@ -27,7 +27,11 @@ create table public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
   display_name text not null check (char_length(display_name) between 1 and 80),
   avatar_path text,
-  default_currency public.currency_code not null default 'GBP',
+  -- Currency this person sees all balances in and settles up in.
+  settle_currency public.currency_code not null default 'GBP',
+  -- True until the person picks one themselves; while true the app sets it
+  -- from the country the app was installed in.
+  settle_currency_auto boolean not null default true,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );

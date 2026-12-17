@@ -2,13 +2,49 @@ import 'package:squared_core/squared_core.dart';
 
 import 'models.dart';
 import 'repository.dart';
+import 'settle_view.dart';
 
 /// In-memory sample data so the app can be explored with no backend.
 /// All maths goes through squared_core, exactly as it will for real data.
 class DemoRepository extends SquaredRepository {
-  DemoRepository() {
+  DemoRepository({String settleCurrency = 'GBP'})
+    : _settings = UserSettings(settleCurrency: settleCurrency, auto: true) {
     _seed();
   }
+
+  UserSettings _settings;
+
+  /// Example rates for demo mode only (units per US dollar).
+  static final sampleRates = ExchangeRates(
+    base: 'USD',
+    perBase: {
+      'GBP': 0.75,
+      'EUR': 0.9,
+      'AUD': 1.5,
+      'CAD': 1.35,
+      'CHF': 0.8,
+      'JPY': 150,
+      'INR': 85,
+      'AED': 3.6725,
+      'PKR': 280,
+      'SGD': 1.3,
+      'NZD': 1.65,
+      'SEK': 10,
+      'NOK': 10.5,
+      'DKK': 6.75,
+      'PLN': 3.9,
+      'TRY': 40,
+      'THB': 33,
+      'ZAR': 18,
+      'MXN': 18.5,
+      'BRL': 5.5,
+      'HKD': 7.8,
+      'SAR': 3.75,
+      'QAR': 3.64,
+      'CNY': 7.2,
+      'KRW': 1400,
+    },
+  );
 
   final _groups = <String, _DemoGroup>{};
   var _nextId = 0;
@@ -18,12 +54,19 @@ class DemoRepository extends SquaredRepository {
     final now = DateTime.now();
     DateTime daysAgo(int d) => now.subtract(Duration(days: d));
 
-    final greece = _DemoGroup('g-greece', 'Greece Trip', '🏝️', 'GBP', [
-      const Member(id: 'me1', name: 'Alex', userId: 'me', isMe: true),
-      const Member(id: 'tom1', name: 'Tom', userId: 'tom'),
-      const Member(id: 'james1', name: 'James', userId: 'james'),
-      const Member(id: 'sarah1', name: 'Sarah'), // not on the app yet
-    ]);
+    final greece = _DemoGroup(
+      'g-greece',
+      'Greece Trip',
+      '🏝️',
+      'GBP',
+      daysAgo(4),
+      [
+        const Member(id: 'me1', name: 'Alex', userId: 'me', isMe: true),
+        const Member(id: 'tom1', name: 'Tom', userId: 'tom'),
+        const Member(id: 'james1', name: 'James', userId: 'james'),
+        const Member(id: 'sarah1', name: 'Sarah'), // not on the app yet
+      ],
+    );
     greece
       ..add(
         _id('e'),
@@ -53,7 +96,7 @@ class DemoRepository extends SquaredRepository {
         daysAgo(2),
       );
 
-    final golf = _DemoGroup('g-golf', 'Golf Weekend', '⛳', 'GBP', [
+    final golf = _DemoGroup('g-golf', 'Golf Weekend', '⛳', 'GBP', daysAgo(10), [
       const Member(id: 'me2', name: 'Alex', userId: 'me', isMe: true),
       const Member(id: 'james2', name: 'James', userId: 'james'),
       const Member(id: 'tom2', name: 'Tom', userId: 'tom'),
@@ -69,11 +112,18 @@ class DemoRepository extends SquaredRepository {
       daysAgo(6),
     );
 
-    final house = _DemoGroup('g-house', 'House Bills', '🏠', 'GBP', [
-      const Member(id: 'me3', name: 'Alex', userId: 'me', isMe: true),
-      const Member(id: 'priya3', name: 'Priya', userId: 'priya'),
-      const Member(id: 'sam3', name: 'Sam', userId: 'sam'),
-    ]);
+    final house = _DemoGroup(
+      'g-house',
+      'House Bills',
+      '🏠',
+      'GBP',
+      daysAgo(60),
+      [
+        const Member(id: 'me3', name: 'Alex', userId: 'me', isMe: true),
+        const Member(id: 'priya3', name: 'Priya', userId: 'priya'),
+        const Member(id: 'sam3', name: 'Sam', userId: 'sam'),
+      ],
+    );
     house.add(
       _id('e'),
       'Electricity',
@@ -91,7 +141,27 @@ class DemoRepository extends SquaredRepository {
 
   @override
   Future<List<GroupSummary>> loadGroups() async =>
-      _groups.values.map((g) => g.summary()).toList();
+      _groups.values.map((g) => g.summary()).toList()
+        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+
+  @override
+  Future<UserSettings> loadSettings() async => _settings;
+
+  @override
+  Future<void> setSettleCurrency(String currency, {bool auto = false}) async {
+    _settings = UserSettings(settleCurrency: currency, auto: auto);
+    notifyListeners();
+  }
+
+  @override
+  Future<ExchangeRates?> loadRates() async => sampleRates;
+
+  @override
+  Future<SettleView> loadSettleView() async => SettleView(
+    currency: _settings.settleCurrency,
+    rates: sampleRates,
+    sampleRates: true,
+  );
 
   @override
   Future<GroupDetail> loadGroup(String groupId) async =>
@@ -151,8 +221,16 @@ class _DemoExpense {
 }
 
 class _DemoGroup {
-  _DemoGroup(this.id, this.name, this.emoji, this.currency, this.members);
+  _DemoGroup(
+    this.id,
+    this.name,
+    this.emoji,
+    this.currency,
+    this.createdAt,
+    this.members,
+  );
   final String id;
+  final DateTime createdAt;
   final String name;
   final String emoji;
   final String currency;
@@ -200,19 +278,15 @@ class _DemoGroup {
     ),
   );
 
-  GroupSummary summary() {
-    final b = balances();
-    return GroupSummary(
-      id: id,
-      name: name,
-      emoji: emoji,
-      memberCount: members.length,
-      myBalances: [
-        for (final c in b.keys)
-          if ((b[c]![meId] ?? 0) != 0) Money(b[c]![meId]!, c),
-      ],
-    );
-  }
+  GroupSummary summary() => GroupSummary(
+    id: id,
+    name: name,
+    emoji: emoji,
+    memberCount: members.length,
+    createdAt: createdAt,
+    balances: balances(),
+    myMemberId: meId,
+  );
 
   GroupDetail detail() {
     final sorted = [...expenses]..sort((a, b) => b.date.compareTo(a.date));
@@ -220,7 +294,6 @@ class _DemoGroup {
       summary: summary(),
       members: members,
       defaultCurrency: currency,
-      balances: balances(),
       payments: payments.reversed.toList(),
       expenses: [
         for (final e in sorted)

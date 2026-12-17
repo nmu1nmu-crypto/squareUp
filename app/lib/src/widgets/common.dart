@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:squared_core/squared_core.dart';
 
 import '../data/models.dart';
+import '../data/settle_view.dart';
 import '../theme.dart';
 
 /// White rounded card with a soft shadow.
@@ -161,4 +162,15 @@ String friendlyDate(DateTime d) {
     'Dec',
   ];
   return '${d.day} ${months[d.month - 1]}';
+}
+
+/// One line explaining how amounts were converted.
+String ratesNote(SettleView view) {
+  if (view.sampleRates) {
+    return 'Shown in ${view.currency} using example exchange rates (demo).';
+  }
+  final asOf = view.rates?.asOf;
+  return 'Shown in ${view.currency} at '
+      '${asOf == null ? "the latest" : "${friendlyDate(asOf).toLowerCase()}'s"} '
+      'exchange rates.';
 }

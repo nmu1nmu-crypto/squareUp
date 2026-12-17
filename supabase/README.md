@@ -9,6 +9,7 @@ Postgres schema for Supabase, as plain SQL migrations.
 | `…03_balances_view.sql` | `member_balances`: net balance per member per currency |
 | `…04_row_level_security.sql` | Who can see and change what |
 | `…05_storage.sql` | Private buckets for receipts, group images and avatars |
+| `…06_exchange_rates.sql` | Daily exchange rates (read-only for users) |
 
 ## Key rules
 
@@ -16,8 +17,13 @@ Postgres schema for Supabase, as plain SQL migrations.
   The app splits amounts with the largest-remainder rule
   (`packages/squared_core`); the database refuses any expense whose payers or
   shares don't add up exactly to the total.
-* **Balances are per currency.** There is no conversion; a group can owe you
-  £48 and €40 at the same time.
+* **Original amounts never change.** An expense in euros stays in euros,
+  to the cent. Each person has a **settle currency** (`profiles.settle_currency`,
+  defaulting to the currency of the country the app was installed in), and the
+  app converts balances into it at the latest daily rate for display and for
+  "who pays whom". Payments are recorded in the currency actually paid.
+* **Exchange rates** come from [Frankfurter](https://frankfurter.dev) (free,
+  no key, central-bank data) via the `refresh-exchange-rates` Edge Function.
 * **Placeholders.** A `group_members` row with `user_id = null` is a friend
   who isn't on squareUp yet. Expenses point at member rows, so when that friend
   accepts an invite and claims the placeholder, their history comes with them.
@@ -32,7 +38,7 @@ Postgres schema for Supabase, as plain SQL migrations.
 ## Tests
 
 `tests/rls_test.sql` signs in as different users and checks what each can see
-and do (47 checks). It runs on plain Postgres with small stand-ins for
+and do (54 checks). It runs on plain Postgres with small stand-ins for
 Supabase's `auth` and `storage` schemas, so CI doesn't need Docker:
 
 ```sh
@@ -46,6 +52,26 @@ When a Supabase project exists:
 ```sh
 supabase link --project-ref <ref>
 supabase db push
+```
+
+Deploy the rates updater and run it daily:
+
+```sh
+supabase secrets set CRON_SECRET=<a long random string>
+supabase functions deploy refresh-exchange-rates --no-verify-jwt
+```
+
+The function refuses any call without that secret.
+
+Then in the SQL editor (pg_cron + pg_net extensions enabled), schedule it:
+
+```sql
+select cron.schedule('refresh-exchange-rates', '15 6 * * *', $$
+  select net.http_post(
+    url := 'https://<project-ref>.supabase.co/functions/v1/refresh-exchange-rates',
+    headers := jsonb_build_object('x-cron-secret', '<the same secret>')
+  );
+$$);
 ```
 
 Then in the dashboard: Authentication > URL configuration > add
