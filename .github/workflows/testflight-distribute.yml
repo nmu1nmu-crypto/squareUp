@@ -1,0 +1,48 @@
+name: TestFlight testers
+
+# After each iOS upload, waits (on a cheap Linux runner) for Apple to finish
+# processing the newest build, then adds it to every internal TestFlight group
+# that doesn't already get builds automatically. Also runnable by hand to
+# check where the newest build stands.
+
+on:
+  workflow_run:
+    workflows: ["iOS to TestFlight"]
+    types: [completed]
+  workflow_dispatch:
+
+jobs:
+  distribute:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    defaults:
+      run:
+        working-directory: app/ios
+    env:
+      BUNDLE_GEMFILE: ${{ github.workspace }}/app/Gemfile
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4"
+          bundler-cache: true
+          working-directory: app
+
+      - name: Write the App Store Connect API key
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          key_path="$RUNNER_TEMP/AuthKey_${ASC_KEY_ID}.p8"
+          printf '%s\n' "$ASC_KEY_P8" > "$key_path"
+          echo "ASC_KEY_PATH=$key_path" >> "$GITHUB_ENV"
+
+      - name: Wait for processing and add to testers
+        run: bundle exec fastlane ios distribute
+
+      - name: Remove the API key
+        if: always()
+        run: rm -f "$RUNNER_TEMP"/AuthKey_*.p8
