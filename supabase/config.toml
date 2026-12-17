@@ -1,0 +1,35 @@
+# Supabase CLI settings for local development (`supabase start`).
+# Hosted projects are configured in the dashboard; this file only affects the
+# local stack. See supabase/README.md.
+
+project_id = "squared"
+
+[api]
+port = 54321
+schemas = ["public"]
+
+[db]
+port = 54322
+major_version = 17
+
+[storage]
+enabled = true
+
+[auth]
+enabled = true
+site_url = "app.squared://login-callback"
+additional_redirect_urls = ["app.squared://login-callback"]
+jwt_expiry = 3600
+enable_signup = true
+
+[auth.email]
+enable_signup = true
+# Magic links: no password, so no confirmation step needed.
+enable_confirmations = false
+
+# Fill these in (as environment variables) once an Apple Developer account
+# exists. The app works with email sign-in until then.
+[auth.external.apple]
+enabled = false
+client_id = "env(SUPABASE_AUTH_EXTERNAL_APPLE_CLIENT_ID)"
+secret = "env(SUPABASE_AUTH_EXTERNAL_APPLE_SECRET)"

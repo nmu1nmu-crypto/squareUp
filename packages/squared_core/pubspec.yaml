@@ -1,0 +1,11 @@
+name: squared_core
+description: Pure Dart money, splitting, balance and settle-up logic for Squared. No Flutter dependency, so it is fast to test.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.8.0
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.6

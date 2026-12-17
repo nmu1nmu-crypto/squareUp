@@ -1,0 +1,228 @@
+-- Schema, integrity and row-level-security tests.
+-- Run with run_local.sh (plain Postgres + stubs) — every check raises on failure.
+\set ON_ERROR_STOP on
+set client_min_messages = notice;
+
+create schema test;
+grant usage on schema test to anon, authenticated;
+
+create function test.ok(cond boolean, what text) returns void language plpgsql as $$
+begin
+  if cond is distinct from true then raise exception 'FAILED: %', what; end if;
+  raise notice 'ok: %', what;
+end $$;
+
+create function test.fails(stmt text, what text) returns void language plpgsql as $$
+begin
+  begin
+    execute stmt;
+  exception when others then
+    raise notice 'ok (blocked: %): %', sqlerrm, what;
+    return;
+  end;
+  raise exception 'FAILED (was allowed): %', what;
+end $$;
+
+create function test.as_user(uid uuid) returns void language plpgsql as $$
+begin
+  perform set_config('request.jwt.claim.sub', coalesce(uid::text, ''), false);
+  if uid is null then set role anon; else set role authenticated; end if;
+end $$;
+grant execute on all functions in schema test to anon, authenticated;
+
+-- Shared scratch space for ids, readable by everyone in the test.
+create table test.ids (k text primary key, v uuid);
+grant all on test.ids to anon, authenticated;
+
+insert into auth.users (id, email, raw_user_meta_data) values
+  ('00000000-0000-0000-0000-00000000000a', 'alice@example.com', '{"full_name":"Alice"}'),
+  ('00000000-0000-0000-0000-00000000000b', 'bob@example.com',   '{}'),
+  ('00000000-0000-0000-0000-00000000000c', 'carol@example.com', '{"name":"Carol"}'),
+  ('00000000-0000-0000-0000-00000000000d', 'dan@example.com',   '{}');
+
+select test.ok((select display_name from public.profiles where id = '00000000-0000-0000-0000-00000000000a') = 'Alice',
+  'profile created from sign-up metadata');
+select test.ok((select display_name from public.profiles where id = '00000000-0000-0000-0000-00000000000b') = 'bob',
+  'profile name falls back to email prefix');
+
+-- ---------------------------------------------------------------- Alice
+select test.as_user('00000000-0000-0000-0000-00000000000a');
+
+with g as (insert into public.groups (name) values ('Greece Trip') returning id)
+insert into test.ids select 'group', id from g;
+select test.ok((select count(*) from public.group_members where group_id = (select v from test.ids where k='group')) = 1,
+  'creator is added as a member');
+select test.ok((select role::text from public.group_members where user_id = auth.uid()) = 'owner',
+  'creator is owner');
+
+insert into test.ids
+select 'alice_m', id from public.group_members where user_id = auth.uid();
+
+with p as (
+  insert into public.group_members (group_id, display_name)
+  values ((select v from test.ids where k='group'), 'Sarah') returning id)
+insert into test.ids select 'sarah_m', id from p;
+
+select test.fails($$insert into public.group_members (group_id, user_id, display_name)
+  values ((select v from test.ids where k='group'), '00000000-0000-0000-0000-00000000000d', 'Dan')$$,
+  'cannot add a real user directly (must use an invite)');
+
+with i as (insert into public.invitations (group_id) values ((select v from test.ids where k='group')) returning id)
+insert into test.ids select 'invite', id from i;
+with i as (insert into public.invitations (group_id, member_id)
+  values ((select v from test.ids where k='group'), (select v from test.ids where k='sarah_m')) returning id)
+insert into test.ids select 'sarah_invite', id from i;
+
+-- ---------------------------------------------------------------- Bob (outsider, then joins)
+select test.as_user('00000000-0000-0000-0000-00000000000b');
+select test.ok((select count(*) from public.groups) = 0, 'outsider sees no groups');
+select test.ok((select count(*) from public.group_members) = 0, 'outsider sees no members');
+select test.ok((select count(*) from public.invitations) = 0, 'outsider cannot list invite tokens');
+select test.ok((select count(*) from public.profiles) = 1, 'outsider sees only own profile');
+select test.fails($$insert into public.group_members (group_id, display_name)
+  values ((select v from test.ids where k='group'), 'Sneaky')$$, 'outsider cannot add members');
+
+reset role;
+select set_config('test.token', (select token from public.invitations where id = (select v from test.ids where k='invite')), false);
+select set_config('test.sarah_token', (select token from public.invitations where id = (select v from test.ids where k='sarah_invite')), false);
+select test.as_user('00000000-0000-0000-0000-00000000000b');
+
+select test.ok((select group_name from public.preview_invitation(current_setting('test.token'))) = 'Greece Trip',
+  'invite preview shows the group name');
+insert into test.ids select 'bob_m', public.accept_invitation(current_setting('test.token'));
+select test.ok((select count(*) from public.groups) = 1, 'after accepting, bob sees the group');
+select test.ok(public.accept_invitation(current_setting('test.token')) = (select v from test.ids where k='bob_m'),
+  'accepting twice is harmless');
+select test.ok((select count(*) from public.profiles) = 2, 'bob now sees alice''s profile');
+
+select test.fails($$update public.group_members set user_id = auth.uid()
+  where id = (select v from test.ids where k='sarah_m')$$, 'cannot claim a placeholder by editing it');
+select test.fails($$update public.group_members set role = 'owner'
+  where id = (select v from test.ids where k='bob_m')$$, 'cannot promote yourself to owner');
+
+-- ---------------------------------------------------------------- Expenses
+select test.as_user('00000000-0000-0000-0000-00000000000a');
+
+-- £30 dinner paid by Alice, split equally between Alice, Bob and Sarah.
+insert into test.ids select 'dinner', public.save_expense(jsonb_build_object(
+  'group_id', (select v from test.ids where k='group'),
+  'description', 'Dinner', 'category_id', 'food',
+  'currency', 'gbp', 'amount_minor', 3000, 'split_method', 'equal',
+  'payers', jsonb_build_array(jsonb_build_object('member_id', (select v from test.ids where k='alice_m'), 'amount_minor', 3000)),
+  'splits', jsonb_build_array(
+    jsonb_build_object('member_id', (select v from test.ids where k='alice_m'), 'owed_minor', 1000),
+    jsonb_build_object('member_id', (select v from test.ids where k='bob_m'),   'owed_minor', 1000),
+    jsonb_build_object('member_id', (select v from test.ids where k='sarah_m'), 'owed_minor', 1000))));
+
+-- €10 taxi paid by Bob, split between Alice and Bob with the 1p rounding rule.
+select public.save_expense(jsonb_build_object(
+  'group_id', (select v from test.ids where k='group'),
+  'description', 'Taxi', 'currency', 'EUR', 'amount_minor', 1001,
+  'payers', jsonb_build_array(jsonb_build_object('member_id', (select v from test.ids where k='bob_m'), 'amount_minor', 1001)),
+  'splits', jsonb_build_array(
+    jsonb_build_object('member_id', (select v from test.ids where k='alice_m'), 'owed_minor', 501),
+    jsonb_build_object('member_id', (select v from test.ids where k='bob_m'),   'owed_minor', 500))));
+
+select test.fails($$select public.save_expense(jsonb_build_object(
+  'group_id', (select v from test.ids where k='group'),
+  'description', 'Bad maths', 'currency', 'GBP', 'amount_minor', 1000,
+  'payers', jsonb_build_array(jsonb_build_object('member_id', (select v from test.ids where k='alice_m'), 'amount_minor', 1000)),
+  'splits', jsonb_build_array(jsonb_build_object('member_id', (select v from test.ids where k='bob_m'), 'owed_minor', 999))))$$,
+  'shares that do not add up are rejected');
+
+select test.fails($$select public.save_expense(jsonb_build_object(
+  'group_id', (select v from test.ids where k='group'),
+  'description', 'Floaty', 'currency', 'GBP', 'amount_minor', 10.5,
+  'payers', '[]'::jsonb, 'splits', '[]'::jsonb))$$,
+  'fractional pence are rejected');
+
+select test.ok((select balance_minor from public.member_balances
+  where member_id = (select v from test.ids where k='alice_m') and currency = 'GBP') = 2000, 'alice is owed £20');
+select test.ok((select balance_minor from public.member_balances
+  where member_id = (select v from test.ids where k='alice_m') and currency = 'EUR') = -501, 'alice owes €5.01 (separate currency)');
+select test.ok((select sum(balance_minor) from public.member_balances where currency = 'GBP') = 0, 'GBP balances sum to zero');
+
+-- Edit: dinner was actually £33.
+select public.save_expense(jsonb_build_object(
+  'id', (select v from test.ids where k='dinner'),
+  'description', 'Dinner', 'amount_minor', 3300,
+  'payers', jsonb_build_array(jsonb_build_object('member_id', (select v from test.ids where k='alice_m'), 'amount_minor', 3300)),
+  'splits', jsonb_build_array(
+    jsonb_build_object('member_id', (select v from test.ids where k='alice_m'), 'owed_minor', 1100),
+    jsonb_build_object('member_id', (select v from test.ids where k='bob_m'),   'owed_minor', 1100),
+    jsonb_build_object('member_id', (select v from test.ids where k='sarah_m'), 'owed_minor', 1100))));
+select test.ok((select balance_minor from public.member_balances
+  where member_id = (select v from test.ids where k='alice_m') and currency = 'GBP') = 2200, 'edit updates balances');
+
+select test.fails($$update public.expenses set currency = 'USD' where id = (select v from test.ids where k='dinner')$$,
+  'currency of an expense cannot change');
+select test.fails($$delete from public.expenses where id = (select v from test.ids where k='dinner')$$,
+  'expenses cannot be hard-deleted');
+
+-- ---------------------------------------------------------------- Settle up
+select test.as_user('00000000-0000-0000-0000-00000000000b');
+insert into public.payments (group_id, from_member_id, to_member_id, currency, amount_minor)
+values ((select v from test.ids where k='group'), (select v from test.ids where k='bob_m'),
+        (select v from test.ids where k='alice_m'), 'GBP', 1100);
+select test.ok((select balance_minor from public.member_balances
+  where member_id = (select v from test.ids where k='bob_m') and currency = 'GBP') = 0, 'bob is settled after paying');
+select test.fails($$insert into public.payments (group_id, from_member_id, to_member_id, currency, amount_minor)
+  values ((select v from test.ids where k='group'), (select v from test.ids where k='bob_m'),
+          (select v from test.ids where k='bob_m'), 'GBP', 100)$$, 'cannot pay yourself');
+
+-- ---------------------------------------------------------------- Carol (outsider)
+select test.as_user('00000000-0000-0000-0000-00000000000c');
+select test.ok((select count(*) from public.expenses) = 0, 'outsider sees no expenses');
+select test.ok((select count(*) from public.expense_splits) = 0, 'outsider sees no splits');
+select test.ok((select count(*) from public.member_balances) = 0, 'outsider sees no balances');
+select test.ok((select count(*) from public.activity) = 0, 'outsider sees no activity');
+select test.fails($$insert into public.expenses (group_id, description, currency, amount_minor)
+  values ((select v from test.ids where k='group'), 'Hack', 'GBP', 100)$$, 'outsider cannot add expenses');
+select test.fails($$insert into public.payments (group_id, from_member_id, to_member_id, currency, amount_minor)
+  values ((select v from test.ids where k='group'), (select v from test.ids where k='sarah_m'),
+          (select v from test.ids where k='alice_m'), 'GBP', 100)$$, 'outsider cannot record payments');
+update public.groups set name = 'Pwned';
+reset role;
+select test.ok((select name from public.groups) = 'Greece Trip', 'outsider could not rename the group');
+
+-- Carol is Sarah: claims the placeholder via Sarah's personal invite.
+select test.as_user('00000000-0000-0000-0000-00000000000c');
+select test.ok(public.accept_invitation(current_setting('test.sarah_token')) = (select v from test.ids where k='sarah_m'),
+  'carol claims the Sarah placeholder');
+select test.ok((select balance_minor from public.member_balances
+  where member_id = (select v from test.ids where k='sarah_m') and currency = 'GBP') = -1100,
+  'claimed placeholder keeps its history (owes £11)');
+select test.as_user('00000000-0000-0000-0000-00000000000d');
+select test.fails($$select public.accept_invitation(current_setting('test.sarah_token'))$$,
+  'a placeholder invite is single-use');
+
+-- ---------------------------------------------------------------- Storage
+select test.as_user('00000000-0000-0000-0000-00000000000a');
+insert into storage.objects (bucket_id, name)
+values ('receipts', (select v from test.ids where k='group')::text || '/x/receipt.jpg');
+select test.ok(true, 'member can upload a receipt');
+select test.as_user('00000000-0000-0000-0000-00000000000d');
+select test.ok((select count(*) from storage.objects) = 0, 'outsider cannot see receipts');
+select test.fails($$insert into storage.objects (bucket_id, name)
+  values ('receipts', (select v from test.ids where k='group')::text || '/x/evil.jpg')$$,
+  'outsider cannot upload into a group folder');
+
+-- ---------------------------------------------------------------- Anonymous
+select test.as_user(null);
+select test.fails($$select * from public.groups$$, 'anonymous users cannot read tables');
+select test.ok((select count(*) from public.preview_invitation('not-a-real-token')) = 0, 'bad token previews nothing');
+
+-- ---------------------------------------------------------------- Activity + leaving
+select test.as_user('00000000-0000-0000-0000-00000000000a');
+select test.ok((select count(*) from public.activity where kind = 'expense_added') = 2, 'feed records added expenses');
+select test.ok((select count(*) from public.activity where kind = 'payment_added') = 1, 'feed records payments');
+select test.ok((select count(*) from public.activity where kind = 'placeholder_claimed') = 1, 'feed records claims');
+
+select test.as_user('00000000-0000-0000-0000-00000000000b');
+select public.leave_group((select v from test.ids where k='group'));
+select test.ok((select count(*) from public.groups) = 0, 'after leaving, bob no longer sees the group');
+select test.as_user('00000000-0000-0000-0000-00000000000a');
+select test.ok((select count(*) from public.member_balances
+  where member_id = (select v from test.ids where k='bob_m')) = 2, 'bob''s history stays in the group');
+
+reset role;

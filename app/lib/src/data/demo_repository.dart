@@ -1,0 +1,243 @@
+import 'package:squared_core/squared_core.dart';
+
+import 'models.dart';
+import 'repository.dart';
+
+/// In-memory sample data so the app can be explored with no backend.
+/// All maths goes through squared_core, exactly as it will for real data.
+class DemoRepository extends SquaredRepository {
+  DemoRepository() {
+    _seed();
+  }
+
+  final _groups = <String, _DemoGroup>{};
+  var _nextId = 0;
+  String _id(String prefix) => '$prefix-${_nextId++}';
+
+  void _seed() {
+    final now = DateTime.now();
+    DateTime daysAgo(int d) => now.subtract(Duration(days: d));
+
+    final greece = _DemoGroup('g-greece', 'Greece Trip', '🏝️', 'GBP', [
+      const Member(id: 'me1', name: 'You', userId: 'me', isMe: true),
+      const Member(id: 'tom1', name: 'Tom', userId: 'tom'),
+      const Member(id: 'james1', name: 'James', userId: 'james'),
+      const Member(id: 'sarah1', name: 'Sarah'), // not on the app yet
+    ]);
+    greece
+      ..add(
+        _id('e'),
+        'Taverna dinner',
+        'food',
+        Money(9600, 'GBP'),
+        {'me1': 9600},
+        ['me1', 'tom1', 'james1', 'sarah1'],
+        daysAgo(1),
+      )
+      ..add(
+        _id('e'),
+        'Airport taxi',
+        'transport',
+        Money(9600, 'GBP'),
+        {'tom1': 9600},
+        ['me1', 'tom1', 'james1', 'sarah1'],
+        daysAgo(3),
+      )
+      ..add(
+        _id('e'),
+        'Boat trip',
+        'travel',
+        Money(12000, 'EUR'),
+        {'sarah1': 12000},
+        ['me1', 'tom1', 'sarah1'],
+        daysAgo(2),
+      );
+
+    final golf = _DemoGroup('g-golf', 'Golf Weekend', '⛳', 'GBP', [
+      const Member(id: 'me2', name: 'You', userId: 'me', isMe: true),
+      const Member(id: 'james2', name: 'James', userId: 'james'),
+      const Member(id: 'tom2', name: 'Tom', userId: 'tom'),
+      const Member(id: 'ali2', name: 'Ali'),
+    ]);
+    golf.add(
+      _id('e'),
+      'Green fees',
+      'sport',
+      Money(8800, 'GBP'),
+      {'james2': 8800},
+      ['me2', 'james2', 'tom2', 'ali2'],
+      daysAgo(6),
+    );
+
+    final house = _DemoGroup('g-house', 'House Bills', '🏠', 'GBP', [
+      const Member(id: 'me3', name: 'You', userId: 'me', isMe: true),
+      const Member(id: 'priya3', name: 'Priya', userId: 'priya'),
+      const Member(id: 'sam3', name: 'Sam', userId: 'sam'),
+    ]);
+    house.add(
+      _id('e'),
+      'Electricity',
+      'utilities',
+      Money(16500, 'GBP'),
+      {'me3': 16500},
+      ['me3', 'priya3', 'sam3'],
+      daysAgo(9),
+    );
+
+    for (final g in [greece, golf, house]) {
+      _groups[g.id] = g;
+    }
+  }
+
+  @override
+  Future<List<GroupSummary>> loadGroups() async =>
+      _groups.values.map((g) => g.summary()).toList();
+
+  @override
+  Future<GroupDetail> loadGroup(String groupId) async =>
+      _groups[groupId]!.detail();
+
+  @override
+  Future<void> addExpense(NewExpense e) async {
+    final g = _groups[e.groupId]!;
+    g.expenses.add(
+      _DemoExpense(
+        id: _id('e'),
+        description: e.description,
+        categoryId: e.categoryId,
+        amount: Money(e.amountMinor, e.currency),
+        ledger: LedgerExpense(currency: e.currency, paid: e.paid, owed: e.owed),
+        date: DateTime.now(),
+      ),
+    );
+    notifyListeners();
+  }
+
+  @override
+  Future<void> recordPayment({
+    required String groupId,
+    required String fromMemberId,
+    required String toMemberId,
+    required Money amount,
+  }) async {
+    _groups[groupId]!.payments.add(
+      PaymentItem(
+        id: _id('p'),
+        from: _groups[groupId]!.member(fromMemberId),
+        to: _groups[groupId]!.member(toMemberId),
+        amount: amount,
+        date: DateTime.now(),
+      ),
+    );
+    notifyListeners();
+  }
+}
+
+class _DemoExpense {
+  _DemoExpense({
+    required this.id,
+    required this.description,
+    required this.categoryId,
+    required this.amount,
+    required this.ledger,
+    required this.date,
+  });
+  final String id;
+  final String description;
+  final String categoryId;
+  final Money amount;
+  final LedgerExpense<String> ledger;
+  final DateTime date;
+}
+
+class _DemoGroup {
+  _DemoGroup(this.id, this.name, this.emoji, this.currency, this.members);
+  final String id;
+  final String name;
+  final String emoji;
+  final String currency;
+  final List<Member> members;
+  final expenses = <_DemoExpense>[];
+  final payments = <PaymentItem>[];
+
+  Member member(String id) => members.firstWhere((m) => m.id == id);
+  String get meId => members.firstWhere((m) => m.isMe).id;
+
+  void add(
+    String id,
+    String description,
+    String category,
+    Money amount,
+    Map<String, int> paid,
+    List<String> between,
+    DateTime date,
+  ) {
+    expenses.add(
+      _DemoExpense(
+        id: id,
+        description: description,
+        categoryId: category,
+        amount: amount,
+        ledger: LedgerExpense(
+          currency: amount.currency,
+          paid: paid,
+          owed: splitEqual(amount.minor, between),
+        ),
+        date: date,
+      ),
+    );
+  }
+
+  Map<String, Map<String, int>> balances() => computeBalances(
+    expenses: expenses.map((e) => e.ledger),
+    payments: payments.map(
+      (p) => LedgerPayment(
+        from: p.from.id,
+        to: p.to.id,
+        amount: p.amount.minor,
+        currency: p.amount.currency,
+      ),
+    ),
+  );
+
+  GroupSummary summary() {
+    final b = balances();
+    return GroupSummary(
+      id: id,
+      name: name,
+      emoji: emoji,
+      memberCount: members.length,
+      myBalances: [
+        for (final c in b.keys)
+          if ((b[c]![meId] ?? 0) != 0) Money(b[c]![meId]!, c),
+      ],
+    );
+  }
+
+  GroupDetail detail() {
+    final sorted = [...expenses]..sort((a, b) => b.date.compareTo(a.date));
+    return GroupDetail(
+      summary: summary(),
+      members: members,
+      defaultCurrency: currency,
+      balances: balances(),
+      payments: payments.reversed.toList(),
+      expenses: [
+        for (final e in sorted)
+          ExpenseItem(
+            id: e.id,
+            description: e.description,
+            categoryId: e.categoryId,
+            amount: e.amount,
+            date: e.date,
+            paidBy: e.ledger.paid.keys.map((k) => member(k).name).join(' and '),
+            iPaid: e.ledger.paid.containsKey(meId),
+            myShare: Money(
+              (e.ledger.paid[meId] ?? 0) - (e.ledger.owed[meId] ?? 0),
+              e.amount.currency,
+            ),
+          ),
+      ],
+    );
+  }
+}

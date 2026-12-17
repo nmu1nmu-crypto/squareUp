@@ -1,0 +1,125 @@
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
+import 'package:sign_in_with_apple/sign_in_with_apple.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../config.dart';
+
+/// Sign-in state for the app. With no Supabase keys it runs in demo mode,
+/// where "signing in" just opens the sample data.
+abstract class AuthService extends ChangeNotifier {
+  bool get isSignedIn;
+  bool get isDemo;
+  bool get appleAvailable => true;
+
+  Future<void> signInWithApple();
+
+  /// Sends a one-tap sign-in link by email.
+  Future<void> sendMagicLink(String email);
+  Future<void> signOut();
+}
+
+class DemoAuthService extends AuthService {
+  bool _signedIn = false;
+
+  @override
+  bool get isSignedIn => _signedIn;
+  @override
+  bool get isDemo => true;
+
+  void enterDemo() {
+    _signedIn = true;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> signInWithApple() async => enterDemo();
+  @override
+  Future<void> sendMagicLink(String email) async => enterDemo();
+  @override
+  Future<void> signOut() async {
+    _signedIn = false;
+    notifyListeners();
+  }
+}
+
+class SupabaseAuthService extends AuthService {
+  SupabaseAuthService(this._client) {
+    _client.auth.onAuthStateChange.listen((_) => notifyListeners());
+  }
+
+  final SupabaseClient _client;
+
+  @override
+  bool get isSignedIn => _client.auth.currentSession != null;
+  @override
+  bool get isDemo => false;
+
+  bool get _isApplePlatform =>
+      defaultTargetPlatform == TargetPlatform.iOS ||
+      defaultTargetPlatform == TargetPlatform.macOS;
+
+  @override
+  Future<void> signInWithApple() async {
+    if (!_isApplePlatform) {
+      // Android: Apple's web flow via Supabase, returning through the deep link.
+      await _client.auth.signInWithOAuth(
+        OAuthProvider.apple,
+        redirectTo: AppConfig.authRedirectUrl,
+      );
+      return;
+    }
+    // iOS: native sheet. The raw nonce goes to Supabase, its hash to Apple.
+    final rawNonce = _randomNonce();
+    final hashedNonce = sha256.convert(utf8.encode(rawNonce)).toString();
+    final credential = await SignInWithApple.getAppleIDCredential(
+      scopes: [
+        AppleIDAuthorizationScopes.email,
+        AppleIDAuthorizationScopes.fullName,
+      ],
+      nonce: hashedNonce,
+    );
+    final idToken = credential.identityToken;
+    if (idToken == null) {
+      throw const AuthException('Apple did not return an identity token');
+    }
+    await _client.auth.signInWithIdToken(
+      provider: OAuthProvider.apple,
+      idToken: idToken,
+      nonce: rawNonce,
+    );
+    // Apple only shares the name on the very first sign-in; save it.
+    final name = [
+      credential.givenName,
+      credential.familyName,
+    ].whereType<String>().join(' ').trim();
+    if (name.isNotEmpty) {
+      await _client
+          .from('profiles')
+          .update({'display_name': name})
+          .eq('id', _client.auth.currentUser!.id);
+    }
+  }
+
+  @override
+  Future<void> sendMagicLink(String email) => _client.auth.signInWithOtp(
+    email: email.trim(),
+    emailRedirectTo: AppConfig.authRedirectUrl,
+  );
+
+  @override
+  Future<void> signOut() => _client.auth.signOut();
+
+  static String _randomNonce([int length = 32]) {
+    const chars =
+        '0123456789ABCDEFGHIJKLMNOPQRSTUVXYZabcdefghijklmnopqrstuvwxyz-._';
+    final random = Random.secure();
+    return List.generate(
+      length,
+      (_) => chars[random.nextInt(chars.length)],
+    ).join();
+  }
+}
