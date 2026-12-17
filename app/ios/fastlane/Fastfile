@@ -1,0 +1,118 @@
+# Builds squareUp for iOS and uploads it to TestFlight.
+#
+# Signing is fully automatic: Xcode uses the App Store Connect API key to
+# create the provisioning profile and to sign with Apple's cloud-managed
+# distribution certificate, so no certificates live in this repository or in
+# GitHub secrets. That needs an API key with the Admin role.
+#
+# Environment (set by .github/workflows/ios-testflight.yml):
+#   ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_PATH  App Store Connect API key
+#   APPLE_TEAM_ID                            10-character Apple team ID
+#   APP_BUNDLE_ID                            defaults to app.squareup.split
+
+opt_out_usage
+
+default_platform(:ios)
+
+BUNDLE_ID = ENV.fetch("APP_BUNDLE_ID", "app.squareup.split")
+APP_NAME = "squareUp"
+
+platform :ios do
+  before_all do
+    app_store_connect_api_key(
+      key_id: ENV.fetch("ASC_KEY_ID"),
+      issuer_id: ENV.fetch("ASC_ISSUER_ID"),
+      key_filepath: ENV.fetch("ASC_KEY_PATH"),
+    )
+  end
+
+  desc "Register the bundle ID and check the App Store Connect app record exists"
+  lane :prepare do
+    if Spaceship::ConnectAPI::BundleId.find(BUNDLE_ID)
+      UI.message("Bundle ID #{BUNDLE_ID} is registered")
+    else
+      Spaceship::ConnectAPI::BundleId.create(
+        name: APP_NAME,
+        identifier: BUNDLE_ID,
+        platform: "IOS",
+      )
+      UI.success("Registered bundle ID #{BUNDLE_ID}")
+    end
+
+    unless Spaceship::ConnectAPI::App.find(BUNDLE_ID)
+      UI.user_error!(
+        "No app in App Store Connect uses #{BUNDLE_ID} yet. Create it once " \
+        "(App Store Connect > Apps > + > New App, bundle ID #{BUNDLE_ID}), " \
+        "then run this workflow again."
+      )
+    end
+  end
+
+  desc "Build a signed release and upload it to TestFlight"
+  lane :beta do
+    prepare
+
+    team_id = ENV.fetch("APPLE_TEAM_ID")
+    auth = [
+      "-allowProvisioningUpdates",
+      "-authenticationKeyPath #{ENV.fetch('ASC_KEY_PATH')}",
+      "-authenticationKeyID #{ENV.fetch('ASC_KEY_ID')}",
+      "-authenticationKeyIssuerID #{ENV.fetch('ASC_ISSUER_ID')}",
+    ].join(" ")
+
+    # Each fresh CI machine makes Xcode create a throwaway Apple Development
+    # certificate. Note which ones exist now so the new one can be revoked
+    # afterwards instead of piling up on the account.
+    dev_cert_ids = development_certificate_ids
+
+    begin
+      build_app(
+        workspace: File.exist?("Runner.xcworkspace") ? "Runner.xcworkspace" : nil,
+        project: File.exist?("Runner.xcworkspace") ? nil : "Runner.xcodeproj",
+        scheme: "Runner",
+        configuration: "Release",
+        export_method: "app-store",
+        export_team_id: team_id,
+        export_options: { signingStyle: "automatic", teamID: team_id },
+        xcargs: "#{auth} DEVELOPMENT_TEAM=#{team_id} CODE_SIGN_STYLE=Automatic",
+        export_xcargs: auth,
+        output_directory: "../build/ios/ipa",
+        output_name: "squareUp.ipa",
+        clean: true,
+      )
+    ensure
+      revoke_new_development_certificates(dev_cert_ids)
+    end
+
+    upload_to_testflight(
+      ipa: "../build/ios/ipa/squareUp.ipa",
+      app_identifier: BUNDLE_ID,
+      # Processing takes 10-30 minutes; don't pay for a Mac to sit and wait.
+      # Builds reach internal testers automatically once processed.
+      skip_waiting_for_build_processing: true,
+    )
+  end
+end
+
+DEV_CERT_TYPES = "DEVELOPMENT,IOS_DEVELOPMENT"
+
+def development_certificate_ids
+  Spaceship::ConnectAPI::Certificate.all(filter: { certificateType: DEV_CERT_TYPES }).map(&:id)
+rescue StandardError => e
+  UI.important("Could not list certificates: #{e.message}")
+  nil
+end
+
+def revoke_new_development_certificates(before)
+  return if before.nil?
+
+  Spaceship::ConnectAPI::Certificate
+    .all(filter: { certificateType: DEV_CERT_TYPES })
+    .reject { |cert| before.include?(cert.id) }
+    .each do |cert|
+      cert.delete!
+      UI.message("Revoked temporary CI certificate #{cert.name} (#{cert.id})")
+    end
+rescue StandardError => e
+  UI.important("Could not clean up CI certificates: #{e.message}")
+end

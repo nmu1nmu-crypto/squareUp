@@ -1,0 +1,29 @@
+# Uploads the signed squareUp Android App Bundle to Google Play.
+#
+# Environment (set by .github/workflows/android-play.yml):
+#   PLAY_SERVICE_ACCOUNT_JSON  Google Cloud service account key (JSON text)
+#   PLAY_TRACK                 defaults to "internal"
+#   PLAY_RELEASE_STATUS        "draft" until the app has been published once
+#                              in Play Console, then "completed"
+#   APP_PACKAGE_NAME           defaults to app.squareup.split
+
+opt_out_usage
+
+default_platform(:android)
+
+platform :android do
+  desc "Upload build/app/outputs/bundle/release/app-release.aab to Play"
+  lane :upload do
+    upload_to_play_store(
+      package_name: ENV.fetch("APP_PACKAGE_NAME", "app.squareup.split"),
+      json_key_data: ENV.fetch("PLAY_SERVICE_ACCOUNT_JSON"),
+      track: ENV.fetch("PLAY_TRACK", "internal"),
+      release_status: ENV.fetch("PLAY_RELEASE_STATUS", "draft"),
+      aab: "../build/app/outputs/bundle/release/app-release.aab",
+      skip_upload_metadata: true,
+      skip_upload_changelogs: true,
+      skip_upload_images: true,
+      skip_upload_screenshots: true,
+    )
+  end
+end

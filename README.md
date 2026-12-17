@@ -45,3 +45,7 @@ Supabase project + `supabase db push`, Apple Developer account for Sign in
 with Apple, create-group and invite screens, receipt photo upload, push
 notifications (FCM/APNs) from the activity feed, crash reporting, privacy
 policy and in-app account deletion (required by both stores).
+
+## Releasing
+
+Cloud builds to TestFlight and Google Play, and the one-time setup they need: [docs/RELEASING.md](docs/RELEASING.md).
