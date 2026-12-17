@@ -89,6 +89,48 @@ platform :ios do
     UI.success("Created Apple Distribution certificate #{cert.id}, expires #{cert.expiration_date}")
   end
 
+  desc "Wait for the newest TestFlight build to process, then give it to internal testers"
+  lane :distribute do
+    app = Spaceship::ConnectAPI::App.find(BUNDLE_ID) || UI.user_error!("No App Store Connect app for #{BUNDLE_ID}")
+
+    build = nil
+    deadline = Time.now + 45 * 60
+    loop do
+      build = Spaceship::ConnectAPI::Build.all(app_id: app.id, sort: "-uploadedDate", limit: 1).first
+      UI.user_error!("No builds uploaded yet") unless build
+      UI.message("Build #{build.version}: #{build.processing_state}")
+      break if build.processed? || Time.now > deadline
+      sleep(60)
+    end
+    UI.user_error!("Build #{build.version} is still processing after 45 minutes") unless build.processed?
+    unless build.processing_state == "VALID"
+      UI.user_error!("Apple rejected build #{build.version} (#{build.processing_state}); check App Store Connect email")
+    end
+
+    detail = build.get_build_beta_details.first
+    UI.message("Build #{build.version} internal testing state: #{detail&.internal_build_state}")
+    if detail&.internal_build_state == "MISSING_EXPORT_COMPLIANCE"
+      UI.user_error!("Build #{build.version} needs the export compliance answer in App Store Connect")
+    end
+
+    groups = app.get_beta_groups.select(&:is_internal_group)
+    if groups.empty?
+      UI.user_error!(
+        "No internal TestFlight group yet. App Store Connect > TestFlight > Internal Testing > +, " \
+        "add yourself, then run this again."
+      )
+    end
+    manual = groups.reject(&:has_access_to_all_builds)
+    groups.select(&:has_access_to_all_builds).each do |g|
+      UI.message("Group '#{g.name}' gets every build automatically")
+    end
+    unless manual.empty?
+      build.add_beta_groups(beta_groups: manual)
+      UI.success("Added build #{build.version} to #{manual.map(&:name).join(', ')}")
+    end
+    UI.success("Build #{build.version} is ready in TestFlight")
+  end
+
   desc "Build a signed release and upload it to TestFlight"
   lane :beta do
     prepare
