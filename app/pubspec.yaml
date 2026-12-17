@@ -42,6 +42,11 @@ dependencies:
   crypto: ^3.0.8
   squared_core:
     path: ../packages/squared_core
+  shared_preferences: ^2.5.6
+  local_auth: ^3.0.4
+  in_app_review: ^2.0.12
+  package_info_plus: ^10.2.2
+  url_launcher: ^6.3.3
 
 dev_dependencies:
   flutter_test:

@@ -237,12 +237,20 @@ class _Header extends StatelessWidget {
             right: 16,
             child: PopupMenuButton<String>(
               tooltip: 'More',
-              onSelected: (v) => v == 'cover' ? onChangeCover() : onAddMember(),
+              onSelected: (v) => switch (v) {
+                'cover' => onChangeCover(),
+                'spending' => context.push('/spending?group=${g.id}'),
+                _ => onAddMember(),
+              },
               itemBuilder: (_) => const [
                 PopupMenuItem(value: 'member', child: Text('Add someone')),
                 PopupMenuItem(
                   value: 'cover',
                   child: Text('Change cover photo'),
+                ),
+                PopupMenuItem(
+                  value: 'spending',
+                  child: Text('Spending charts'),
                 ),
               ],
               child: const _RoundButton(icon: Icons.more_horiz_rounded),

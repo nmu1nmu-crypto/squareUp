@@ -282,9 +282,17 @@ class _TotalCard extends StatelessWidget {
 
 /// Group row with its cover thumbnail, member count and my balance.
 class GroupCard extends StatelessWidget {
-  const GroupCard({super.key, required this.group, required this.view});
+  const GroupCard({
+    super.key,
+    required this.group,
+    required this.view,
+    this.details = const [],
+  });
   final GroupSummary group;
   final SettleView view;
+
+  /// Who owes whom in this group, shown under the row.
+  final List<PendingPayment> details;
 
   @override
   Widget build(BuildContext context) {
@@ -295,57 +303,96 @@ class GroupCard extends StatelessWidget {
     return SoftCard(
       padding: const EdgeInsets.all(12),
       onTap: () => context.go('/groups/${g.id}'),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(
-            width: 76,
-            height: 66,
-            child: GroupCover(
-              kind: g.kind,
-              image: g.image,
-              borderRadius: BorderRadius.circular(14),
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  g.name,
-                  style: text.titleMedium?.copyWith(fontSize: 17),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+          Row(
+            children: [
+              SizedBox(
+                width: 76,
+                height: 66,
+                child: GroupCover(
+                  kind: g.kind,
+                  image: g.image,
+                  borderRadius: BorderRadius.circular(14),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  '${g.memberCount} members',
-                  style: text.bodyMedium?.copyWith(
-                    color: SquaredColors.mutedInk,
-                  ),
-                ),
-                if (total != null && others.isNotEmpty)
-                  Text(
-                    'incl. ${others.map((b) => b.format()).join(', ')}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: text.labelSmall?.copyWith(
-                      color: SquaredColors.mutedInk,
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      g.name,
+                      style: text.titleMedium?.copyWith(fontSize: 17),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                  ),
-              ],
+                    const SizedBox(height: 2),
+                    Text(
+                      '${g.memberCount} members',
+                      style: text.bodyMedium?.copyWith(
+                        color: SquaredColors.mutedInk,
+                      ),
+                    ),
+                    if (total != null && others.isNotEmpty)
+                      Text(
+                        'incl. ${others.map((b) => b.format()).join(', ')}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: text.labelSmall?.copyWith(
+                          color: SquaredColors.mutedInk,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              if (total != null)
+                BalancePill(total)
+              else
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [for (final b in g.myBalances) BalancePill(b)],
+                ),
+              const SizedBox(width: 4),
+              const Icon(Icons.chevron_right_rounded, color: SquaredColors.ink),
+            ],
+          ),
+          for (final p in details)
+            Padding(
+              padding: const EdgeInsets.only(left: 90, top: 6),
+              child: _OwesLine(p),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _OwesLine extends StatelessWidget {
+  const _OwesLine(this.p);
+  final PendingPayment p;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = Theme.of(context).textTheme.bodySmall
+        ?.copyWith(color: SquaredColors.mutedInk);
+    final iPay = p.from.isMe;
+    return Text.rich(
+      TextSpan(
+        style: style,
+        children: [
+          TextSpan(
+            text: iPay ? 'You owe ${p.to.name} ' : '${p.from.name} owes you ',
+          ),
+          TextSpan(
+            text: p.amount.format(),
+            style: TextStyle(
+              fontWeight: FontWeight.w700,
+              color: iPay ? SquaredColors.owe : SquaredColors.greenDark,
             ),
           ),
-          if (total != null)
-            BalancePill(total)
-          else
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              mainAxisSize: MainAxisSize.min,
-              children: [for (final b in g.myBalances) BalancePill(b)],
-            ),
-          const SizedBox(width: 4),
-          const Icon(Icons.chevron_right_rounded, color: SquaredColors.ink),
         ],
       ),
     );

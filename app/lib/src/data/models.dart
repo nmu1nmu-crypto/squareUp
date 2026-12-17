@@ -98,7 +98,8 @@ class ExpenseItem {
     this.peopleCount = 0,
     this.notes,
     this.receipt,
-  });
+    int? myCost,
+  }) : myCost = myCost ?? 0;
 
   final String id;
   final String description;
@@ -115,6 +116,9 @@ class ExpenseItem {
 
   /// How many people share the cost.
   final int peopleCount;
+
+  /// My part of the cost (what I owe for it, whoever paid), minor units.
+  final int myCost;
   final String? notes;
   final ImageProvider? receipt;
 }
@@ -204,8 +208,11 @@ class ActivityEntry {
     required this.color,
     this.effect,
     this.amount,
+    this.search = '',
   });
 
+  /// Extra words to match when searching (category, notes).
+  final String search;
   final String groupId;
   final String groupName;
   final String title;
@@ -227,6 +234,14 @@ class Category {
 
   /// Icon colour; the tile behind it is a pale tint of it.
   final Color color;
+}
+
+/// The signed-in person, for the Profile tab.
+class MyProfile {
+  const MyProfile({required this.name, this.email, this.photo});
+  final String name;
+  final String? email;
+  final ImageProvider? photo;
 }
 
 /// The person's account settings.

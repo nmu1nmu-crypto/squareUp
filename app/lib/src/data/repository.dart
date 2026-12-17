@@ -38,8 +38,13 @@ abstract class SquaredRepository extends ChangeNotifier {
 
   Future<UserSettings> loadSettings();
 
-  /// Name shown on the Profile tab.
-  Future<String> loadMyName();
+  /// Name and photo shown on the Profile tab.
+  Future<MyProfile> loadProfile();
+  Future<void> updateMyName(String name);
+  Future<void> setMyPhoto(Uint8List photo);
+
+  /// Deletes the account. Groups keep the person's history under their name.
+  Future<void> deleteAccount();
 
   /// [auto] is true when the app picked it from the device's country.
   Future<void> setSettleCurrency(String currency, {bool auto = false});
@@ -73,6 +78,7 @@ abstract class SquaredRepository extends ChangeNotifier {
             color: c.color,
             amount: e.amount,
             effect: e.myShare.isZero ? null : e.myShare,
+            search: '${c.name} ${e.notes ?? ''}',
           ),
         );
       }

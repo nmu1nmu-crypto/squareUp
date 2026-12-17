@@ -1,0 +1,76 @@
+import 'dart:convert';
+
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:squared_core/squared_core.dart';
+
+/// Settings kept on this phone only.
+class LocalPrefs {
+  LocalPrefs._();
+
+  static Future<SharedPreferences?> _prefs() async {
+    try {
+      return await SharedPreferences.getInstance();
+    } catch (_) {
+      return null; // No plugin (tests): behave as if nothing is saved.
+    }
+  }
+
+  static const _lockKey = 'app_lock';
+
+  /// Ask for Face ID / Touch ID / passcode when opening the app.
+  static Future<bool> appLock() async =>
+      (await _prefs())?.getBool(_lockKey) ?? false;
+
+  static Future<void> setAppLock(bool on) async =>
+      (await _prefs())?.setBool(_lockKey, on);
+
+  static String _splitKey(String groupId) => 'default_split_$groupId';
+
+  static Future<DefaultSplit?> defaultSplit(String groupId) async {
+    final raw = (await _prefs())?.getString(_splitKey(groupId));
+    if (raw == null) return null;
+    try {
+      return DefaultSplit.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> setDefaultSplit(String groupId, DefaultSplit? s) async {
+    final p = await _prefs();
+    if (s == null) {
+      await p?.remove(_splitKey(groupId));
+    } else {
+      await p?.setString(_splitKey(groupId), jsonEncode(s.toJson()));
+    }
+  }
+}
+
+/// How a group usually splits: who takes part and, for percentages, each
+/// person's share.
+class DefaultSplit {
+  const DefaultSplit({
+    required this.method,
+    required this.participants,
+    this.inputs = const {},
+  });
+
+  final SplitMethod method;
+  final List<String> participants;
+  final Map<String, String> inputs;
+
+  Map<String, dynamic> toJson() => {
+    'method': method.name,
+    'participants': participants,
+    'inputs': inputs,
+  };
+
+  factory DefaultSplit.fromJson(Map<String, dynamic> j) => DefaultSplit(
+    method: SplitMethod.values.byName(j['method'] as String),
+    participants: [for (final p in j['participants'] as List) p as String],
+    inputs: {
+      for (final e in (j['inputs'] as Map? ?? {}).entries)
+        e.key as String: e.value as String,
+    },
+  );
+}

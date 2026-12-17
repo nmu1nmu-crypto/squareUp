@@ -1,0 +1,167 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../theme.dart';
+import '../widgets/common.dart';
+
+const _faq = <(String, String)>[
+  (
+    'Is squareUp really free?',
+    'Yes. Every feature is included for everyone: unlimited expenses, '
+        'currency conversion, receipt photos, splitting by items, charts and '
+        'search. There are no ads and no paid plan.',
+  ),
+  (
+    'How do I add an expense?',
+    'Tap the green + at the bottom of any screen, or Add Expense inside a '
+        'group. Enter the amount, what it was for, who paid and how to split '
+        'it.',
+  ),
+  (
+    'What are the ways to split?',
+    'Equal splits the cost evenly. By % lets you set each person\'s '
+        'percentage. Custom lets you type exact amounts. Split by items lets '
+        'you tick who had each item on a bill, and shares tax or tip in '
+        'proportion.',
+  ),
+  (
+    'Can I save how a group usually splits?',
+    'Yes. When you choose a split other than "equal between everyone", tick '
+        '"Use this split next time" and squareUp will start with it for that '
+        'group.',
+  ),
+  (
+    'How do different currencies work?',
+    'Each expense keeps the currency it was paid in. Your balances and '
+        'settle-up payments are shown in your settle currency (Profile → '
+        'Settle currency), converted with daily central-bank exchange rates.',
+  ),
+  (
+    'How does settling up work?',
+    'squareUp works out the fewest payments that square everyone up. Pay '
+        'your friend however you like, then tap Mark as paid.',
+  ),
+  (
+    'Can I add friends who aren\'t on squareUp?',
+    'Yes. Add them by name in a group. Their share is tracked right away, '
+        'and they can take over their place when they join.',
+  ),
+  (
+    'How do I delete my account?',
+    'Profile → Delete account. Expenses you shared stay in your friends\' '
+        'groups under your name so their balances still add up.',
+  ),
+];
+
+class HelpScreen extends StatelessWidget {
+  const HelpScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Help & FAQ')),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
+        children: [
+          SoftCard(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Column(
+              children: [
+                for (final (q, a) in _faq)
+                  ExpansionTile(
+                    shape: const Border(),
+                    title: Text(
+                      q,
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                    childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+                    expandedAlignment: Alignment.centerLeft,
+                    children: [Text(a)],
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class PrivacyScreen extends StatelessWidget {
+  const PrivacyScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    Widget point(IconData icon, String title, String body) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          CategoryTile(icon, SquaredColors.green, size: 40),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: text.titleSmall),
+                const SizedBox(height: 2),
+                Text(
+                  body,
+                  style: text.bodyMedium?.copyWith(
+                    color: SquaredColors.mutedInk,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+    return Scaffold(
+      appBar: AppBar(title: const Text('Privacy')),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
+        children: [
+          SoftCard(
+            child: Column(
+              children: [
+                point(
+                  Icons.block_rounded,
+                  'No ads, no tracking',
+                  'squareUp shows no ads and doesn\'t sell or share your data '
+                      'with advertisers.',
+                ),
+                point(
+                  Icons.group_rounded,
+                  'Only your groups see your expenses',
+                  'Expenses, receipts and notes are visible to the people in '
+                      'that group and nobody else. This is enforced by the '
+                      'database itself.',
+                ),
+                point(
+                  Icons.person_outline_rounded,
+                  'What we keep',
+                  'Your name, email, photo, settle currency, and the groups, '
+                      'expenses and payments you add.',
+                ),
+                point(
+                  Icons.face_rounded,
+                  'Face ID stays on your phone',
+                  'The app lock uses your phone\'s own Face ID or passcode. '
+                      'squareUp never sees it.',
+                ),
+                point(
+                  Icons.delete_outline_rounded,
+                  'Delete any time',
+                  'Profile → Delete account removes your account. Shared '
+                      'expenses stay with your friends under your name so '
+                      'their balances still add up.',
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

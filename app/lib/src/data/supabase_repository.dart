@@ -95,13 +95,52 @@ class SupabaseRepository extends SquaredRepository {
   }
 
   @override
-  Future<String> loadMyName() async {
+  Future<MyProfile> loadProfile() async {
     final p = await _db
         .from('profiles')
-        .select('display_name')
+        .select('display_name, avatar_path')
         .eq('id', _uid)
         .single();
-    return p['display_name'] as String;
+    final path = p['avatar_path'] as String?;
+    final photos = await _images('avatars', [path]);
+    return MyProfile(
+      name: p['display_name'] as String,
+      email: _db.auth.currentUser?.email,
+      photo: photos[path],
+    );
+  }
+
+  @override
+  Future<void> updateMyName(String name) async {
+    await _db.from('profiles').update({'display_name': name}).eq('id', _uid);
+    notifyListeners();
+  }
+
+  @override
+  Future<void> setMyPhoto(Uint8List photo) async {
+    final path = await _upload(
+      'avatars',
+      '$_uid/avatar-${DateTime.now().millisecondsSinceEpoch}.jpg',
+      photo,
+    );
+    await _db.from('profiles').update({'avatar_path': path}).eq('id', _uid);
+    notifyListeners();
+  }
+
+  @override
+  Future<void> deleteAccount() async {
+    try {
+      final files = await _db.storage.from('avatars').list(path: _uid);
+      if (files.isNotEmpty) {
+        await _db.storage.from('avatars').remove([
+          for (final f in files) '$_uid/${f.name}',
+        ]);
+      }
+    } catch (_) {
+      // A leftover photo must not block deleting the account.
+    }
+    await _db.rpc('delete_my_account');
+    await _db.auth.signOut();
   }
 
   @override
@@ -308,6 +347,7 @@ class SupabaseRepository extends SquaredRepository {
                 currency,
               ),
               peopleCount: splits.length,
+              myCost: sumFor(splits, 'owed_minor', me?.id),
               notes: e['notes'] as String?,
               receipt: receipts[receiptPath(e)],
             );
