@@ -1,4 +1,4 @@
-# Squared app (Flutter)
+# squareUp app (Flutter)
 
 ## Run it
 

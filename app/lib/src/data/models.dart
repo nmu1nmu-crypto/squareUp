@@ -1,7 +1,7 @@
 import 'package:squared_core/squared_core.dart';
 
 /// A person in a group. [userId] is null for placeholders (friends who are
-/// not on Squared yet).
+/// not on squareUp yet).
 class Member {
   const Member({
     required this.id,

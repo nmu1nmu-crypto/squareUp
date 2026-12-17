@@ -6,6 +6,7 @@ import 'package:squared_core/squared_core.dart';
 import '../app_scope.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
+import '../theme.dart';
 import '../widgets/common.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -16,7 +17,7 @@ class HomeScreen extends StatelessWidget {
     final scope = AppScope.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Squared'),
+        title: const Wordmark(),
         actions: [
           IconButton(
             tooltip: 'Sign out',

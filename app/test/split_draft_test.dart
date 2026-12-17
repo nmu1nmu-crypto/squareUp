@@ -66,9 +66,10 @@ void main() {
 
   test('multiple payers must add up', () {
     expect(
-      draft(payers: ['a', 'b'], payerInputs: {'a': '6', 'b': '3'})
-          .compute()
-          .error,
+      draft(
+        payers: ['a', 'b'],
+        payerInputs: {'a': '6', 'b': '3'},
+      ).compute().error,
       contains('Payers add up to £9.00'),
     );
     final ok = draft(

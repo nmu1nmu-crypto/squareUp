@@ -66,7 +66,7 @@ class _SquaredAppState extends State<SquaredApp> {
       auth: widget.auth,
       repository: widget.repository,
       child: MaterialApp.router(
-        title: 'Squared',
+        title: 'squareUp',
         debugShowCheckedModeBanner: false,
         theme: buildTheme(Brightness.light),
         darkTheme: buildTheme(Brightness.dark),

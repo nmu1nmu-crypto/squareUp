@@ -49,7 +49,7 @@ class _SignInScreenState extends State<SignInScreen> {
           children: [
             const Align(alignment: Alignment.centerLeft, child: SquaredLogo()),
             const SizedBox(height: 28),
-            Text('Squared', style: text.displaySmall),
+            Wordmark(style: text.displaySmall),
             const SizedBox(height: 8),
             Text(
               'Split costs with friends.\nFree, simple, no ads.',
@@ -126,47 +126,40 @@ class _SignInScreenState extends State<SignInScreen> {
   }
 }
 
-/// App mark: an emerald rounded square with "S" and a small superscript 2.
+/// App mark: a dark emerald rounded square with "sU" (mint U).
 class SquaredLogo extends StatelessWidget {
   const SquaredLogo({super.key, this.size = 72});
   final double size;
 
   @override
   Widget build(BuildContext context) {
+    final style = TextStyle(
+      fontSize: size * 0.42,
+      fontWeight: FontWeight.w800,
+      height: 1,
+      letterSpacing: -1,
+    );
     return Container(
       width: size,
       height: size,
+      alignment: Alignment.center,
       decoration: BoxDecoration(
         color: SquaredColors.emerald,
         borderRadius: BorderRadius.circular(size * 0.3),
       ),
-      child: Stack(
-        children: [
-          Center(
-            child: Text(
-              'S',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: size * 0.55,
-                fontWeight: FontWeight.w800,
-                height: 1,
-              ),
+      child: Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(
+              text: 's',
+              style: style.copyWith(color: Colors.white),
             ),
-          ),
-          Positioned(
-            top: size * 0.14,
-            right: size * 0.16,
-            child: Text(
-              '2',
-              style: TextStyle(
-                color: SquaredColors.mint,
-                fontSize: size * 0.24,
-                fontWeight: FontWeight.w800,
-                height: 1,
-              ),
+            TextSpan(
+              text: 'U',
+              style: style.copyWith(color: SquaredColors.mint),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

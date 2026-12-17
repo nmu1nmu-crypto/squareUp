@@ -1,4 +1,6 @@
-# Squared
+# squareUp
+
+_(Repository name: squared. The app was renamed to squareUp because "Squared" is taken on the App Store.)_
 
 A free, ad-free, modern app for splitting costs with friends and family.
 iOS and Android, built with Flutter and Supabase.

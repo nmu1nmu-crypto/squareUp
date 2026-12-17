@@ -1,4 +1,4 @@
-# Squared database
+# squareUp database
 
 Postgres schema for Supabase, as plain SQL migrations.
 
@@ -19,7 +19,7 @@ Postgres schema for Supabase, as plain SQL migrations.
 * **Balances are per currency.** There is no conversion; a group can owe you
   £48 and €40 at the same time.
 * **Placeholders.** A `group_members` row with `user_id = null` is a friend
-  who isn't on Squared yet. Expenses point at member rows, so when that friend
+  who isn't on squareUp yet. Expenses point at member rows, so when that friend
   accepts an invite and claims the placeholder, their history comes with them.
 * **Row-level security** is on for every table. You only see groups you are
   an active member of. Real users can only join through an invite

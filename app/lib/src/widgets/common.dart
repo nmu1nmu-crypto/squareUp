@@ -49,8 +49,8 @@ class BalanceText extends StatelessWidget {
     final color = money.isZero
         ? scheme.onSurfaceVariant
         : money.isPositive
-        ? SquaredColors.emerald
-        : SquaredColors.coral;
+        ? owedColor(context)
+        : oweColor(context);
     final text = signed && money.isPositive
         ? '+${money.format()}'
         : money.format();

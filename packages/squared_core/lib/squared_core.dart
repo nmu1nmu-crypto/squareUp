@@ -1,4 +1,4 @@
-/// Money, splitting, balances and settle-up logic for Squared.
+/// Money, splitting, balances and settle-up logic for squareUp.
 library;
 
 export 'src/balances.dart';

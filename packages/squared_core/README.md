@@ -1,6 +1,6 @@
 # squared_core
 
-The maths behind Squared, kept free of Flutter so it can be unit tested in
+The maths behind squareUp, kept free of Flutter so it can be unit tested in
 milliseconds and reused by the app (and later by server code).
 
 * `Money`: an amount in **integer minor units** (pence, cents) plus an ISO 4217

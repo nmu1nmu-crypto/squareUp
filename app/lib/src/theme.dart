@@ -3,15 +3,24 @@ import 'package:material_ui/material_ui.dart';
 /// "Modern Apple" theme: lots of white space, rounded cards, soft shadows,
 /// emerald and mint accents. Follows the system light/dark setting.
 class SquaredColors {
-  static const emerald = Color(0xFF10B981);
-  static const emeraldDark = Color(0xFF059669);
-  static const mint = Color(0xFFD1FAE5);
-  static const coral = Color(0xFFF43F5E); // "you owe"
+  // Light mode.
+  static const emerald = Color(0xFF065F46); // buttons, positive amounts, links
+  static const emeraldDeep = Color(0xFF064E3B); // hero card, text on mint
+  static const mint = Color(0xFFD7EFE4);
+  static const owe = Color(0xFFC2410C); // "you owe" (orange, not red)
   static const ink = Color(0xFF111827);
-  static const mutedInk = Color(0xFF6B7280);
-  static const canvas = Color(0xFFF6F7F9);
-  static const darkCanvas = Color(0xFF0D1012);
-  static const darkCard = Color(0xFF171B1F);
+  static const mutedInk = Color(0xFF55635D);
+  static const canvas = Color(0xFFF3F6F5);
+
+  // Dark mode.
+  static const darkButton = Color(0xFF047857);
+  static const darkPositive = Color(0xFF2BB383);
+  static const darkMint = Color(0xFF09261D); // rgba(4,120,87,0.22) on canvas
+  static const darkMintText = Color(0xFF5FD3A6);
+  static const darkHero = Color(0xFF073D2E);
+  static const darkOwe = Color(0xFFFDBA74);
+  static const darkCanvas = Color(0xFF0A0F0D);
+  static const darkCard = Color(0xFF151C19);
 }
 
 ThemeData buildTheme(Brightness brightness) {
@@ -21,12 +30,16 @@ ThemeData buildTheme(Brightness brightness) {
         seedColor: SquaredColors.emerald,
         brightness: brightness,
       ).copyWith(
-        primary: SquaredColors.emerald,
+        primary: dark ? SquaredColors.darkButton : SquaredColors.emerald,
         onPrimary: Colors.white,
-        secondary: dark ? SquaredColors.emerald : SquaredColors.emeraldDark,
-        primaryContainer: dark ? const Color(0xFF064E3B) : SquaredColors.mint,
-        onPrimaryContainer: dark ? SquaredColors.mint : const Color(0xFF064E3B),
-        error: SquaredColors.coral,
+        secondary: dark
+            ? SquaredColors.darkPositive
+            : SquaredColors.emeraldDeep,
+        primaryContainer: dark ? SquaredColors.darkMint : SquaredColors.mint,
+        onPrimaryContainer: dark
+            ? SquaredColors.darkMintText
+            : SquaredColors.emeraldDeep,
+        error: dark ? SquaredColors.darkOwe : SquaredColors.owe,
         surface: dark ? SquaredColors.darkCanvas : SquaredColors.canvas,
         surfaceContainerLowest: dark ? SquaredColors.darkCard : Colors.white,
         onSurface: dark ? Colors.white : SquaredColors.ink,
@@ -72,10 +85,10 @@ ThemeData buildTheme(Brightness brightness) {
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
     ),
-    floatingActionButtonTheme: const FloatingActionButtonThemeData(
-      backgroundColor: SquaredColors.emerald,
-      foregroundColor: Colors.white,
-      shape: StadiumBorder(),
+    floatingActionButtonTheme: FloatingActionButtonThemeData(
+      backgroundColor: scheme.primary,
+      foregroundColor: scheme.onPrimary,
+      shape: const StadiumBorder(),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
@@ -122,3 +135,42 @@ List<BoxShadow> softShadow(BuildContext context) =>
           offset: const Offset(0, 8),
         ),
       ];
+
+/// Colour for money you are owed, readable in both light and dark mode.
+Color owedColor(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark
+    ? SquaredColors.darkPositive
+    : SquaredColors.emerald;
+
+/// Colour for money you owe.
+Color oweColor(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark
+    ? SquaredColors.darkOwe
+    : SquaredColors.owe;
+
+/// The "squareUp" wordmark, with the capital U in the main green.
+class Wordmark extends StatelessWidget {
+  const Wordmark({super.key, this.style});
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    final base = (style ?? Theme.of(context).textTheme.titleLarge)!.copyWith(
+      fontWeight: FontWeight.w800,
+    );
+    return Text.rich(
+      TextSpan(
+        style: base,
+        children: [
+          const TextSpan(text: 'square'),
+          TextSpan(
+            text: 'U',
+            style: TextStyle(color: Theme.of(context).colorScheme.primary),
+          ),
+          const TextSpan(text: 'p'),
+        ],
+      ),
+      semanticsLabel: 'squareUp',
+    );
+  }
+}

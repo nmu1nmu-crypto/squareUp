@@ -18,7 +18,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // Sign-in screen in demo mode.
-    expect(find.text('Squared'), findsOneWidget);
+    expect(find.bySemanticsLabel('squareUp'), findsOneWidget);
     await tester.tap(find.text('Try the demo'));
     await tester.pumpAndSettle();
 

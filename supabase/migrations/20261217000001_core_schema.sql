@@ -1,4 +1,4 @@
--- Squared core schema.
+-- squareUp core schema.
 --
 -- Conventions
 --   * Money is bigint minor units (pence/cents) plus a 3-letter currency code.
@@ -51,7 +51,7 @@ create table public.groups (
 create table public.group_members (
   id uuid primary key default gen_random_uuid(),
   group_id uuid not null references public.groups (id) on delete cascade,
-  -- null = placeholder: someone who is not on Squared (yet).
+  -- null = placeholder: someone who is not on squareUp (yet).
   user_id uuid references public.profiles (id) on delete set null,
   display_name text not null check (char_length(display_name) between 1 and 80),
   -- Optional, lets us suggest claiming a placeholder when that person signs up.
