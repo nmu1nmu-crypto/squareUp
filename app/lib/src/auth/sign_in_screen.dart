@@ -1,0 +1,184 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../app_scope.dart';
+import '../theme.dart';
+import 'auth_service.dart';
+
+class SignInScreen extends StatefulWidget {
+  const SignInScreen({super.key});
+
+  @override
+  State<SignInScreen> createState() => _SignInScreenState();
+}
+
+class _SignInScreenState extends State<SignInScreen> {
+  final _email = TextEditingController();
+  bool _busy = false;
+  bool _linkSent = false;
+
+  @override
+  void dispose() {
+    _email.dispose();
+    super.dispose();
+  }
+
+  Future<void> _run(Future<void> Function() action) async {
+    setState(() => _busy = true);
+    try {
+      await action();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Could not sign in: $e')));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final auth = AppScope.of(context).auth;
+    final text = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+
+    return Scaffold(
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(24, 48, 24, 24),
+          children: [
+            const Align(alignment: Alignment.centerLeft, child: SquaredLogo()),
+            const SizedBox(height: 28),
+            Wordmark(style: text.displaySmall),
+            const SizedBox(height: 8),
+            Text(
+              'Split costs with friends.\nFree, simple, no ads.',
+              style: text.titleMedium?.copyWith(color: scheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: 48),
+            if (auth.isDemo) ...[
+              FilledButton(
+                onPressed: () => (auth as DemoAuthService).enterDemo(),
+                child: const Text('Try the demo'),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Demo mode: no server is connected yet, so you will see '
+                'sample groups. Nothing is saved.',
+                textAlign: TextAlign.center,
+                style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+              ),
+            ] else ...[
+              if (auth.appleAvailable)
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: scheme.brightness == Brightness.dark
+                        ? Colors.white
+                        : Colors.black,
+                    foregroundColor: scheme.brightness == Brightness.dark
+                        ? Colors.black
+                        : Colors.white,
+                  ),
+                  onPressed: _busy ? null : () => _run(auth.signInWithApple),
+                  icon: const Icon(Icons.apple),
+                  label: const Text('Continue with Apple'),
+                ),
+              const SizedBox(height: 24),
+              Row(
+                children: [
+                  const Expanded(child: Divider()),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: Text('or', style: text.bodySmall),
+                  ),
+                  const Expanded(child: Divider()),
+                ],
+              ),
+              const SizedBox(height: 24),
+              if (_linkSent)
+                Text(
+                  'Check your inbox. We sent a sign-in link to ${_email.text}.',
+                  style: text.bodyLarge,
+                )
+              else ...[
+                TextField(
+                  controller: _email,
+                  keyboardType: TextInputType.emailAddress,
+                  autofillHints: const [AutofillHints.email],
+                  decoration: const InputDecoration(hintText: 'Email address'),
+                ),
+                const SizedBox(height: 12),
+                OutlinedButton(
+                  onPressed: _busy
+                      ? null
+                      : () => _run(() async {
+                          await auth.sendMagicLink(_email.text);
+                          setState(() => _linkSent = true);
+                        }),
+                  child: const Text('Email me a sign-in link'),
+                ),
+              ],
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// App icon ("Settled"): a white U with a mint square dropping into it, on
+/// deep green. Drawn in code so it stays sharp at any size.
+class SquaredLogo extends StatelessWidget {
+  const SquaredLogo({super.key, this.size = 72});
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'squareUp logo',
+      child: CustomPaint(size: Size.square(size), painter: _LogoPainter()),
+    );
+  }
+}
+
+class _LogoPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    // Geometry from the brand SVG (viewBox 0 0 100 100).
+    canvas.scale(size.width / 100);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(0, 0, 100, 100),
+        const Radius.circular(23),
+      ),
+      Paint()..color = SquaredColors.emeraldDeep,
+    );
+    final u = Path()
+      ..moveTo(30, 28)
+      ..lineTo(30, 52)
+      ..arcToPoint(
+        const Offset(70, 52),
+        radius: const Radius.circular(20),
+        clockwise: false,
+      )
+      ..lineTo(70, 28);
+    canvas.drawPath(
+      u,
+      Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 11
+        ..strokeCap = StrokeCap.round,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(42, 37, 16, 16),
+        const Radius.circular(3.5),
+      ),
+      Paint()..color = const Color(0xFF6EE7B7),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}

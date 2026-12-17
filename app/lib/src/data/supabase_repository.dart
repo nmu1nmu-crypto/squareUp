@@ -1,0 +1,273 @@
+import 'package:squared_core/squared_core.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'models.dart';
+import 'repository.dart';
+import 'settle_view.dart';
+
+/// Reads and writes the Supabase schema in /supabase/migrations.
+///
+/// Row-level security on the server decides what each user can see, so these
+/// queries never need to filter by "my groups" for safety, only for speed.
+class SupabaseRepository extends SquaredRepository {
+  SupabaseRepository(this._db);
+
+  final SupabaseClient _db;
+
+  String get _uid => _db.auth.currentUser!.id;
+
+  @override
+  Future<List<GroupSummary>> loadGroups() async {
+    final mine = await _db
+        .from('group_members')
+        .select('id, group_id, groups(id, name, created_at)')
+        .eq('user_id', _uid)
+        .isFilter('left_at', null);
+    if (mine.isEmpty) return [];
+
+    final groupIds = [for (final r in mine) r['group_id'] as String];
+    final balanceRows = await _db
+        .from('member_balances')
+        .select('group_id, member_id, currency, balance_minor')
+        .inFilter('group_id', groupIds);
+    final members = await _db
+        .from('group_members')
+        .select('group_id')
+        .inFilter('group_id', groupIds)
+        .isFilter('left_at', null);
+
+    final groups = [
+      for (final r in mine)
+        GroupSummary(
+          id: r['group_id'] as String,
+          name: (r['groups'] as Map)['name'] as String,
+          createdAt: DateTime.parse(
+            (r['groups'] as Map)['created_at'] as String,
+          ),
+          memberCount: members
+              .where((m) => m['group_id'] == r['group_id'])
+              .length,
+          myMemberId: r['id'] as String,
+          balances: _balanceMap(
+            balanceRows.where((b) => b['group_id'] == r['group_id']),
+          ),
+        ),
+    ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return groups;
+  }
+
+  static Map<String, Map<String, int>> _balanceMap(Iterable<Map> rows) {
+    final out = <String, Map<String, int>>{};
+    for (final b in rows) {
+      (out[b['currency'] as String] ??= {})[b['member_id'] as String] =
+          (b['balance_minor'] as num).toInt();
+    }
+    return out;
+  }
+
+  @override
+  Future<UserSettings> loadSettings() async {
+    final p = await _db
+        .from('profiles')
+        .select('settle_currency, settle_currency_auto')
+        .eq('id', _uid)
+        .single();
+    return UserSettings(
+      settleCurrency: p['settle_currency'] as String,
+      auto: p['settle_currency_auto'] as bool,
+    );
+  }
+
+  @override
+  Future<void> setSettleCurrency(String currency, {bool auto = false}) async {
+    await _db
+        .from('profiles')
+        .update({'settle_currency': currency, 'settle_currency_auto': auto})
+        .eq('id', _uid);
+    notifyListeners();
+  }
+
+  @override
+  Future<ExchangeRates?> loadRates() async {
+    final rows = await _db
+        .from('exchange_rates')
+        .select('currency, per_usd, rate_date');
+    if (rows.length < 2) return null;
+    return ExchangeRates(
+      base: 'USD',
+      perBase: {
+        for (final r in rows)
+          r['currency'] as String: num.parse(r['per_usd'].toString()),
+      },
+      asOf: rows
+          .map((r) => DateTime.parse(r['rate_date'] as String))
+          .reduce((a, b) => a.isAfter(b) ? a : b),
+    );
+  }
+
+  @override
+  Future<SettleView> loadSettleView() async {
+    final settings = await loadSettings();
+    return SettleView(
+      currency: settings.settleCurrency,
+      rates: await loadRates(),
+    );
+  }
+
+  @override
+  Future<GroupDetail> loadGroup(String groupId) async {
+    final group = await _db
+        .from('groups')
+        .select('id, name, default_currency, created_at')
+        .eq('id', groupId)
+        .single();
+    final memberRows = await _db
+        .from('group_members')
+        .select('id, user_id, display_name')
+        .eq('group_id', groupId)
+        .order('created_at');
+    final members = [
+      for (final m in memberRows)
+        Member(
+          id: m['id'] as String,
+          name: m['display_name'] as String,
+          userId: m['user_id'] as String?,
+          isMe: m['user_id'] == _uid,
+        ),
+    ];
+    final me = members.where((m) => m.isMe).firstOrNull;
+    Member byId(String id) => members.firstWhere((m) => m.id == id);
+
+    final expenseRows = await _db
+        .from('expenses')
+        .select(
+          'id, description, category_id, currency, amount_minor, expense_date, '
+          'expense_payers(member_id, amount_minor), '
+          'expense_splits(member_id, owed_minor)',
+        )
+        .eq('group_id', groupId)
+        .isFilter('deleted_at', null)
+        .order('expense_date', ascending: false)
+        .order('created_at', ascending: false)
+        .limit(200);
+
+    final paymentRows = await _db
+        .from('payments')
+        .select(
+          'id, from_member_id, to_member_id, currency, amount_minor, paid_on',
+        )
+        .eq('group_id', groupId)
+        .isFilter('deleted_at', null)
+        .order('paid_on', ascending: false);
+
+    final balanceRows = await _db
+        .from('member_balances')
+        .select('member_id, currency, balance_minor')
+        .eq('group_id', groupId);
+    final balances = _balanceMap(balanceRows);
+
+    int sumFor(List rows, String key, String? memberId) => rows
+        .where((r) => r['member_id'] == memberId)
+        .fold(0, (a, r) => a + (r[key] as num).toInt());
+
+    return GroupDetail(
+      summary: GroupSummary(
+        id: groupId,
+        name: group['name'] as String,
+        memberCount: members.length,
+        createdAt: DateTime.parse(group['created_at'] as String),
+        balances: balances,
+        myMemberId: me?.id,
+      ),
+      members: members,
+      defaultCurrency: group['default_currency'] as String,
+      expenses: [
+        for (final e in expenseRows)
+          () {
+            final payers = e['expense_payers'] as List;
+            final splits = e['expense_splits'] as List;
+            final currency = e['currency'] as String;
+            return ExpenseItem(
+              id: e['id'] as String,
+              description: e['description'] as String,
+              categoryId: e['category_id'] as String,
+              amount: Money((e['amount_minor'] as num).toInt(), currency),
+              date: DateTime.parse(e['expense_date'] as String),
+              paidBy: payers
+                  .map((p) => byId(p['member_id'] as String).name)
+                  .join(' and '),
+              iPaid: payers.any((p) => p['member_id'] == me?.id),
+              myShare: Money(
+                sumFor(payers, 'amount_minor', me?.id) -
+                    sumFor(splits, 'owed_minor', me?.id),
+                currency,
+              ),
+            );
+          }(),
+      ],
+      payments: [
+        for (final p in paymentRows)
+          PaymentItem(
+            id: p['id'] as String,
+            from: byId(p['from_member_id'] as String),
+            to: byId(p['to_member_id'] as String),
+            amount: Money(
+              (p['amount_minor'] as num).toInt(),
+              p['currency'] as String,
+            ),
+            date: DateTime.parse(p['paid_on'] as String),
+          ),
+      ],
+    );
+  }
+
+  @override
+  Future<void> addExpense(NewExpense e) async {
+    await _db.rpc(
+      'save_expense',
+      params: {
+        'payload': {
+          'group_id': e.groupId,
+          'description': e.description,
+          'notes': e.notes,
+          'category_id': e.categoryId,
+          'currency': e.currency,
+          'amount_minor': e.amountMinor,
+          'split_method': e.method.name,
+          'payers': [
+            for (final p in e.paid.entries)
+              {'member_id': p.key, 'amount_minor': p.value},
+          ],
+          'splits': [
+            for (final s in e.owed.entries)
+              {
+                'member_id': s.key,
+                'owed_minor': s.value,
+                if (e.method == SplitMethod.percentage)
+                  'percent_bp': e.inputs[s.key],
+                if (e.method == SplitMethod.shares) 'shares': e.inputs[s.key],
+              },
+          ],
+        },
+      },
+    );
+    notifyListeners();
+  }
+
+  @override
+  Future<void> recordPayment({
+    required String groupId,
+    required String fromMemberId,
+    required String toMemberId,
+    required Money amount,
+  }) async {
+    await _db.from('payments').insert({
+      'group_id': groupId,
+      'from_member_id': fromMemberId,
+      'to_member_id': toMemberId,
+      'currency': amount.currency,
+      'amount_minor': amount.minor,
+    });
+    notifyListeners();
+  }
+}
