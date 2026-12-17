@@ -6,7 +6,10 @@ import '../app_scope.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../data/settle_view.dart';
+import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/photo_picker.dart';
+import '../widgets/settle_row.dart';
 
 class GroupScreen extends StatelessWidget {
   const GroupScreen({super.key, required this.groupId});
@@ -33,119 +36,370 @@ class GroupScreen extends StatelessWidget {
   }
 }
 
-class _GroupView extends StatelessWidget {
+class _GroupView extends StatefulWidget {
   const _GroupView({required this.detail, required this.view});
   final GroupDetail detail;
   final SettleView view;
 
   @override
+  State<_GroupView> createState() => _GroupViewState();
+}
+
+class _GroupViewState extends State<_GroupView> {
+  bool _showAll = false;
+
+  GroupDetail get detail => widget.detail;
+
+  Future<void> _addMember() async {
+    final name = await showDialog<String>(
+      context: context,
+      builder: (_) => const _NameDialog(),
+    );
+    if (name == null || name.trim().isEmpty || !mounted) return;
+    await AppScope.of(context).repository
+        .addMember(detail.summary.id, name.trim());
+  }
+
+  Future<void> _changeCover() async {
+    final photo = await pickPhoto(context);
+    if (photo == null || !mounted) return;
+    await AppScope.of(context).repository
+        .setGroupPhoto(detail.summary.id, photo);
+  }
+
+  @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    final view = widget.view;
     final g = detail.summary;
     final suggestions = view.suggestions(detail.balances);
-    final total = view.myTotal(g);
-    final converted = view.needsConversion(detail.balances.keys);
 
     // Expenses and payments in one timeline, newest first.
     final timeline = <(DateTime, Widget)>[
-      for (final e in detail.expenses) (e.date, _ExpenseTile(e)),
-      for (final p in detail.payments) (p.date, _PaymentTile(p)),
+      for (final e in detail.expenses) (e.date, _ExpenseCard(e, detail)),
+      for (final p in detail.payments) (p.date, _PaymentCard(p)),
     ]..sort((a, b) => b.$1.compareTo(a.$1));
+    final shown = _showAll ? timeline : timeline.take(5).toList();
 
     return Scaffold(
-      appBar: AppBar(title: Text(g.name)),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => context.push('/add?group=${g.id}'),
-        icon: const Icon(Icons.add_rounded),
-        label: const Text('Add expense'),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 120),
-        children: [
-          // Header: members.
-          SizedBox(
-            height: 64,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: detail.members.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 12),
-              itemBuilder: (_, i) {
-                final m = detail.members[i];
-                return Column(
-                  children: [
-                    MemberAvatar(m),
-                    const SizedBox(height: 4),
-                    Text(
-                      m.isMe ? 'You' : m.name,
-                      style: text.labelSmall?.copyWith(color: muted),
-                    ),
-                  ],
-                );
-              },
+      body: CustomScrollView(
+        slivers: [
+          SliverToBoxAdapter(
+            child: _Header(
+              detail: detail,
+              view: view,
+              onAddMember: _addMember,
+              onChangeCover: _changeCover,
             ),
           ),
-          const SizedBox(height: 12),
-          // Balance summary.
-          SoftCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+            sliver: SliverList.list(
               children: [
-                Text(
-                  'Your balance',
-                  style: text.bodyMedium?.copyWith(color: muted),
+                SectionHeader(
+                  'Recent Expenses',
+                  action: _showAll ? 'Show less' : 'See all',
+                  onAction: timeline.length > 5
+                      ? () => setState(() => _showAll = !_showAll)
+                      : null,
                 ),
-                const SizedBox(height: 4),
-                if (g.myBalances.isEmpty)
-                  Text('All settled up', style: text.headlineSmall)
-                else if (total != null) ...[
-                  BalanceText(total, style: text.headlineSmall),
-                  if (converted)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Text(
-                        'Made up of ${g.myBalances.map((b) => b.format()).join(' and ')}. '
-                        '${ratesNote(view)}',
-                        style: text.bodySmall?.copyWith(color: muted),
+                const SizedBox(height: 12),
+                if (timeline.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 24),
+                    child: Text(
+                      'No expenses yet. Add the first one below.',
+                      textAlign: TextAlign.center,
+                      style: text.bodyMedium?.copyWith(
+                        color: SquaredColors.mutedInk,
                       ),
                     ),
-                ] else
-                  for (final b in g.myBalances)
-                    BalanceText(b, style: text.headlineSmall),
+                  ),
+                for (final t in shown) ...[t.$2, const SizedBox(height: 10)],
+                if (suggestions.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  const SectionHeader('Settle up'),
+                  const SizedBox(height: 4),
+                  Text(
+                    'The fewest payments that square everyone up.',
+                    style: text.bodySmall?.copyWith(
+                      color: SquaredColors.mutedInk,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SoftCard(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Column(
+                      children: [
+                        for (final (t, currency) in suggestions)
+                          SettleRow(
+                            groupId: g.id,
+                            from: detail.member(t.from),
+                            to: detail.member(t.to),
+                            amount: Money(t.amount, currency),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
-          if (suggestions.isNotEmpty) ...[
-            const SizedBox(height: 24),
-            Text('Settle up', style: text.titleMedium),
-            const SizedBox(height: 4),
-            Text(
-              'The fewest payments that square everyone up.',
-              style: text.bodySmall?.copyWith(color: muted),
-            ),
-            const SizedBox(height: 12),
-            SoftCard(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Column(
-                children: [
-                  for (final (t, currency) in suggestions)
-                    _SettleRow(detail: detail, transfer: t, currency: currency),
-                ],
+        ],
+      ),
+      bottomNavigationBar: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+        child: FilledButton.icon(
+          key: const Key('group-add-expense'),
+          onPressed: () => context.push('/add?group=${g.id}'),
+          icon: const Icon(Icons.add_circle_outline_rounded, size: 24),
+          label: const Text('Add Expense'),
+        ),
+      ),
+    );
+  }
+}
+
+class _Header extends StatelessWidget {
+  const _Header({
+    required this.detail,
+    required this.view,
+    required this.onAddMember,
+    required this.onChangeCover,
+  });
+
+  final GroupDetail detail;
+  final SettleView view;
+  final VoidCallback onAddMember;
+  final VoidCallback onChangeCover;
+
+  static const _coverHeight = 380.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final g = detail.summary;
+    final total = view.myTotal(g);
+    final top = MediaQuery.paddingOf(context).top;
+    final shownMembers = detail.members.take(5).toList();
+
+    return SizedBox(
+      height: _coverHeight + 36,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned.fill(
+            bottom: 36,
+            child: GroupCover(kind: g.kind, image: g.image),
+          ),
+          // Darken the lower part so white text stays readable.
+          Positioned.fill(
+            bottom: 36,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Colors.black.withValues(alpha: 0.10),
+                    Colors.black.withValues(alpha: 0.0),
+                    Colors.black.withValues(alpha: 0.45),
+                  ],
+                  stops: const [0, 0.35, 1],
+                ),
               ),
             ),
-          ],
-          const SizedBox(height: 24),
-          Text('Activity', style: text.titleMedium),
-          const SizedBox(height: 12),
-          if (timeline.isEmpty)
+          ),
+          // Rounded top of the content sheet.
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: 64,
+            child: Container(
+              decoration: const BoxDecoration(
+                color: SquaredColors.canvas,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+              ),
+            ),
+          ),
+          Positioned(
+            top: top + 8,
+            left: 16,
+            child: _RoundButton(
+              icon: Icons.chevron_left_rounded,
+              tooltip: 'Back',
+              onTap: () => context.canPop() ? context.pop() : context.go('/'),
+            ),
+          ),
+          Positioned(
+            top: top + 8,
+            right: 16,
+            child: PopupMenuButton<String>(
+              tooltip: 'More',
+              onSelected: (v) => v == 'cover' ? onChangeCover() : onAddMember(),
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'member', child: Text('Add someone')),
+                PopupMenuItem(
+                  value: 'cover',
+                  child: Text('Change cover photo'),
+                ),
+              ],
+              child: const _RoundButton(icon: Icons.more_horiz_rounded),
+            ),
+          ),
+          Positioned(
+            left: 20,
+            right: 20,
+            top: top + 128,
+            child: Row(
+              children: [
+                Container(
+                  width: 76,
+                  height: 76,
+                  padding: const EdgeInsets.all(3),
+                  decoration: const BoxDecoration(
+                    color: Colors.white,
+                    shape: BoxShape.circle,
+                  ),
+                  child: ClipOval(
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        GroupCover(kind: g.kind, image: g.image),
+                        if (g.image == null)
+                          Icon(g.kind.icon, color: Colors.white, size: 30),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        g.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: text.headlineMedium?.copyWith(
+                          color: Colors.white,
+                          shadows: const [
+                            Shadow(color: Colors.black38, blurRadius: 8),
+                          ],
+                        ),
+                      ),
+                      Text(
+                        '${detail.members.length} members • ${g.kind.label}',
+                        style: text.bodyLarge?.copyWith(
+                          color: Colors.white,
+                          shadows: const [
+                            Shadow(color: Colors.black38, blurRadius: 6),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            top: top + 222,
+            child: Center(
+              child: _BalanceBadge(g: g, total: total),
+            ),
+          ),
+          Positioned(
+            left: 20,
+            bottom: 10,
+            child: Row(
+              children: [
+                for (var i = 0; i < shownMembers.length; i++)
+                  Align(
+                    widthFactor: 0.82,
+                    child: MemberAvatar(
+                      shownMembers[i],
+                      radius: 27,
+                      ring: true,
+                    ),
+                  ),
+                if (detail.members.length > shownMembers.length)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 12),
+                    child: Text(
+                      '+${detail.members.length - shownMembers.length}',
+                      style: text.titleMedium,
+                    ),
+                  ),
+                const SizedBox(width: 14),
+                Material(
+                  color: Colors.white,
+                  shape: const CircleBorder(),
+                  elevation: 2,
+                  shadowColor: Colors.black26,
+                  child: InkWell(
+                    key: const Key('add-member'),
+                    customBorder: const CircleBorder(),
+                    onTap: onAddMember,
+                    child: const SizedBox(
+                      width: 56,
+                      height: 56,
+                      child: Icon(Icons.add_rounded, size: 30),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BalanceBadge extends StatelessWidget {
+  const _BalanceBadge({required this.g, required this.total});
+  final GroupSummary g;
+  final Money? total;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final amounts = total != null ? [total!] : g.myBalances;
+    final settled = amounts.every((m) => m.isZero);
+    final positive = amounts.isNotEmpty && amounts.first.isPositive;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 8),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.45),
+        borderRadius: BorderRadius.circular(26),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (settled)
             Text(
-              'No expenses yet.',
-              style: text.bodyMedium?.copyWith(color: muted),
+              'All settled up',
+              style: text.titleLarge?.copyWith(color: Colors.white),
             )
           else
-            SoftCard(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Column(children: [for (final t in timeline) t.$2]),
+            for (final m in amounts)
+              Text(
+                m.isPositive ? '+${m.format()}' : m.format(),
+                style: text.headlineSmall?.copyWith(
+                  color: m.isPositive
+                      ? const Color(0xFFB9F5DA)
+                      : const Color(0xFFFFC7D4),
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+          if (!settled)
+            Text(
+              positive ? 'You are owed' : 'You owe',
+              style: text.bodySmall?.copyWith(color: Colors.white),
             ),
         ],
       ),
@@ -153,105 +407,287 @@ class _GroupView extends StatelessWidget {
   }
 }
 
-class _SettleRow extends StatelessWidget {
-  const _SettleRow({
-    required this.detail,
-    required this.transfer,
-    required this.currency,
-  });
-
-  final GroupDetail detail;
-  final Transfer<String> transfer;
-  final String currency;
+class _RoundButton extends StatelessWidget {
+  const _RoundButton({required this.icon, this.onTap, this.tooltip});
+  final IconData icon;
+  final VoidCallback? onTap;
+  final String? tooltip;
 
   @override
   Widget build(BuildContext context) {
-    final from = detail.member(transfer.from);
-    final to = detail.member(transfer.to);
-    final amount = Money(transfer.amount, currency);
-    String name(Member m) => m.isMe ? 'You' : m.name;
-    final verb = from.isMe ? 'pay' : 'pays';
-
-    return ListTile(
-      leading: MemberAvatar(from),
-      title: Text('${name(from)} $verb ${name(to)}'),
-      subtitle: Text(amount.format()),
-      trailing: TextButton(
-        onPressed: () async {
-          await AppScope.of(context).repository.recordPayment(
-            groupId: detail.summary.id,
-            fromMemberId: from.id,
-            toMemberId: to.id,
-            amount: amount,
-          );
-          if (context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(
-                  'Recorded: ${name(from)} paid ${amount.format()}',
-                ),
-              ),
-            );
-          }
-        },
-        child: const Text('Mark as paid'),
+    final button = Container(
+      width: 42,
+      height: 42,
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        shape: BoxShape.circle,
+        boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 8)],
       ),
+      child: Icon(icon, color: SquaredColors.ink, size: 28),
+    );
+    if (onTap == null) return button;
+    return Tooltip(
+      message: tooltip ?? '',
+      child: GestureDetector(onTap: onTap, child: button),
     );
   }
 }
 
-class _ExpenseTile extends StatelessWidget {
-  const _ExpenseTile(this.e);
+class _ExpenseCard extends StatelessWidget {
+  const _ExpenseCard(this.e, this.detail);
   final ExpenseItem e;
+  final GroupDetail detail;
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
-    final involved = !e.myShare.isZero;
-    return ListTile(
-      leading: EmojiTile(categoryById(e.categoryId).emoji, size: 42),
-      title: Text(e.description, style: text.titleMedium),
-      subtitle: Text(
-        '${e.iPaid ? 'You' : e.paidBy} paid ${e.amount.format()} · ${friendlyDate(e.date)}',
-        style: text.bodySmall?.copyWith(color: muted),
-      ),
-      trailing: involved
-          ? Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.end,
+    final c = categoryById(e.categoryId);
+    final people = e.peopleCount == 1 ? '1 person' : '${e.peopleCount} people';
+    return SoftCard(
+      padding: const EdgeInsets.all(14),
+      onTap: () => _showDetails(context),
+      child: Row(
+        children: [
+          CategoryTile.of(c, size: 48),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  e.myShare.isPositive ? 'you lent' : 'you borrowed',
-                  style: text.labelSmall?.copyWith(color: muted),
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        e.description,
+                        style: text.titleMedium,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    if (e.receipt != null)
+                      const Padding(
+                        padding: EdgeInsets.only(left: 6),
+                        child: Icon(
+                          Icons.receipt_long_rounded,
+                          size: 16,
+                          color: SquaredColors.mutedInk,
+                        ),
+                      ),
+                  ],
                 ),
-                BalanceText(e.myShare, signed: false),
+                const SizedBox(height: 2),
+                Text(
+                  'Paid by ${e.iPaid ? 'You' : e.paidBy} • $people',
+                  style: text.bodySmall?.copyWith(
+                    color: SquaredColors.mutedInk,
+                  ),
+                ),
               ],
-            )
-          : Text(
-              'not involved',
-              style: text.labelSmall?.copyWith(color: muted),
             ),
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                e.amount.format(),
+                style: text.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                friendlyDate(e.date),
+                style: text.bodySmall?.copyWith(color: SquaredColors.mutedInk),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showDetails(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final c = categoryById(e.categoryId);
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  CategoryTile.of(c, size: 52),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(e.description, style: text.titleLarge),
+                        Text(
+                          '${c.name} · ${friendlyDate(e.date)}',
+                          style: text.bodySmall?.copyWith(
+                            color: SquaredColors.mutedInk,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Text(e.amount.format(), style: text.titleLarge),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Text(
+                '${e.iPaid ? 'You' : e.paidBy} paid, split between '
+                '${e.peopleCount} people.',
+                style: text.bodyMedium,
+              ),
+              const SizedBox(height: 6),
+              if (e.myShare.isZero)
+                Text(
+                  "You're not involved.",
+                  style: text.bodyMedium?.copyWith(
+                    color: SquaredColors.mutedInk,
+                  ),
+                )
+              else
+                Row(
+                  children: [
+                    Text(
+                      e.myShare.isPositive ? 'You lent ' : 'You borrowed ',
+                      style: text.bodyMedium,
+                    ),
+                    BalanceText(e.myShare, signed: false),
+                  ],
+                ),
+              if (e.notes != null && e.notes!.trim().isNotEmpty) ...[
+                const SizedBox(height: 16),
+                Text('Notes', style: text.titleSmall),
+                const SizedBox(height: 4),
+                Text(e.notes!, style: text.bodyMedium),
+              ],
+              if (e.receipt != null) ...[
+                const SizedBox(height: 16),
+                Text('Receipt', style: text.titleSmall),
+                const SizedBox(height: 8),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: MediaQuery.sizeOf(context).height * 0.45,
+                    ),
+                    child: Image(image: e.receipt!, fit: BoxFit.contain),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
 
-class _PaymentTile extends StatelessWidget {
-  const _PaymentTile(this.p);
+class _PaymentCard extends StatelessWidget {
+  const _PaymentCard(this.p);
   final PaymentItem p;
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     String name(Member m) => m.isMe ? 'You' : m.name;
-    return ListTile(
-      leading: const EmojiTile('💸', size: 42),
-      title: Text(
-        '${name(p.from)} paid ${name(p.to)}',
-        style: text.titleMedium,
+    return SoftCard(
+      padding: const EdgeInsets.all(14),
+      child: Row(
+        children: [
+          const CategoryTile(
+            Icons.handshake_rounded,
+            SquaredColors.green,
+            size: 48,
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${name(p.from)} paid ${name(p.to)}',
+                  style: text.titleMedium,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Settle-up payment',
+                  style: text.bodySmall?.copyWith(
+                    color: SquaredColors.mutedInk,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                p.amount.format(),
+                style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                friendlyDate(p.date),
+                style: text.bodySmall?.copyWith(color: SquaredColors.mutedInk),
+              ),
+            ],
+          ),
+        ],
       ),
-      subtitle: Text(friendlyDate(p.date), style: text.bodySmall),
-      trailing: Text(p.amount.format(), style: text.titleMedium),
+    );
+  }
+}
+
+class _NameDialog extends StatefulWidget {
+  const _NameDialog();
+
+  @override
+  State<_NameDialog> createState() => _NameDialogState();
+}
+
+class _NameDialogState extends State<_NameDialog> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Add someone'),
+      content: TextField(
+        key: const Key('member-name'),
+        controller: _controller,
+        autofocus: true,
+        textCapitalization: TextCapitalization.words,
+        decoration: const InputDecoration(hintText: 'Their name'),
+        onSubmitted: (v) => Navigator.pop(context, v),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        TextButton(
+          key: const Key('member-add'),
+          onPressed: () => Navigator.pop(context, _controller.text),
+          child: const Text('Add'),
+        ),
+      ],
     );
   }
 }

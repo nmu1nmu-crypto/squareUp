@@ -1,3 +1,6 @@
+import 'dart:typed_data';
+
+import 'package:material_ui/material_ui.dart';
 import 'package:squared_core/squared_core.dart';
 
 /// A person in a group. [userId] is null for placeholders (friends who are
@@ -26,12 +29,33 @@ class Member {
   }
 }
 
+/// What a group is for. Picks the default cover art and the subtitle
+/// ("4 members · Trip").
+enum GroupKind {
+  trip('Trip', Icons.flight_takeoff_rounded),
+  home('Home', Icons.home_rounded),
+  couple('Couple', Icons.favorite_rounded),
+  friends('Friends', Icons.celebration_rounded),
+  sport('Sport', Icons.sports_golf_rounded),
+  other('Other', Icons.groups_rounded);
+
+  const GroupKind(this.label, this.icon);
+  final String label;
+  final IconData icon;
+
+  static GroupKind parse(String? name) => GroupKind.values.firstWhere(
+    (k) => k.name == name,
+    orElse: () => GroupKind.other,
+  );
+}
+
 /// Card on the Home screen.
 class GroupSummary {
   const GroupSummary({
     required this.id,
     required this.name,
-    this.emoji,
+    this.kind = GroupKind.other,
+    this.image,
     required this.memberCount,
     required this.createdAt,
     required this.balances,
@@ -41,8 +65,10 @@ class GroupSummary {
   final String id;
   final String name;
 
-  /// Optional emoji shown on the group's tile; falls back to its initial.
-  final String? emoji;
+  final GroupKind kind;
+
+  /// Cover photo the group chose. Null shows illustrated art for [kind].
+  final ImageProvider? image;
   final int memberCount;
   final DateTime createdAt;
 
@@ -69,6 +95,9 @@ class ExpenseItem {
     required this.paidBy,
     required this.myShare,
     required this.iPaid,
+    this.peopleCount = 0,
+    this.notes,
+    this.receipt,
   });
 
   final String id;
@@ -83,6 +112,11 @@ class ExpenseItem {
   /// My effect on this expense: positive if I lent, negative if I borrowed.
   final Money myShare;
   final bool iPaid;
+
+  /// How many people share the cost.
+  final int peopleCount;
+  final String? notes;
+  final ImageProvider? receipt;
 }
 
 class PaymentItem {
@@ -137,6 +171,7 @@ class NewExpense {
     required this.owed,
     this.notes,
     this.inputs = const {},
+    this.receipt,
   });
 
   final String groupId;
@@ -152,13 +187,46 @@ class NewExpense {
   /// The numbers the person typed per member (basis points or shares), kept
   /// so the split can be edited later.
   final Map<String, int> inputs;
+
+  /// Receipt photo (JPEG bytes), uploaded with the expense.
+  final Uint8List? receipt;
+}
+
+/// A line in the Activity tab.
+class ActivityEntry {
+  const ActivityEntry({
+    required this.groupId,
+    required this.groupName,
+    required this.title,
+    required this.subtitle,
+    required this.date,
+    required this.icon,
+    required this.color,
+    this.effect,
+    this.amount,
+  });
+
+  final String groupId;
+  final String groupName;
+  final String title;
+  final String subtitle;
+  final DateTime date;
+  final IconData icon;
+  final Color color;
+
+  /// My effect (positive = I lent / was paid). Null if not involved.
+  final Money? effect;
+  final Money? amount;
 }
 
 class Category {
-  const Category(this.id, this.name, this.emoji);
+  const Category(this.id, this.name, this.icon, this.color);
   final String id;
   final String name;
-  final String emoji;
+  final IconData icon;
+
+  /// Icon colour; the tile behind it is a pale tint of it.
+  final Color color;
 }
 
 /// The person's account settings.
@@ -174,19 +242,49 @@ class UserSettings {
 
 /// Mirrors the categories seeded in the database migration.
 const categories = <Category>[
-  Category('general', 'General', '🧾'),
-  Category('food', 'Food & drink', '🍽️'),
-  Category('groceries', 'Groceries', '🛒'),
-  Category('transport', 'Transport', '🚕'),
-  Category('accommodation', 'Accommodation', '🏨'),
-  Category('entertainment', 'Entertainment', '🎟️'),
-  Category('utilities', 'Bills & utilities', '💡'),
-  Category('rent', 'Rent', '🏠'),
-  Category('shopping', 'Shopping', '🛍️'),
-  Category('travel', 'Travel', '✈️'),
-  Category('sport', 'Sport', '⛳'),
-  Category('gifts', 'Gifts', '🎁'),
-  Category('other', 'Other', '•'),
+  Category('general', 'General', Icons.receipt_long_rounded, Color(0xFF64748B)),
+  Category('food', 'Food & drink', Icons.restaurant_rounded, Color(0xFF3B82F6)),
+  Category(
+    'groceries',
+    'Groceries',
+    Icons.shopping_cart_rounded,
+    Color(0xFF10B981),
+  ),
+  Category(
+    'transport',
+    'Transport',
+    Icons.local_taxi_rounded,
+    Color(0xFFF59E0B),
+  ),
+  Category(
+    'accommodation',
+    'Accommodation',
+    Icons.hotel_rounded,
+    Color(0xFF22A06B),
+  ),
+  Category(
+    'entertainment',
+    'Entertainment',
+    Icons.local_activity_rounded,
+    Color(0xFFEC4899),
+  ),
+  Category(
+    'utilities',
+    'Bills & utilities',
+    Icons.lightbulb_rounded,
+    Color(0xFFEAB308),
+  ),
+  Category('rent', 'Rent', Icons.home_rounded, Color(0xFF8B5CF6)),
+  Category(
+    'shopping',
+    'Shopping',
+    Icons.shopping_bag_rounded,
+    Color(0xFFF97316),
+  ),
+  Category('travel', 'Travel', Icons.flight_rounded, Color(0xFF6D63F0)),
+  Category('sport', 'Sport', Icons.sports_golf_rounded, Color(0xFF16A34A)),
+  Category('gifts', 'Gifts', Icons.card_giftcard_rounded, Color(0xFFE11D48)),
+  Category('other', 'Other', Icons.more_horiz_rounded, Color(0xFF6B7280)),
 ];
 
 Category categoryById(String id) =>

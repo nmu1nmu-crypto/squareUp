@@ -1,3 +1,6 @@
+import 'dart:typed_data';
+
+import 'package:material_ui/material_ui.dart';
 import 'package:squared_core/squared_core.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -16,11 +19,96 @@ class SupabaseRepository extends SquaredRepository {
 
   String get _uid => _db.auth.currentUser!.id;
 
+  /// Signed links for private storage files, by path. Missing ones are left
+  /// out so a broken file never breaks a screen.
+  Future<Map<String, ImageProvider>> _images(
+    String bucket,
+    Iterable<String?> paths,
+  ) async {
+    final wanted = paths.whereType<String>().toSet().toList();
+    if (wanted.isEmpty) return {};
+    try {
+      final urls = await _db.storage
+          .from(bucket)
+          .createSignedUrlsResult(wanted, 60 * 60 * 24);
+      return {
+        for (final u in urls.whereType<SignedUrlSuccess>())
+          u.path: NetworkImage(u.signedUrl),
+      };
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<String> _upload(String bucket, String path, Uint8List bytes) async {
+    await _db.storage
+        .from(bucket)
+        .uploadBinary(
+          path,
+          bytes,
+          fileOptions: const FileOptions(contentType: 'image/jpeg'),
+        );
+    return path;
+  }
+
+  @override
+  Future<String> createGroup({
+    required String name,
+    required GroupKind kind,
+    required String currency,
+    Uint8List? photo,
+  }) async {
+    final row = await _db
+        .from('groups')
+        .insert({
+          'name': name,
+          'kind': kind.name,
+          'default_currency': currency,
+          'created_by': _uid,
+        })
+        .select('id')
+        .single();
+    final id = row['id'] as String;
+    if (photo != null) await setGroupPhoto(id, photo);
+    notifyListeners();
+    return id;
+  }
+
+  @override
+  Future<void> addMember(String groupId, String name) async {
+    await _db.from('group_members').insert({
+      'group_id': groupId,
+      'display_name': name,
+    });
+    notifyListeners();
+  }
+
+  @override
+  Future<void> setGroupPhoto(String groupId, Uint8List photo) async {
+    final path = await _upload(
+      'group-images',
+      '$groupId/cover-${DateTime.now().millisecondsSinceEpoch}.jpg',
+      photo,
+    );
+    await _db.from('groups').update({'image_path': path}).eq('id', groupId);
+    notifyListeners();
+  }
+
+  @override
+  Future<String> loadMyName() async {
+    final p = await _db
+        .from('profiles')
+        .select('display_name')
+        .eq('id', _uid)
+        .single();
+    return p['display_name'] as String;
+  }
+
   @override
   Future<List<GroupSummary>> loadGroups() async {
     final mine = await _db
         .from('group_members')
-        .select('id, group_id, groups(id, name, created_at)')
+        .select('id, group_id, groups(id, name, kind, image_path, created_at)')
         .eq('user_id', _uid)
         .isFilter('left_at', null);
     if (mine.isEmpty) return [];
@@ -35,12 +123,17 @@ class SupabaseRepository extends SquaredRepository {
         .select('group_id')
         .inFilter('group_id', groupIds)
         .isFilter('left_at', null);
+    final images = await _images('group-images', [
+      for (final r in mine) (r['groups'] as Map)['image_path'] as String?,
+    ]);
 
     final groups = [
       for (final r in mine)
         GroupSummary(
           id: r['group_id'] as String,
           name: (r['groups'] as Map)['name'] as String,
+          kind: GroupKind.parse((r['groups'] as Map)['kind'] as String?),
+          image: images[(r['groups'] as Map)['image_path']],
           createdAt: DateTime.parse(
             (r['groups'] as Map)['created_at'] as String,
           ),
@@ -118,7 +211,7 @@ class SupabaseRepository extends SquaredRepository {
   Future<GroupDetail> loadGroup(String groupId) async {
     final group = await _db
         .from('groups')
-        .select('id, name, default_currency, created_at')
+        .select('id, name, kind, image_path, default_currency, created_at')
         .eq('id', groupId)
         .single();
     final memberRows = await _db
@@ -141,7 +234,8 @@ class SupabaseRepository extends SquaredRepository {
     final expenseRows = await _db
         .from('expenses')
         .select(
-          'id, description, category_id, currency, amount_minor, expense_date, '
+          'id, description, notes, category_id, currency, amount_minor, '
+          'expense_date, receipts(storage_path), '
           'expense_payers(member_id, amount_minor), '
           'expense_splits(member_id, owed_minor)',
         )
@@ -165,6 +259,15 @@ class SupabaseRepository extends SquaredRepository {
         .select('member_id, currency, balance_minor')
         .eq('group_id', groupId);
     final balances = _balanceMap(balanceRows);
+    final groupImage = await _images('group-images', [
+      group['image_path'] as String?,
+    ]);
+    String? receiptPath(Map e) =>
+        ((e['receipts'] as List?)?.firstOrNull as Map?)?['storage_path']
+            as String?;
+    final receipts = await _images('receipts', [
+      for (final e in expenseRows) receiptPath(e),
+    ]);
 
     int sumFor(List rows, String key, String? memberId) => rows
         .where((r) => r['member_id'] == memberId)
@@ -174,6 +277,8 @@ class SupabaseRepository extends SquaredRepository {
       summary: GroupSummary(
         id: groupId,
         name: group['name'] as String,
+        kind: GroupKind.parse(group['kind'] as String?),
+        image: groupImage[group['image_path']],
         memberCount: members.length,
         createdAt: DateTime.parse(group['created_at'] as String),
         balances: balances,
@@ -202,6 +307,9 @@ class SupabaseRepository extends SquaredRepository {
                     sumFor(splits, 'owed_minor', me?.id),
                 currency,
               ),
+              peopleCount: splits.length,
+              notes: e['notes'] as String?,
+              receipt: receipts[receiptPath(e)],
             );
           }(),
       ],
@@ -223,7 +331,7 @@ class SupabaseRepository extends SquaredRepository {
 
   @override
   Future<void> addExpense(NewExpense e) async {
-    await _db.rpc(
+    final id = await _db.rpc(
       'save_expense',
       params: {
         'payload': {
@@ -251,6 +359,19 @@ class SupabaseRepository extends SquaredRepository {
         },
       },
     );
+    final receipt = e.receipt;
+    if (receipt != null) {
+      final path = await _upload(
+        'receipts',
+        '${e.groupId}/$id/receipt.jpg',
+        receipt,
+      );
+      await _db.from('receipts').insert({
+        'expense_id': id,
+        'storage_path': path,
+        'created_by': _uid,
+      });
+    }
     notifyListeners();
   }
 

@@ -3,6 +3,8 @@ import 'package:squared_core/squared_core.dart';
 
 import '../app_scope.dart';
 import '../data/models.dart';
+import '../data/repository.dart';
+import '../theme.dart';
 import '../widgets/common.dart';
 
 /// Names for the currencies people are most likely to pick. Anything else is
@@ -58,36 +60,75 @@ String currencyLabel(String code) {
   return name == null ? code : '$name ($code)';
 }
 
-class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({super.key});
+class ProfileScreen extends StatelessWidget {
+  const ProfileScreen({super.key});
+
+  Future<(String, UserSettings)> _load(SquaredRepository repo) async =>
+      (await repo.loadMyName(), await repo.loadSettings());
 
   @override
   Widget build(BuildContext context) {
     final scope = AppScope.of(context);
     final text = Theme.of(context).textTheme;
-    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    const muted = SquaredColors.mutedInk;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Settings')),
+      appBar: AppBar(
+        title: const Text('Profile'),
+        centerTitle: false,
+        titleTextStyle: Theme.of(context).textTheme.headlineMedium,
+        toolbarHeight: 68,
+      ),
       body: ListenableBuilder(
         listenable: scope.repository,
-        builder: (context, _) => FutureBuilder<UserSettings>(
-          future: scope.repository.loadSettings(),
+        builder: (context, _) => FutureBuilder<(String, UserSettings)>(
+          future: _load(scope.repository),
           builder: (context, snap) {
             if (!snap.hasData) return LoadingOrError(snap);
-            final s = snap.data!;
+            final (name, s) = snap.data!;
             return ListView(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
               children: [
-                Text('Account', style: text.titleMedium),
-                const SizedBox(height: 12),
+                SoftCard(
+                  padding: const EdgeInsets.all(18),
+                  child: Row(
+                    children: [
+                      MemberAvatar(
+                        Member(id: 'me', name: name, isMe: true),
+                        radius: 30,
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(name, style: text.titleLarge),
+                            if (scope.auth.isDemo)
+                              Text(
+                                'Demo mode · sample data',
+                                style: text.bodySmall?.copyWith(color: muted),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 24),
+                Text('Settings', style: text.titleMedium),
+                const SizedBox(height: 10),
                 SoftCard(
                   padding: EdgeInsets.zero,
                   child: ListTile(
                     key: const Key('settle-currency'),
                     contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 8,
+                      horizontal: 16,
+                      vertical: 6,
+                    ),
+                    leading: const CategoryTile(
+                      Icons.currency_exchange_rounded,
+                      SquaredColors.green,
+                      size: 40,
                     ),
                     title: const Text('Settle currency'),
                     subtitle: Text(
@@ -152,7 +193,6 @@ class SettingsScreen extends StatelessWidget {
     final picked = await showModalBottomSheet<(String, bool)>(
       context: context,
       isScrollControlled: true,
-      showDragHandle: true,
       builder: (context) => DraggableScrollableSheet(
         expand: false,
         initialChildSize: 0.7,

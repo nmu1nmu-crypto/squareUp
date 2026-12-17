@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:squared_core/squared_core.dart';
 
@@ -20,7 +22,24 @@ abstract class SquaredRepository extends ChangeNotifier {
     required Money amount,
   });
 
+  /// Creates a group with me as its first member. Returns the new id.
+  Future<String> createGroup({
+    required String name,
+    required GroupKind kind,
+    required String currency,
+    Uint8List? photo,
+  });
+
+  /// Adds a friend by name (a placeholder until they join with an invite).
+  Future<void> addMember(String groupId, String name);
+
+  /// Replaces the group's cover photo (JPEG bytes).
+  Future<void> setGroupPhoto(String groupId, Uint8List photo);
+
   Future<UserSettings> loadSettings();
+
+  /// Name shown on the Profile tab.
+  Future<String> loadMyName();
 
   /// [auto] is true when the app picked it from the device's country.
   Future<void> setSettleCurrency(String currency, {bool auto = false});
@@ -30,6 +49,79 @@ abstract class SquaredRepository extends ChangeNotifier {
 
   /// Settings plus rates, ready for the screens.
   Future<SettleView> loadSettleView();
+
+  /// Every group I'm in, with its expenses. Newest group first.
+  Future<List<GroupDetail>> loadAllGroups() async => [
+    for (final g in await loadGroups()) await loadGroup(g.id),
+  ];
+
+  /// Expenses and payments across all my groups, newest first.
+  Future<List<ActivityEntry>> loadActivity() async {
+    final out = <ActivityEntry>[];
+    for (final g in await loadAllGroups()) {
+      String name(Member m) => m.isMe ? 'You' : m.name;
+      for (final e in g.expenses) {
+        final c = categoryById(e.categoryId);
+        out.add(
+          ActivityEntry(
+            groupId: g.summary.id,
+            groupName: g.summary.name,
+            title: e.description,
+            subtitle: '${e.iPaid ? 'You' : e.paidBy} paid ${e.amount.format()}',
+            date: e.date,
+            icon: c.icon,
+            color: c.color,
+            amount: e.amount,
+            effect: e.myShare.isZero ? null : e.myShare,
+          ),
+        );
+      }
+      for (final p in g.payments) {
+        out.add(
+          ActivityEntry(
+            groupId: g.summary.id,
+            groupName: g.summary.name,
+            title: '${name(p.from)} paid ${name(p.to)}',
+            subtitle: 'Settle-up payment',
+            date: p.date,
+            icon: Icons.handshake_rounded,
+            color: const Color(0xFF3F987C),
+            amount: p.amount,
+            effect: p.from.isMe
+                ? p.amount
+                : (p.to.isMe
+                      ? Money(-p.amount.minor, p.amount.currency)
+                      : null),
+          ),
+        );
+      }
+    }
+    out.sort((a, b) => b.date.compareTo(a.date));
+    return out;
+  }
+}
+
+/// A suggested payment that involves me, with the group it belongs to.
+class PendingPayment {
+  PendingPayment(this.group, this.from, this.to, this.amount);
+  final GroupDetail group;
+  final Member from;
+  final Member to;
+  final Money amount;
+
+  /// Every suggested payment I'm part of, across all groups.
+  static List<PendingPayment> mine(List<GroupDetail> groups, SettleView view) =>
+      [
+        for (final g in groups)
+          for (final (t, currency) in view.suggestions(g.balances))
+            if (g.member(t.from).isMe || g.member(t.to).isMe)
+              PendingPayment(
+                g,
+                g.member(t.from),
+                g.member(t.to),
+                Money(t.amount, currency),
+              ),
+      ];
 }
 
 /// Totals across all groups for the Home header.

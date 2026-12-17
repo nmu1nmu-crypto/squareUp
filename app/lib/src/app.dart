@@ -5,11 +5,16 @@ import 'app_scope.dart';
 import 'auth/auth_service.dart';
 import 'auth/sign_in_screen.dart';
 import 'data/repository.dart';
+import 'screens/activity_screen.dart';
 import 'screens/add_expense_screen.dart';
+import 'screens/create_group_screen.dart';
 import 'screens/group_screen.dart';
+import 'screens/groups_screen.dart';
 import 'screens/home_screen.dart';
-import 'screens/settings_screen.dart';
+import 'screens/profile_screen.dart';
+import 'screens/settle_up_screen.dart';
 import 'theme.dart';
+import 'widgets/app_shell.dart';
 
 class SquaredApp extends StatefulWidget {
   const SquaredApp({super.key, required this.auth, required this.repository});
@@ -22,7 +27,10 @@ class SquaredApp extends StatefulWidget {
 }
 
 class _SquaredAppState extends State<SquaredApp> {
+  final _rootKey = GlobalKey<NavigatorState>();
+
   late final GoRouter _router = GoRouter(
+    navigatorKey: _rootKey,
     refreshListenable: widget.auth,
     redirect: (context, state) {
       final signingIn = state.matchedLocation == '/sign-in';
@@ -33,23 +41,68 @@ class _SquaredAppState extends State<SquaredApp> {
     routes: [
       GoRoute(path: '/sign-in', builder: (_, _) => const SignInScreen()),
       GoRoute(
-        path: '/',
-        builder: (_, _) => const HomeScreen(),
-        routes: [
-          GoRoute(
-            path: 'add',
-            pageBuilder: (_, state) => MaterialPage(
-              fullscreenDialog: true,
-              child: AddExpenseScreen(
-                groupId: state.uri.queryParameters['group'],
+        path: '/add',
+        parentNavigatorKey: _rootKey,
+        pageBuilder: (_, state) => MaterialPage(
+          fullscreenDialog: true,
+          child: AddExpenseScreen(groupId: state.uri.queryParameters['group']),
+        ),
+      ),
+      GoRoute(
+        path: '/new-group',
+        parentNavigatorKey: _rootKey,
+        pageBuilder: (_, _) => const MaterialPage(
+          fullscreenDialog: true,
+          child: CreateGroupScreen(),
+        ),
+      ),
+      StatefulShellRoute.indexedStack(
+        builder: (_, _, shell) => AppShell(shell: shell),
+        branches: [
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/',
+                builder: (_, _) => const HomeScreen(),
+                routes: [
+                  GoRoute(
+                    path: 'settle',
+                    builder: (_, _) => const SettleUpScreen(),
+                  ),
+                ],
               ),
-            ),
+            ],
           ),
-          GoRoute(path: 'settings', builder: (_, _) => const SettingsScreen()),
-          GoRoute(
-            path: 'groups/:id',
-            builder: (_, state) =>
-                GroupScreen(groupId: state.pathParameters['id']!),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/groups',
+                builder: (_, _) => const GroupsScreen(),
+                routes: [
+                  GoRoute(
+                    path: ':id',
+                    builder: (_, state) =>
+                        GroupScreen(groupId: state.pathParameters['id']!),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/activity',
+                builder: (_, _) => const ActivityScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/profile',
+                builder: (_, _) => const ProfileScreen(),
+              ),
+            ],
           ),
         ],
       ),
@@ -70,9 +123,8 @@ class _SquaredAppState extends State<SquaredApp> {
       child: MaterialApp.router(
         title: 'squareUp',
         debugShowCheckedModeBanner: false,
-        theme: buildTheme(Brightness.light),
-        darkTheme: buildTheme(Brightness.dark),
-        themeMode: ThemeMode.system,
+        theme: buildTheme(),
+        themeMode: ThemeMode.light,
         routerConfig: _router,
       ),
     );

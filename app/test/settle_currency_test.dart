@@ -30,7 +30,7 @@ void main() {
 
   testWidgets('choosing a settle currency in settings', (tester) async {
     final repo = await startDemo(tester, const Locale('en', 'GB'));
-    await tester.tap(find.byTooltip('Settings'));
+    await tester.tap(find.text('Profile'));
     await tester.pumpAndSettle();
     expect(find.textContaining('from your country'), findsOneWidget);
 
@@ -43,7 +43,7 @@ void main() {
     expect(s.settleCurrency, 'USD');
     expect(s.auto, isFalse);
 
-    await tester.pageBack();
+    await tester.tap(find.text('Home'));
     await tester.pumpAndSettle();
     // Golf Weekend: -£22 = -$29.33, with the original pounds shown too.
     expect(find.text('-\$29.33'), findsWidgets);
@@ -58,6 +58,9 @@ void main() {
     await tester.pumpAndSettle();
     // Pounds and euros are combined into one set of payments in pounds.
     expect(find.textContaining('€'), findsWidgets); // breakdown + expenses
+    await tester.scrollUntilVisible(find.text('Settle up'), 200);
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -400));
+    await tester.pumpAndSettle();
     final rows = find.text('Mark as paid');
     expect(rows, findsWidgets);
     expect(tester.widgetList(rows).length, lessThanOrEqualTo(3));
@@ -65,10 +68,10 @@ void main() {
 
   testWidgets('+ button opens the newest group', (tester) async {
     await startDemo(tester, const Locale('en', 'GB'));
-    await tester.tap(find.text('Add expense'));
+    await tester.tap(find.byKey(const Key('nav-add')));
     await tester.pumpAndSettle();
     // Greece Trip is the most recently created demo group.
     expect(find.text('Greece Trip'), findsOneWidget);
-    expect(find.text('Sarah'), findsWidgets);
+    expect(find.text('All 4 members'), findsOneWidget);
   });
 }
