@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:squared/src/data/local_prefs.dart';
+import 'package:squared/src/data/models.dart';
 import 'package:squared/src/theme.dart';
 
 import 'free_features_test.dart' show start;
@@ -61,6 +62,26 @@ void main() {
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.text('Christmas Party'), 200);
     expect(find.text('Christmas Party'), findsOneWidget);
+  });
+
+  testWidgets('a new group with no expenses can be archived too', (
+    tester,
+  ) async {
+    final repo = await start(tester);
+    await repo.createGroup(
+      name: 'Ski Trip',
+      kind: GroupKind.trip,
+      currency: 'GBP',
+    );
+    await tester.tap(find.text('Groups').last);
+    await tester.pumpAndSettle();
+    await tester.drag(find.text('Ski Trip'), const Offset(-500, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Ski Trip'), findsNothing);
+    final ski = (await repo.loadGroups()).firstWhere(
+      (g) => g.name == 'Ski Trip',
+    );
+    expect(ski.archived, isTrue);
   });
 
   testWidgets('dark theme can be chosen in Profile and is remembered', (

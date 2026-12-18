@@ -215,8 +215,8 @@ class _GroupsScreenState extends State<GroupsScreen> {
             padding: const EdgeInsets.symmetric(vertical: 24),
             child: Text(
               _filter == GroupFilter.archived
-                  ? 'No archived groups. Swipe left on a settled group to '
-                        'archive it.'
+                  ? 'No archived groups. Swipe left on a settled or empty '
+                        'group to archive it.'
                   : 'No groups match this filter.',
               textAlign: TextAlign.center,
               style: text.bodyMedium?.copyWith(color: context.sq.mutedInk),
@@ -238,11 +238,12 @@ class _GroupsScreenState extends State<GroupsScreen> {
           ),
           const SizedBox(height: 12),
         ],
-        if (shown.any((g) => g.isSettled) && _filter != GroupFilter.archived)
+        if (shown.any((g) => g.summary.allSquare) &&
+            _filter != GroupFilter.archived)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: Text(
-              'Tip: swipe left on a settled group to archive it.',
+              'Tip: swipe left on a settled or empty group to archive it.',
               textAlign: TextAlign.center,
               style: text.bodySmall?.copyWith(color: context.sq.mutedInk),
             ),
@@ -262,10 +263,11 @@ class _GroupsScreenState extends State<GroupsScreen> {
     );
   }
 
-  /// Settled groups slide left to archive (or, in the Archived view, to
-  /// bring back). Groups with money still owed don't move.
+  /// Groups where nobody owes anything (settled, or new with no expenses yet)
+  /// slide left to archive, or in the Archived view, to bring back. Groups
+  /// with money still owed don't move.
   Widget _swipeToArchive(BuildContext context, GroupDetail g, Widget card) {
-    if (!g.isSettled) return card;
+    if (!g.summary.allSquare) return card;
     final unarchive = g.summary.hidden;
     final repo = AppScope.of(context).repository;
     return Dismissible(
