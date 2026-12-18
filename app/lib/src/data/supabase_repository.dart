@@ -438,7 +438,7 @@ class SupabaseRepository extends SquaredRepository {
         .from('expenses')
         .select(
           'id, description, notes, category_id, currency, amount_minor, '
-          'expense_date, created_by, deleted_at, deleted_by, '
+          'expense_date, created_by, deleted_at, deleted_by, deleted_note, '
           'receipts(storage_path), '
           'expense_payers(member_id, amount_minor), '
           'expense_splits(member_id, owed_minor)',
@@ -511,6 +511,7 @@ class SupabaseRepository extends SquaredRepository {
         deletedBy: e['deleted_at'] == null
             ? null
             : personName(e['deleted_by'] as String?) ?? 'Someone',
+        deletedNote: e['deleted_note'] as String?,
       );
     }
 
@@ -602,12 +603,20 @@ class SupabaseRepository extends SquaredRepository {
   }
 
   @override
-  Future<void> deleteExpense(String groupId, String expenseId) async {
+  Future<void> deleteExpense(
+    String groupId,
+    String expenseId, {
+    String? note,
+  }) async {
+    final reason = note?.trim();
     // deleted_by is filled in by the database, which also checks that I am
     // the person who added the expense.
     final rows = await _db
         .from('expenses')
-        .update({'deleted_at': DateTime.now().toUtc().toIso8601String()})
+        .update({
+          'deleted_at': DateTime.now().toUtc().toIso8601String(),
+          if (reason != null && reason.isNotEmpty) 'deleted_note': reason,
+        })
         .eq('id', expenseId)
         .eq('created_by', _uid)
         .select('id');

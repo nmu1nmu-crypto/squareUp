@@ -118,7 +118,8 @@ class DemoRepository extends SquaredRepository {
     // out in Activity and counts nowhere.
     greece.expenses.last
       ..deletedAt = daysAgo(1)
-      ..deletedBy = 'tom1';
+      ..deletedBy = 'tom1'
+      ..deletedNote = 'Added twice by mistake';
 
     final golf = _DemoGroup(
       'g-golf',
@@ -403,7 +404,11 @@ class DemoRepository extends SquaredRepository {
   }
 
   @override
-  Future<void> deleteExpense(String groupId, String expenseId) async {
+  Future<void> deleteExpense(
+    String groupId,
+    String expenseId, {
+    String? note,
+  }) async {
     final g = _groups[groupId]!;
     final e = g.expenses.firstWhere((e) => e.id == expenseId);
     if (e.createdBy != g.meId) {
@@ -411,6 +416,8 @@ class DemoRepository extends SquaredRepository {
     }
     e.deletedAt ??= DateTime.now();
     e.deletedBy ??= g.meId;
+    final reason = note?.trim();
+    if (reason != null && reason.isNotEmpty) e.deletedNote = reason;
     notifyListeners();
   }
 
@@ -459,6 +466,7 @@ class _DemoExpense {
   final String createdBy;
   DateTime? deletedAt;
   String? deletedBy;
+  String? deletedNote;
 }
 
 class _DemoGroup {
@@ -564,6 +572,7 @@ class _DemoGroup {
       deletedBy: e.deletedBy == null
           ? null
           : (e.deletedBy == meId ? 'You' : member(e.deletedBy!).name),
+      deletedNote: e.deletedNote,
     );
     return GroupDetail(
       summary: summary(archived),

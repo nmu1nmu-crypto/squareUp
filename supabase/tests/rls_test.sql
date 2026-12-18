@@ -173,7 +173,7 @@ select test.as_user('00000000-0000-0000-0000-00000000000b');
 select test.fails($$update public.expenses set deleted_at = now() where id = (select v from test.ids where k='taxi')$$,
   'only the creator can delete an expense');
 select test.as_user('00000000-0000-0000-0000-00000000000a');
-update public.expenses set deleted_at = now() where id = (select v from test.ids where k='taxi');
+update public.expenses set deleted_at = now(), deleted_note = 'Added twice' where id = (select v from test.ids where k='taxi');
 select test.ok((select deleted_by from public.expenses where id = (select v from test.ids where k='taxi'))
   = '00000000-0000-0000-0000-00000000000a', 'deleted_by records who deleted it');
 select test.ok((select balance_minor from public.member_balances
@@ -184,6 +184,10 @@ select test.fails($$update public.expenses set description = 'Cab' where id = (s
   'a deleted expense cannot be edited');
 select test.fails($$update public.expenses set deleted_by = auth.uid() where id = (select v from test.ids where k='dinner')$$,
   'deleted_by cannot be set by hand');
+select test.ok((select deleted_note from public.expenses where id = (select v from test.ids where k='taxi'))
+  = 'Added twice', 'the delete note is kept');
+select test.fails($$update public.expenses set deleted_note = 'x' where id = (select v from test.ids where k='dinner')$$,
+  'a live expense cannot get a delete note');
 
 -- ---------------------------------------------------------------- Settle up
 select test.as_user('00000000-0000-0000-0000-00000000000b');

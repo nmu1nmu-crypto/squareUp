@@ -6,6 +6,9 @@
 
 alter table public.expenses
   add column deleted_by uuid references public.profiles (id) on delete set null;
+-- Optional reason the person gave when deleting it.
+alter table public.expenses
+  add column deleted_note text check (char_length(deleted_note) <= 500);
 create index expenses_deleted_by_idx on public.expenses (deleted_by);
 
 create or replace function public.guard_expense_delete()
@@ -22,14 +25,16 @@ begin
     end if;
     if new.deleted_at is null then
       new.deleted_by := null; -- restored
+      new.deleted_note := null;
     else
       new.deleted_by := coalesce(auth.uid(), old.deleted_by);
     end if;
   elsif old.deleted_at is not null then
     raise exception 'a deleted expense cannot be edited'
       using errcode = '23514';
-  elsif new.deleted_by is distinct from old.deleted_by then
-    raise exception 'deleted_by is set automatically'
+  elsif new.deleted_by is distinct from old.deleted_by
+     or new.deleted_note is distinct from old.deleted_note then
+    raise exception 'deleted_by and deleted_note are set only when deleting'
       using errcode = '23514';
   end if;
   return new;
@@ -46,4 +51,5 @@ alter policy "members add expenses" on public.expenses
     and created_by = (select auth.uid())
     and deleted_at is null
     and deleted_by is null
+    and deleted_note is null
   );

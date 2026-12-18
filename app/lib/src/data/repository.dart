@@ -19,7 +19,8 @@ abstract class SquaredRepository extends ChangeNotifier {
 
   /// Deletes an expense I added. It stays in Activity, crossed out, and no
   /// longer counts towards any balance or total.
-  Future<void> deleteExpense(String groupId, String expenseId);
+  /// [note] is an optional reason, shown with it in Activity.
+  Future<void> deleteExpense(String groupId, String expenseId, {String? note});
   Future<void> recordPayment({
     required String groupId,
     required String fromMemberId,
@@ -120,6 +121,7 @@ abstract class SquaredRepository extends ChangeNotifier {
             search: '${c.name} ${e.notes ?? ''}',
             deletedAt: e.deletedAt,
             deletedBy: e.deletedBy,
+            deletedNote: e.deletedNote,
           ),
         );
       }

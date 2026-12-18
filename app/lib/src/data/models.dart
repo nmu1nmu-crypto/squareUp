@@ -132,6 +132,7 @@ class ExpenseItem {
     this.addedByMe = false,
     this.deletedAt,
     this.deletedBy,
+    this.deletedNote,
   }) : myCost = myCost ?? 0;
 
   final String id;
@@ -164,6 +165,9 @@ class ExpenseItem {
 
   /// Who deleted it, for display ("You" or their name).
   final String? deletedBy;
+
+  /// Optional reason given when deleting.
+  final String? deletedNote;
 
   bool get isDeleted => deletedAt != null;
 }
@@ -267,11 +271,13 @@ class ActivityEntry {
     this.search = '',
     this.deletedBy,
     this.deletedAt,
+    this.deletedNote,
   });
 
   /// Set for a deleted expense: shown crossed out, with who deleted it.
   final String? deletedBy;
   final DateTime? deletedAt;
+  final String? deletedNote;
   bool get isDeleted => deletedAt != null;
 
   /// Extra words to match when searching (category, notes).

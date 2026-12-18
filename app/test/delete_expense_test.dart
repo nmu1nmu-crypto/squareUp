@@ -35,7 +35,11 @@ void main() {
     );
 
     // I added the dinner: deleting it takes it out of every balance.
-    await repo.deleteExpense('g-greece', id('Taverna dinner'));
+    await repo.deleteExpense(
+      'g-greece',
+      id('Taverna dinner'),
+      note: ' Wrong group ',
+    );
     greece = await repo.loadGroup('g-greece');
     expect(
       greece.expenses.map((e) => e.description),
@@ -49,6 +53,7 @@ void main() {
     final dinner = activity.firstWhere((a) => a.title == 'Taverna dinner');
     expect(dinner.isDeleted, isTrue);
     expect(dinner.deletedBy, 'You');
+    expect(dinner.deletedNote, 'Wrong group');
     expect(
       activity.firstWhere((a) => a.title == 'Airport taxi').isDeleted,
       isFalse,
@@ -95,6 +100,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('delete-expense')));
       await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('delete-expense-note')),
+        'Wrong group',
+      );
       await tester.tap(find.byKey(const Key('confirm-delete-expense')));
       await tester.pumpAndSettle();
       expect(find.text('Taverna dinner'), findsNothing);
@@ -109,9 +118,31 @@ void main() {
       );
       expect(title.style?.decoration, TextDecoration.lineThrough);
       expect(find.byKey(const Key('deleted-Beach umbrellas')), findsOneWidget);
+      expect(
+        find.descendant(
+          of: row,
+          matching: find.byKey(const Key('deleted-note-icon')),
+        ),
+        findsOneWidget,
+      );
       await tester.tap(row);
       await tester.pumpAndSettle();
       expect(find.textContaining('Deleted by you'), findsOneWidget);
+      expect(find.text('Wrong group'), findsOneWidget);
     },
   );
+
+  test('no note, no note icon', () async {
+    final repo = DemoRepository();
+    final greece = await repo.loadGroup('g-greece');
+    final dinner = greece.expenses.firstWhere(
+      (e) => e.description == 'Taverna dinner',
+    );
+    await repo.deleteExpense('g-greece', dinner.id, note: '   ');
+    final a = (await repo.loadActivity()).firstWhere(
+      (a) => a.title == 'Taverna dinner',
+    );
+    expect(a.isDeleted, isTrue);
+    expect(a.deletedNote, isNull);
+  });
 }

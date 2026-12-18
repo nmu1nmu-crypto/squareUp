@@ -120,13 +120,20 @@ class _DeletedEntry extends StatelessWidget {
 
   String get _who => a.deletedBy == 'You' ? 'you' : (a.deletedBy ?? 'someone');
 
+  String? get _note {
+    final n = a.deletedNote?.trim();
+    return n == null || n.isEmpty ? null : n;
+  }
+
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final muted = context.sq.mutedInk;
     final struck = TextDecoration.lineThrough;
     return Tooltip(
-      message: 'Deleted by $_who · ${friendlyDate(a.deletedAt!)}',
+      message:
+          'Deleted by $_who · ${friendlyDate(a.deletedAt!)}'
+          '${_note == null ? '' : '\n“$_note”'}',
       child: SoftCard(
         key: Key('deleted-${a.title}'),
         padding: const EdgeInsets.all(14),
@@ -142,13 +149,29 @@ class _DeletedEntry extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    a.title,
-                    style: text.titleMedium?.copyWith(
-                      color: muted,
-                      decoration: struck,
-                      decorationColor: muted,
-                    ),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          a.title,
+                          style: text.titleMedium?.copyWith(
+                            color: muted,
+                            decoration: struck,
+                            decorationColor: muted,
+                          ),
+                        ),
+                      ),
+                      if (_note != null)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 6),
+                          child: Icon(
+                            Icons.sticky_note_2_outlined,
+                            key: const Key('deleted-note-icon'),
+                            size: 16,
+                            color: context.sq.owe,
+                          ),
+                        ),
+                    ],
                   ),
                   const SizedBox(height: 2),
                   Text(
@@ -236,6 +259,23 @@ class _DeletedEntry extends StatelessWidget {
                   ),
                 ],
               ),
+              if (_note != null) ...[
+                const SizedBox(height: 10),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(Icons.sticky_note_2_outlined, size: 20, color: muted),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _note!,
+                        key: const Key('deleted-note'),
+                        style: text.bodyMedium,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
               const SizedBox(height: 8),
               Text(
                 '${a.subtitle} in ${a.groupName}. It no longer counts '
