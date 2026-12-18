@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:squared_core/squared_core.dart';
@@ -63,6 +64,31 @@ class _GroupView extends StatefulWidget {
 
 class _GroupViewState extends State<_GroupView> {
   final _settleKey = GlobalKey();
+  final _scroll = ScrollController();
+
+  /// 0 while the cover's own name is in view, 1 once it has scrolled under
+  /// the sticky bar.
+  final _sticky = ValueNotifier<double>(0);
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(_onScroll);
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    _sticky.dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    _sticky.value =
+        ((_scroll.offset - _StickyBar.showFrom) /
+                (_StickyBar.showTo - _StickyBar.showFrom))
+            .clamp(0.0, 1.0);
+  }
 
   void _people() => showPeopleSheet(context, detail, onAddByName: _addMember);
 
@@ -83,10 +109,15 @@ class _GroupViewState extends State<_GroupView> {
           .setGroupDates(detail.summary.id, null, null);
 
   void _settleUp() {
-    final target = _settleKey.currentContext;
-    if (target != null) {
-      Scrollable.ensureVisible(
-        target,
+    final target = _settleKey.currentContext?.findRenderObject();
+    if (target != null && _scroll.hasClients) {
+      // Land just below the sticky bar, not hidden under it.
+      final reveal = RenderAbstractViewport.of(target)
+          .getOffsetToReveal(target, 0)
+          .offset;
+      final bar = _StickyBar.height(context) + 8;
+      _scroll.animateTo(
+        (reveal - bar).clamp(0.0, _scroll.position.maxScrollExtent),
         duration: const Duration(milliseconds: 350),
         curve: Curves.easeOutCubic,
       );
@@ -132,108 +163,136 @@ class _GroupViewState extends State<_GroupView> {
     ];
 
     return Scaffold(
-      body: CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(
-            child: _Header(
+      body: Stack(
+        children: [
+          CustomScrollView(
+            controller: _scroll,
+            slivers: [
+              SliverToBoxAdapter(
+                child: _Header(
+                  detail: detail,
+                  view: view,
+                  onAddMember: _addMember,
+                  onPeople: _people,
+                  onChangeCover: _changeCover,
+                  onDates: _dates,
+                  onClearDates: _clearDates,
+                ),
+              ),
+              SliverToBoxAdapter(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
+                  child: Row(
+                    children: [
+                      FilledButton.icon(
+                        key: const Key('group-invite'),
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 44),
+                        ),
+                        onPressed: () => context.push('/groups/${g.id}/invite'),
+                        icon: const Icon(
+                          Icons.person_add_alt_1_rounded,
+                          size: 20,
+                        ),
+                        label: const Text('Invite'),
+                      ),
+                      const SizedBox(width: 8),
+                      _Pill(
+                        key: const Key('group-settle'),
+                        icon: Icons.handshake_outlined,
+                        label: 'Settle up',
+                        onTap: _settleUp,
+                      ),
+                      const SizedBox(width: 8),
+                      _Pill(
+                        key: const Key('group-balances'),
+                        icon: Icons.balance_rounded,
+                        label: 'Balances',
+                        onTap: () => showBalancesSheet(context, detail, view),
+                      ),
+                      const SizedBox(width: 8),
+                      _Pill(
+                        key: const Key('group-charts'),
+                        icon: Icons.pie_chart_outline_rounded,
+                        label: 'Charts',
+                        onTap: () => context.push('/spending?group=${g.id}'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+                sliver: SliverList.list(
+                  children: [
+                    const SectionHeader('Expenses'),
+                    const SizedBox(height: 12),
+                    if (timeline.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 24),
+                        child: Text(
+                          'No expenses yet. Add the first one below.',
+                          textAlign: TextAlign.center,
+                          style: text.bodyMedium?.copyWith(
+                            color: context.sq.mutedInk,
+                          ),
+                        ),
+                      ),
+                    DatedTimeline(items: timeline, noun: 'item'),
+                    if (suggestions.isNotEmpty) ...[
+                      const SizedBox(height: 14),
+                      SectionHeader('Settle up', key: _settleKey),
+                      const SizedBox(height: 4),
+                      Text(
+                        'The fewest payments that square everyone up.',
+                        style: text.bodySmall?.copyWith(
+                          color: context.sq.mutedInk,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      SoftCard(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Column(
+                          children: [
+                            for (final (t, currency) in suggestions)
+                              SettleRow(
+                                groupId: g.id,
+                                from: detail.member(t.from),
+                                to: detail.member(t.to),
+                                amount: Money(t.amount, currency),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+          // The group name stays pinned at the top once the cover scrolls away.
+          ValueListenableBuilder<double>(
+            valueListenable: _sticky,
+            builder: (context, shown, _) => _StickyBar(
+              shown: shown,
               detail: detail,
               view: view,
-              onAddMember: _addMember,
-              onPeople: _people,
-              onChangeCover: _changeCover,
-              onDates: _dates,
-              onClearDates: _clearDates,
-            ),
-          ),
-          SliverToBoxAdapter(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
-              child: Row(
-                children: [
-                  FilledButton.icon(
-                    key: const Key('group-invite'),
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(0, 44),
-                    ),
-                    onPressed: () => context.push('/groups/${g.id}/invite'),
-                    icon: const Icon(Icons.person_add_alt_1_rounded, size: 20),
-                    label: const Text('Invite'),
-                  ),
-                  const SizedBox(width: 8),
-                  _Pill(
-                    key: const Key('group-settle'),
-                    icon: Icons.handshake_outlined,
-                    label: 'Settle up',
-                    onTap: _settleUp,
-                  ),
-                  const SizedBox(width: 8),
-                  _Pill(
-                    key: const Key('group-balances'),
-                    icon: Icons.balance_rounded,
-                    label: 'Balances',
-                    onTap: () => showBalancesSheet(context, detail, view),
-                  ),
-                  const SizedBox(width: 8),
-                  _Pill(
-                    key: const Key('group-charts'),
-                    icon: Icons.pie_chart_outline_rounded,
-                    label: 'Charts',
-                    onTap: () => context.push('/spending?group=${g.id}'),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-            sliver: SliverList.list(
-              children: [
-                const SectionHeader('Expenses'),
-                const SizedBox(height: 12),
-                if (timeline.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 24),
-                    child: Text(
-                      'No expenses yet. Add the first one below.',
-                      textAlign: TextAlign.center,
-                      style: text.bodyMedium?.copyWith(
-                        color: context.sq.mutedInk,
-                      ),
-                    ),
-                  ),
-                DatedTimeline(items: timeline, noun: 'item'),
-                if (suggestions.isNotEmpty) ...[
-                  const SizedBox(height: 14),
-                  SectionHeader('Settle up', key: _settleKey),
-                  const SizedBox(height: 4),
-                  Text(
-                    'The fewest payments that square everyone up.',
-                    style: text.bodySmall?.copyWith(color: context.sq.mutedInk),
-                  ),
-                  const SizedBox(height: 12),
-                  SoftCard(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: Column(
-                      children: [
-                        for (final (t, currency) in suggestions)
-                          SettleRow(
-                            groupId: g.id,
-                            from: detail.member(t.from),
-                            to: detail.member(t.to),
-                            amount: Money(t.amount, currency),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
-              ],
+              menu: _menu(),
             ),
           ),
         ],
       ),
     );
   }
+
+  _MoreMenu _menu() => _MoreMenu(
+    group: detail.summary,
+    onAddMember: _addMember,
+    onChangeCover: _changeCover,
+    onDates: _dates,
+    onClearDates: _clearDates,
+  );
 }
 
 class _Header extends StatelessWidget {
@@ -318,46 +377,12 @@ class _Header extends StatelessWidget {
           Positioned(
             top: top + 8,
             right: 16,
-            child: PopupMenuButton<String>(
-              tooltip: 'More',
-              onSelected: (v) => switch (v) {
-                'cover' => onChangeCover(),
-                'spending' => context.push('/spending?group=${g.id}'),
-                'invite' => context.push('/groups/${g.id}/invite'),
-                'dates' => onDates(),
-                'nodates' => onClearDates(),
-                'notes' => editGroupNotes(context, g),
-                _ => onAddMember(),
-              },
-              itemBuilder: (_) => [
-                const PopupMenuItem(
-                  value: 'invite',
-                  child: Text('Invite link'),
-                ),
-                const PopupMenuItem(
-                  value: 'member',
-                  child: Text('Add someone by name'),
-                ),
-                // Padel bookings carry their own dates.
-                if (g.kind != GroupKind.padel)
-                  PopupMenuItem(
-                    value: 'dates',
-                    child: Text(
-                      g.startDate == null ? 'Add dates' : 'Change dates',
-                    ),
-                  ),
-                if (g.kind != GroupKind.padel && g.startDate != null)
-                  const PopupMenuItem(
-                    value: 'nodates',
-                    child: Text('Remove dates'),
-                  ),
-                const PopupMenuItem(value: 'notes', child: Text('Group notes')),
-                const PopupMenuItem(
-                  value: 'cover',
-                  child: Text('Change cover photo'),
-                ),
-              ],
-              child: const _RoundButton(icon: Icons.more_horiz_rounded),
+            child: _MoreMenu(
+              group: g,
+              onAddMember: onAddMember,
+              onChangeCover: onChangeCover,
+              onDates: onDates,
+              onClearDates: onClearDates,
             ),
           ),
           Positioned(
@@ -598,6 +623,180 @@ class _Pill extends StatelessWidget {
     icon: Icon(icon, size: 20),
     label: Text(label),
   );
+}
+
+/// The "..." menu on the cover and on the sticky bar.
+class _MoreMenu extends StatelessWidget {
+  const _MoreMenu({
+    required this.group,
+    required this.onAddMember,
+    required this.onChangeCover,
+    required this.onDates,
+    required this.onClearDates,
+  });
+  final GroupSummary group;
+  final VoidCallback onAddMember;
+  final VoidCallback onChangeCover;
+  final VoidCallback onDates;
+  final VoidCallback onClearDates;
+
+  @override
+  Widget build(BuildContext context) {
+    final g = group;
+    return PopupMenuButton<String>(
+      tooltip: 'More',
+      onSelected: (v) => switch (v) {
+        'cover' => onChangeCover(),
+        'spending' => context.push('/spending?group=${g.id}'),
+        'invite' => context.push('/groups/${g.id}/invite'),
+        'dates' => onDates(),
+        'nodates' => onClearDates(),
+        'notes' => editGroupNotes(context, g),
+        _ => onAddMember(),
+      },
+      itemBuilder: (_) => [
+        const PopupMenuItem(value: 'invite', child: Text('Invite link')),
+        const PopupMenuItem(
+          value: 'member',
+          child: Text('Add someone by name'),
+        ),
+        // Padel bookings carry their own dates.
+        if (g.kind != GroupKind.padel)
+          PopupMenuItem(
+            value: 'dates',
+            child: Text(g.startDate == null ? 'Add dates' : 'Change dates'),
+          ),
+        if (g.kind != GroupKind.padel && g.startDate != null)
+          const PopupMenuItem(value: 'nodates', child: Text('Remove dates')),
+        const PopupMenuItem(value: 'notes', child: Text('Group notes')),
+        const PopupMenuItem(value: 'cover', child: Text('Change cover photo')),
+      ],
+      child: const _RoundButton(icon: Icons.more_horiz_rounded),
+    );
+  }
+}
+
+/// Compact bar pinned to the top of the group page: the cover photo, darkened,
+/// with back, the group's picture and name, your balance, and the menu. It
+/// fades in as the cover's own name scrolls up under it.
+class _StickyBar extends StatelessWidget {
+  const _StickyBar({
+    required this.shown,
+    required this.detail,
+    required this.view,
+    required this.menu,
+  });
+  final double shown;
+  final GroupDetail detail;
+  final SettleView view;
+  final Widget menu;
+
+  /// Scroll offsets over which the bar fades in: the cover's name sits about
+  /// 62-110 points below the status bar, so it is fully hidden by 90.
+  static const showFrom = 40.0;
+  static const showTo = 90.0;
+
+  static double height(BuildContext context) =>
+      MediaQuery.paddingOf(context).top + 60;
+
+  @override
+  Widget build(BuildContext context) {
+    if (shown == 0) return const SizedBox.shrink();
+    final text = Theme.of(context).textTheme;
+    final g = detail.summary;
+    final total = view.myTotal(g);
+    final amounts = total != null ? [total] : g.myBalances;
+    final settled = amounts.every((m) => m.isZero);
+    final top = MediaQuery.paddingOf(context).top;
+    return Positioned(
+      key: const Key('group-sticky-bar'),
+      left: 0,
+      right: 0,
+      top: 0,
+      height: height(context),
+      child: Opacity(
+        opacity: shown,
+        child: IgnorePointer(
+          ignoring: shown < 0.5,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              boxShadow: const [
+                BoxShadow(color: Colors.black26, blurRadius: 10),
+              ],
+            ),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                GroupCover(kind: g.kind, image: g.image),
+                // Dark enough that the white name always reads clearly.
+                ColoredBox(color: Colors.black.withValues(alpha: 0.58)),
+                Padding(
+                  padding: EdgeInsets.fromLTRB(16, top + 9, 16, 9),
+                  child: Row(
+                    children: [
+                      _RoundButton(
+                        icon: Icons.chevron_left_rounded,
+                        tooltip: 'Back',
+                        onTap: () =>
+                            context.canPop() ? context.pop() : context.go('/'),
+                      ),
+                      const SizedBox(width: 12),
+                      ClipOval(
+                        child: SizedBox(
+                          width: 34,
+                          height: 34,
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              GroupCover(kind: g.kind, image: g.image),
+                              if (g.image == null)
+                                Icon(
+                                  g.kind.icon,
+                                  color: Colors.white,
+                                  size: 18,
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          g.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: text.titleLarge?.copyWith(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      if (!settled && amounts.isNotEmpty) ...[
+                        const SizedBox(width: 8),
+                        Text(
+                          amounts.first.isPositive
+                              ? '+${amounts.first.format()}'
+                              : amounts.first.format(),
+                          style: text.titleMedium?.copyWith(
+                            color: amounts.first.isPositive
+                                ? const Color(0xFFB9F5DA)
+                                : const Color(0xFFFFC7D4),
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                      const SizedBox(width: 10),
+                      menu,
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _BalanceBadge extends StatelessWidget {
