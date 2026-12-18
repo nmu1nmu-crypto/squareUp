@@ -42,3 +42,21 @@ alter default privileges in schema public grant all on tables to anon, authentic
 alter default privileges in schema public grant all on sequences to anon, authenticated;
 alter default privileges in schema public grant execute on functions to anon, authenticated;
 grant all on all tables in schema storage to authenticated;
+
+-- Push notifications: Vault and pg_net stand-ins. http_post just records
+-- what would have been sent, so tests can check the trigger.
+do $$ begin
+  if not exists (select 1 from pg_roles where rolname = 'service_role') then
+    create role service_role nologin;
+  end if;
+end $$;
+create schema if not exists vault;
+create table if not exists vault.decrypted_secrets (name text primary key, decrypted_secret text);
+create schema if not exists net;
+create table if not exists net.sent (id bigserial primary key, url text, body jsonb, headers jsonb);
+create or replace function net.http_post(
+  url text, body jsonb default '{}', params jsonb default '{}',
+  headers jsonb default '{}', timeout_milliseconds int default 5000)
+returns bigint language sql as $$
+  insert into net.sent (url, body, headers) values (url, body, headers) returning id
+$$;

@@ -844,4 +844,119 @@ class SupabaseRepository extends SquaredRepository {
     });
     notifyListeners();
   }
+
+  // ---------------------------------------------------------------- notifications
+
+  @override
+  Future<List<AppNotification>> loadNotifications() =>
+      remember('notifications', _fetchNotifications);
+
+  Future<List<AppNotification>> _fetchNotifications() async {
+    final groups = await loadAllGroups();
+    if (groups.isEmpty) return [];
+    final ids = [for (final g in groups) g.summary.id];
+    final results = await Future.wait<_Rows>([
+      _db
+          .from('activity')
+          .select('id, group_id, actor_id, kind, summary, created_at')
+          .inFilter('group_id', ids)
+          .inFilter('kind', AppNotification.kinds.toList())
+          .neq('actor_id', _uid)
+          .order('created_at', ascending: false)
+          .limit(100),
+      _db
+          .from('activity_reads')
+          .select('group_id, last_read_at')
+          .eq('user_id', _uid),
+    ]);
+    final readAt = {
+      for (final r in results[1])
+        r['group_id'] as String: DateTime.parse(r['last_read_at'] as String),
+    };
+    final byId = {for (final g in groups) g.summary.id: g};
+    return [
+      for (final r in results[0])
+        if (byId[r['group_id']] case final g?)
+          notificationFromRow(r, g, readAt[g.summary.id]),
+    ];
+  }
+
+  @override
+  Future<void> markAllRead() async {
+    final groups = await _memberships();
+    await Future.wait([
+      for (final r in groups)
+        _db.rpc('mark_group_read', params: {'p_group': r['group_id']}),
+    ]);
+    notifyOnly(['notifications']);
+  }
+
+  @override
+  Future<NotifySettings> loadNotifySettings() =>
+      remember('notify-settings', () async {
+        final p = await _db
+            .from('profiles')
+            .select('notify_expenses, notify_payments')
+            .eq('id', _uid)
+            .single();
+        return NotifySettings(
+          expenses: p['notify_expenses'] as bool,
+          payments: p['notify_payments'] as bool,
+        );
+      });
+
+  @override
+  Future<void> setNotifySettings({bool? expenses, bool? payments}) async {
+    final changes = {
+      'notify_expenses': ?expenses,
+      'notify_payments': ?payments,
+      // One switch covers settle-ups and people joining.
+      'notify_members': ?payments,
+    };
+    if (changes.isEmpty) return;
+    await _db.from('profiles').update(changes).eq('id', _uid);
+    notifyOnly(['notify-settings']);
+  }
+
+  @override
+  Future<void> registerPushDevice(String token, String platform) async {
+    await _db.rpc(
+      'register_push_device',
+      params: {'p_token': token, 'p_platform': platform},
+    );
+  }
+}
+
+/// Turns an activity row into a bell entry, naming people as the group
+/// knows them. [lastRead] is when I last cleared the bell for this group.
+AppNotification notificationFromRow(
+  Map<String, dynamic> row,
+  GroupDetail group,
+  DateTime? lastRead,
+) {
+  final summary = (row['summary'] as Map?) ?? const {};
+  final at = DateTime.parse(row['created_at'] as String);
+  String? memberName(Object? memberId) =>
+      group.members.where((m) => m.id == memberId).firstOrNull?.name;
+  final actorId = row['actor_id'] as String?;
+  final actor =
+      group.members.where((m) => m.userId == actorId).firstOrNull?.name ??
+      summary['display_name'] as String? ??
+      'Someone';
+  final minor = summary['amount_minor'];
+  final currency = summary['currency'] as String?;
+  return AppNotification(
+    id: '${row['id']}',
+    kind: row['kind'] as String,
+    groupId: group.summary.id,
+    groupName: group.summary.name,
+    actorName: actor,
+    at: at,
+    description: summary['description'] as String?,
+    amount: minor is num && currency != null
+        ? Money(minor.toInt(), currency)
+        : null,
+    otherName: memberName(summary['to_member_id']),
+    unread: lastRead == null || at.isAfter(lastRead),
+  );
 }

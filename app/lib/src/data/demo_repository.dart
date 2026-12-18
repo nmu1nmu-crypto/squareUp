@@ -300,6 +300,64 @@ class DemoRepository extends SquaredRepository {
     notifyListeners();
   }
 
+  // ---------------------------------------------------------------- notifications
+
+  /// When the bell was last cleared. Null: never, so the samples are new.
+  DateTime? _bellClearedAt;
+  var _notify = const NotifySettings();
+  final pushTokens = <String, String>{};
+
+  @override
+  Future<List<AppNotification>> loadNotifications() async {
+    // Friends' latest expenses stand in for what they did recently.
+    final now = DateTime.now();
+    final out = <AppNotification>[];
+    for (final g in await loadAllGroups()) {
+      final theirs = g.expenses.where((e) => !e.addedByMe && !e.iPaid).take(2);
+      for (final (i, e) in theirs.indexed) {
+        final at = now.subtract(Duration(hours: 3 + out.length * 5 + i));
+        out.add(
+          AppNotification(
+            id: '${g.summary.id}-${e.id}',
+            kind: 'expense_added',
+            groupId: g.summary.id,
+            groupName: g.summary.name,
+            actorName: e.paidBy,
+            at: at,
+            description: e.description,
+            amount: e.amount,
+            unread: _bellClearedAt == null || at.isAfter(_bellClearedAt!),
+          ),
+        );
+      }
+    }
+    out.sort((a, b) => b.at.compareTo(a.at));
+    return out;
+  }
+
+  @override
+  Future<void> markAllRead() async {
+    _bellClearedAt = DateTime.now();
+    notifyOnly(['notifications']);
+  }
+
+  @override
+  Future<NotifySettings> loadNotifySettings() async => _notify;
+
+  @override
+  Future<void> setNotifySettings({bool? expenses, bool? payments}) async {
+    _notify = NotifySettings(
+      expenses: expenses ?? _notify.expenses,
+      payments: payments ?? _notify.payments,
+    );
+    notifyOnly(const []);
+  }
+
+  @override
+  Future<void> registerPushDevice(String token, String platform) async {
+    pushTokens[token] = platform;
+  }
+
   String _myName = 'Alex';
   ImageProvider? _myPhoto;
 

@@ -9,6 +9,7 @@ import '../data/repository.dart';
 import '../data/settle_view.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/notification_bell.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -163,12 +164,7 @@ class _HomeBody extends StatelessWidget {
                   const SizedBox(width: 10),
                   const Wordmark(),
                   const Spacer(),
-                  IconButton(
-                    tooltip: 'Notifications',
-                    icon: const Icon(Icons.notifications_none_rounded),
-                    iconSize: 28,
-                    onPressed: () => context.go('/activity'),
-                  ),
+                  const NotificationBell(),
                 ],
               ),
               const SizedBox(height: 22),

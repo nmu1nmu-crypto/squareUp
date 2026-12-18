@@ -157,6 +157,8 @@ void main() {
     await tester.tap(find.byKey(const Key('account-settings')));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.byKey(const Key('blocklist')), 200);
+    await tester.ensureVisible(find.byKey(const Key('blocklist')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('blocklist')));
     await tester.pumpAndSettle();
     expect(find.text('James'), findsOneWidget);

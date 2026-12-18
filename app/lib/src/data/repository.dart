@@ -58,8 +58,26 @@ abstract class SquaredRepository extends ChangeNotifier {
 
   @override
   void notifyListeners() {
-    _kept.clear();
+    if (!_sparing) _kept.clear();
     super.notifyListeners();
+  }
+
+  bool _sparing = false;
+
+  /// Forgets only [keys] and tells open screens to reload. Everything else
+  /// kept is reused, so a small change (like clearing the bell) doesn't
+  /// reload every group.
+  @protected
+  void notifyOnly(Iterable<String> keys) {
+    for (final k in keys) {
+      _kept.remove(k);
+    }
+    _sparing = true;
+    try {
+      notifyListeners();
+    } finally {
+      _sparing = false;
+    }
   }
 
   /// The group if it is already loaded, so a screen can show it straight
@@ -173,6 +191,25 @@ abstract class SquaredRepository extends ChangeNotifier {
   /// Every group I'm in, with its expenses. Newest group first.
   Future<List<GroupDetail>> loadAllGroups() async =>
       Future.wait([for (final g in await loadGroups()) loadGroup(g.id)]);
+
+  /// What other members did in my groups, newest first (at most 100).
+  /// Ones since I last cleared the bell are marked unread.
+  Future<List<AppNotification>> loadNotifications();
+
+  /// How many notifications are unread, for the badge on the bell.
+  Future<int> unreadCount() async =>
+      (await loadNotifications()).where((n) => n.unread).length;
+
+  /// Clears the bell: everything up to now counts as read.
+  Future<void> markAllRead();
+
+  /// Which pushes I want.
+  Future<NotifySettings> loadNotifySettings();
+  Future<void> setNotifySettings({bool? expenses, bool? payments});
+
+  /// Remembers this phone so the server can send it pushes.
+  /// [platform] is 'ios' or 'android'.
+  Future<void> registerPushDevice(String token, String platform);
 
   /// Expenses and payments across all my groups, newest first.
   Future<List<ActivityEntry>> loadActivity() =>

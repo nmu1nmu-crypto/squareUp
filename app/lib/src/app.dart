@@ -15,12 +15,14 @@ import 'screens/group_screen.dart';
 import 'screens/groups_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/info_screens.dart';
+import 'screens/notifications_screen.dart';
 import 'screens/join_group_screen.dart';
 import 'screens/profile_screen.dart';
 import 'screens/search_screen.dart';
 import 'screens/settle_up_screen.dart';
 import 'screens/spending_screen.dart';
 import 'theme.dart';
+import 'push/push_service.dart';
 import 'widgets/app_lock.dart';
 import 'widgets/app_shell.dart';
 
@@ -45,10 +47,36 @@ class SquaredApp extends StatefulWidget {
 class _SquaredAppState extends State<SquaredApp> with WidgetsBindingObserver {
   DateTime? _awaySince;
 
+  late final PushService _push = PushService(
+    repository: widget.repository,
+    onOpen: _openFromPush,
+  );
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    PushService.current = _push;
+    widget.auth.addListener(_startPush);
+    _startPush();
+  }
+
+  /// Once someone is signed in, ask for push permission (first time only)
+  /// and save this phone for them.
+  void _startPush() {
+    final signedIn = widget.auth.isSignedIn;
+    if (signedIn && !_pushSignedIn) _push.start();
+    _pushSignedIn = signedIn;
+  }
+
+  bool _pushSignedIn = false;
+
+  /// A tapped notification opens its group, or the bell list.
+  void _openFromPush(Map<String, Object?> data) {
+    final group = data['group_id'];
+    _router.go(
+      group is String && group.isNotEmpty ? '/groups/$group' : '/notifications',
+    );
   }
 
   /// Coming back to the app after a while: fetch fresh data, as friends may
@@ -132,6 +160,11 @@ class _SquaredAppState extends State<SquaredApp> with WidgetsBindingObserver {
         builder: (_, _) => const AccountScreen(),
       ),
       GoRoute(
+        path: '/notifications',
+        parentNavigatorKey: _rootKey,
+        builder: (_, _) => const NotificationsScreen(),
+      ),
+      GoRoute(
         path: '/help',
         parentNavigatorKey: _rootKey,
         builder: (_, _) => const HelpScreen(),
@@ -209,6 +242,8 @@ class _SquaredAppState extends State<SquaredApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    widget.auth.removeListener(_startPush);
+    if (identical(PushService.current, _push)) PushService.current = null;
     _router.dispose();
     super.dispose();
   }
