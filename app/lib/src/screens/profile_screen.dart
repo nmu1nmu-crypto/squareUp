@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:go_router/go_router.dart';
 import 'package:in_app_review/in_app_review.dart';
 import 'package:material_ui/material_ui.dart';
@@ -5,6 +6,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:squared_core/squared_core.dart';
 
 import '../app_scope.dart';
+import '../config.dart';
 import '../appearance.dart';
 import '../data/local_prefs.dart';
 import '../data/models.dart';
@@ -118,9 +120,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (mounted) setState(() => _lock = on);
   }
 
+  /// Opens the store's own review page, like other apps' "Rate us" rows: the
+  /// App Store's Write a Review sheet on iPhone, the Play listing on Android.
+  /// Apple's pop-up prompt (requestReview) is only a fallback for builds with
+  /// no App Store ID: Apple shows it at most 3 times a year, never in
+  /// TestFlight, and asks apps not to use it behind a button.
   Future<void> _rate() async {
     final review = InAppReview.instance;
+    final hasStoreId =
+        AppConfig.appStoreId.isNotEmpty ||
+        defaultTargetPlatform == TargetPlatform.android;
     try {
+      if (hasStoreId) {
+        await review.openStoreListing(
+          appStoreId: AppConfig.appStoreId.isEmpty
+              ? null
+              : AppConfig.appStoreId,
+        );
+        return;
+      }
       if (await review.isAvailable()) {
         await review.requestReview();
         return;
@@ -346,8 +364,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       onTap: () => context.push('/help'),
                     ),
                     ListTile(
+                      key: const Key('rate-app'),
                       leading: const _RowIcon(Icons.star_outline_rounded),
                       title: const Text('Rate squareUp'),
+                      subtitle: Text(
+                        defaultTargetPlatform == TargetPlatform.android
+                            ? 'Write a review on Google Play'
+                            : 'Write a review on the App Store',
+                      ),
                       trailing: const Icon(Icons.chevron_right_rounded),
                       onTap: _rate,
                     ),
