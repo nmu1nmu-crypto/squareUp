@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:squared_core/squared_core.dart';
 
 import '../app_scope.dart';
+import '../data/booking.dart';
 import '../data/expense_icons.dart';
 import '../data/local_prefs.dart';
 import '../data/models.dart';
@@ -14,6 +15,7 @@ import '../widgets/common.dart';
 import '../widgets/photo_picker.dart';
 import 'itemize_screen.dart';
 import 'split_draft.dart';
+import 'venue_search_screen.dart';
 
 const expenseCurrencies = [
   'GBP',
@@ -55,6 +57,21 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
   /// Save this split as the group's default.
   bool _remember = false;
 
+  // Padel court bookings (Padel groups, description says "booking").
+  Venue? _venue;
+
+  /// The court used last time: from this group's bookings, else this phone.
+  Venue? _recentVenue;
+
+  /// The person cleared the venue, so don't fill it in again.
+  bool _venueCleared = false;
+  DateTime? _bookDate;
+  TimeOfDay? _bookStart;
+  TimeOfDay? _bookEnd;
+
+  /// Start and end of the group's last booking, offered for the next one.
+  (TimeOfDay, TimeOfDay)? _lastTimes;
+
   /// Bumped when "Split by items" fills the per-person fields.
   int _itemsVersion = 0;
   bool _saving = false;
@@ -81,6 +98,12 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
   Future<void> _selectGroup(String id) async {
     final detail = await AppScope.of(context).repository.loadGroup(id);
     final saved = await LocalPrefs.defaultSplit(id);
+    final lastBooking = detail.expenses
+        .where((e) => e.venue != null || e.booking != null)
+        .firstOrNull;
+    final recent =
+        detail.expenses.map((e) => e.venue).whereType<Venue>().firstOrNull ??
+        await LocalPrefs.lastVenue();
     if (!mounted) return;
     final active = detail.members.map((m) => m.id).toList();
     final savedPeople = [
@@ -89,6 +112,13 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     ];
     setState(() {
       _group = detail;
+      _recentVenue = recent;
+      _lastTimes = switch (lastBooking?.booking) {
+        final b? => (b.start, b.end),
+        null => null,
+      };
+      if (!_venueCleared) _venue = null;
+      _fillVenue();
       _remember = saved != null;
       _draft = SplitDraft(
         currency: detail.defaultCurrency,
@@ -127,8 +157,13 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
           inputs: result.inputs,
           notes: _notes.text.trim().isEmpty ? null : _notes.text.trim(),
           receipt: _receipt,
+          venue: _showBooking ? _venue : null,
+          booking: _showBooking ? _slot : null,
         ),
       );
+      if (_showBooking && _venue != null) {
+        await LocalPrefs.setLastVenue(_venue!);
+      }
       await LocalPrefs.setDefaultSplit(
         g.summary.id,
         _remember && _canRemember(d, g)
@@ -391,7 +426,231 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
       if (!_categoryPicked) {
         _categoryId = guessExpense(value)?.categoryId ?? 'general';
       }
+      _fillVenue();
     });
+  }
+
+  // ---------------------------------------------------------------- booking
+
+  /// Padel groups get venue and time fields when the description mentions a
+  /// booking.
+  bool get _showBooking =>
+      _group?.summary.kind == GroupKind.padel &&
+      mentionsBooking(_description.text);
+
+  /// The booking slot, once the date and both times are set and make sense.
+  BookingSlot? get _slot {
+    final d = _bookDate, s = _bookStart, e = _bookEnd;
+    if (d == null || s == null || e == null) return null;
+    final slot = BookingSlot(date: d, start: s, end: e);
+    return slot.isValid ? slot : null;
+  }
+
+  /// Starts with the last court used, unless the person cleared it.
+  void _fillVenue() {
+    if (_showBooking && _venue == null && !_venueCleared) {
+      _venue = _recentVenue;
+    }
+  }
+
+  Future<void> _pickVenue() async {
+    final v = await Navigator.of(context).push<Venue>(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) =>
+            VenueSearchScreen(current: _venue, recent: _recentVenue),
+      ),
+    );
+    if (v != null && mounted) {
+      setState(() {
+        _venue = v;
+        _venueCleared = false;
+      });
+    }
+  }
+
+  Future<void> _pickBookingDate() async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final d = await showDatePicker(
+      context: context,
+      initialDate: _bookDate ?? today,
+      firstDate: DateTime(today.year - 1),
+      lastDate: DateTime(today.year + 3, 12, 31),
+      helpText: 'Booking date',
+    );
+    if (d == null || !mounted) return;
+    setState(() {
+      _bookDate = d;
+      // Same slot as last time, if there was one.
+      if (_bookStart == null && _lastTimes != null) {
+        _bookStart = _lastTimes!.$1;
+        _bookEnd = _lastTimes!.$2;
+      }
+    });
+    if (_bookStart == null) await _pickBookingTimes();
+  }
+
+  Future<void> _pickBookingTimes() async {
+    final start = await showTimePicker(
+      context: context,
+      initialTime:
+          _bookStart ??
+          TimeOfDay(hour: (TimeOfDay.now().hour + 1) % 24, minute: 0),
+      helpText: 'Start time',
+    );
+    if (start == null || !mounted) return;
+    // Keep the same length as before (90 minutes for a first booking).
+    final minutes = _bookStart != null && _bookEnd != null
+        ? (_bookEnd!.hour * 60 + _bookEnd!.minute) -
+              (_bookStart!.hour * 60 + _bookStart!.minute)
+        : 90;
+    final guess = start.hour * 60 + start.minute + (minutes > 0 ? minutes : 90);
+    final end = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(
+        hour: (guess ~/ 60).clamp(0, 23),
+        minute: guess >= 24 * 60 ? 59 : guess % 60,
+      ),
+      helpText: 'End time',
+    );
+    if (end == null || !mounted) return;
+    setState(() {
+      _bookStart = start;
+      _bookEnd = end;
+      _bookDate ??= DateTime(
+        DateTime.now().year,
+        DateTime.now().month,
+        DateTime.now().day,
+      );
+    });
+  }
+
+  List<Widget> _bookingFields(TextTheme text) {
+    final v = _venue;
+    final slot = _slot;
+    final badTimes =
+        _bookStart != null &&
+        _bookEnd != null &&
+        slot == null &&
+        _bookDate != null;
+    return [
+      _Label('Venue'),
+      Material(
+        key: const Key('venue'),
+        color: context.sq.card,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: context.sq.line),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: _pickVenue,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 32,
+                  child: Icon(Icons.place_rounded, color: context.sq.green),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        v?.name ?? 'Search for the club',
+                        style: text.bodyLarge?.copyWith(
+                          fontWeight: FontWeight.w500,
+                          color: v == null ? context.sq.mutedInk : null,
+                        ),
+                      ),
+                      if (v?.address != null)
+                        Text(
+                          v!.address!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: text.bodySmall?.copyWith(
+                            color: context.sq.mutedInk,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                if (v != null)
+                  IconButton(
+                    key: const Key('venue-clear'),
+                    tooltip: 'Clear venue',
+                    icon: const Icon(Icons.close_rounded, size: 20),
+                    onPressed: () => setState(() {
+                      _venue = null;
+                      _venueCleared = true;
+                    }),
+                  )
+                else
+                  const Padding(
+                    padding: EdgeInsets.only(right: 8),
+                    child: Icon(Icons.search_rounded),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      _Label('Booked'),
+      Row(
+        children: [
+          Expanded(
+            child: _SelectTile(
+              key: const Key('booking-date'),
+              leading: Icon(
+                Icons.calendar_today_rounded,
+                size: 20,
+                color: context.sq.mutedInk,
+              ),
+              label: _bookDate == null
+                  ? 'Date'
+                  : BookingSlot(
+                      date: _bookDate!,
+                      start: const TimeOfDay(hour: 0, minute: 0),
+                      end: const TimeOfDay(hour: 0, minute: 0),
+                    ).dateText,
+              onTap: _pickBookingDate,
+              chevron: false,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: _SelectTile(
+              key: const Key('booking-time'),
+              leading: Icon(
+                Icons.schedule_rounded,
+                size: 20,
+                color: context.sq.mutedInk,
+              ),
+              label: _bookStart == null || _bookEnd == null
+                  ? 'Time'
+                  : '${BookingSlot.formatTime(_bookStart!)} - '
+                        '${BookingSlot.formatTime(_bookEnd!)}',
+              onTap: _pickBookingTimes,
+              chevron: false,
+            ),
+          ),
+        ],
+      ),
+      if (slot != null || badTimes)
+        Padding(
+          padding: const EdgeInsets.only(top: 8, left: 4),
+          child: Text(
+            badTimes ? 'The end time must be after the start.' : slot!.label,
+            key: const Key('booking-summary'),
+            style: text.bodyMedium?.copyWith(
+              color: badTimes ? context.sq.owe : context.sq.mutedInk,
+            ),
+          ),
+        ),
+    ];
   }
 
   // ---------------------------------------------------------------- build
@@ -567,6 +826,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
             ),
             onChanged: _onDescriptionChanged,
           ),
+          if (_showBooking) ..._bookingFields(text),
 
           _Label('Paid by'),
           _SelectTile(
@@ -808,11 +1068,15 @@ class _SelectTile extends StatelessWidget {
     required this.leading,
     required this.label,
     required this.onTap,
+    this.chevron = true,
   });
 
   final Widget leading;
   final String label;
   final VoidCallback onTap;
+
+  /// Hidden on the narrow half-width date and time fields.
+  final bool chevron;
 
   @override
   Widget build(BuildContext context) {
@@ -829,8 +1093,11 @@ class _SelectTile extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           child: Row(
             children: [
-              SizedBox(width: 32, child: Center(child: leading)),
-              const SizedBox(width: 12),
+              SizedBox(
+                width: chevron ? 32 : 24,
+                child: Center(child: leading),
+              ),
+              SizedBox(width: chevron ? 12 : 8),
               Expanded(
                 child: Text(
                   label,
@@ -838,7 +1105,7 @@ class _SelectTile extends StatelessWidget {
                       ?.copyWith(fontWeight: FontWeight.w500),
                 ),
               ),
-              const Icon(Icons.keyboard_arrow_down_rounded),
+              if (chevron) const Icon(Icons.keyboard_arrow_down_rounded),
             ],
           ),
         ),

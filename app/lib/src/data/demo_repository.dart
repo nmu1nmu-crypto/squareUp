@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 import 'package:squared_core/squared_core.dart';
 
+import 'booking.dart';
 import 'models.dart';
 import 'repository.dart';
 import 'settle_view.dart';
@@ -398,6 +399,8 @@ class DemoRepository extends SquaredRepository {
         notes: e.notes,
         receipt: e.receipt == null ? null : MemoryImage(e.receipt!),
         createdBy: g.meId,
+        venue: e.venue,
+        booking: e.booking,
       ),
     );
     notifyListeners();
@@ -452,8 +455,12 @@ class _DemoExpense {
     this.notes,
     this.receipt,
     String? createdBy,
+    this.venue,
+    this.booking,
   }) : createdBy = createdBy ?? ledger.paid.keys.first;
   final String? notes;
+  final Venue? venue;
+  final BookingSlot? booking;
   final ImageProvider? receipt;
   final String id;
   final String description;
@@ -573,6 +580,8 @@ class _DemoGroup {
           ? null
           : (e.deletedBy == meId ? 'You' : member(e.deletedBy!).name),
       deletedNote: e.deletedNote,
+      venue: e.venue,
+      booking: e.booking,
     );
     return GroupDetail(
       summary: summary(archived),

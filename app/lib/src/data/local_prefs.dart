@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart' show ThemeMode;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:squared_core/squared_core.dart';
 
+import 'booking.dart';
+
 /// Settings kept on this phone only.
 class LocalPrefs {
   LocalPrefs._();
@@ -56,6 +58,22 @@ class LocalPrefs {
       await p?.setString(_splitKey(groupId), jsonEncode(s.toJson()));
     }
   }
+
+  static const _venueKey = 'last_booking_venue';
+
+  /// The court picked for the last booking, so the next one starts with it.
+  static Future<Venue?> lastVenue() async {
+    final raw = (await _prefs())?.getString(_venueKey);
+    if (raw == null) return null;
+    try {
+      return Venue.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> setLastVenue(Venue v) async =>
+      (await _prefs())?.setString(_venueKey, jsonEncode(v.toJson()));
 }
 
 /// How a group usually splits: who takes part and, for percentages, each
