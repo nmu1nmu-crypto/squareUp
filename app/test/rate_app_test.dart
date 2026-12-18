@@ -42,17 +42,17 @@ void main() {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     await _tapRate(tester);
     expect(find.text('Write a review on Google Play'), findsOneWidget);
-    expect(review.calls, ['openStoreListing:null']);
+    expect(review.calls, ['openStoreListing:6848791455']);
     debugDefaultTargetPlatformOverride = null;
   });
 
-  testWidgets('iPhone without an App Store ID falls back to the prompt', (
+  testWidgets('iPhone: Rate squareUp opens Write a Review in the App Store', (
     tester,
   ) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     await _tapRate(tester);
     expect(find.text('Write a review on the App Store'), findsOneWidget);
-    expect(review.calls, ['requestReview']);
+    expect(review.calls, ['openStoreListing:6848791455']);
     debugDefaultTargetPlatformOverride = null;
   });
 }

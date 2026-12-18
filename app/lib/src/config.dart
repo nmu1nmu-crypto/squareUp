@@ -31,7 +31,10 @@ class AppConfig {
   /// "Rate squareUp" on Profile opens the App Store's Write a Review sheet for
   /// this app, so it must be set for that row to work on iPhone. Android
   /// needs no ID: it opens the Google Play listing for this package.
-  static const appStoreId = String.fromEnvironment('APP_STORE_ID');
+  static const appStoreId = String.fromEnvironment(
+    'APP_STORE_ID',
+    defaultValue: '6848791455',
+  );
 
   /// Where magic links and OAuth send people back to. Must also be listed in
   /// Supabase > Authentication > URL configuration > Redirect URLs.
