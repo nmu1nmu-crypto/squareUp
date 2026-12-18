@@ -8,8 +8,15 @@ class AppShell extends StatelessWidget {
   const AppShell({super.key, required this.shell});
   final StatefulNavigationShell shell;
 
-  void _go(int index) =>
-      shell.goBranch(index, initialLocation: index == shell.currentIndex);
+  /// The Groups tab: index of its branch in the shell.
+  static const groupsTab = 1;
+
+  /// Tapping the current tab goes back to its top page. The Groups tab always
+  /// opens on the list of groups, not the last group page left open there.
+  void _go(int index) => shell.goBranch(
+    index,
+    initialLocation: index == shell.currentIndex || index == groupsTab,
+  );
 
   /// On a group page the + adds to that group; elsewhere to the newest one.
   static String _addLocation(BuildContext context) {
@@ -40,7 +47,13 @@ class AppShell extends StatelessWidget {
             child: Row(
               children: [
                 _Tab('Home', Icons.home_rounded, 0, shell.currentIndex, _go),
-                _Tab('Groups', Icons.group_rounded, 1, shell.currentIndex, _go),
+                _Tab(
+                  'Groups',
+                  Icons.group_rounded,
+                  groupsTab,
+                  shell.currentIndex,
+                  _go,
+                ),
                 Expanded(
                   child: Center(
                     child: Semantics(
