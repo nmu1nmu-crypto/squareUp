@@ -228,15 +228,6 @@ class _GroupViewState extends State<_GroupView> {
           ),
         ],
       ),
-      bottomNavigationBar: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-        child: FilledButton.icon(
-          key: const Key('group-add-expense'),
-          onPressed: () => context.push('/add?group=${g.id}'),
-          icon: const Icon(Icons.add_circle_outline_rounded, size: 24),
-          label: const Text('Add Expense'),
-        ),
-      ),
     );
   }
 }
@@ -343,13 +334,15 @@ class _Header extends StatelessWidget {
                   value: 'member',
                   child: Text('Add someone by name'),
                 ),
-                PopupMenuItem(
-                  value: 'dates',
-                  child: Text(
-                    g.startDate == null ? 'Add dates' : 'Change dates',
+                // Padel bookings carry their own dates.
+                if (g.kind != GroupKind.padel)
+                  PopupMenuItem(
+                    value: 'dates',
+                    child: Text(
+                      g.startDate == null ? 'Add dates' : 'Change dates',
+                    ),
                   ),
-                ),
-                if (g.startDate != null)
+                if (g.kind != GroupKind.padel && g.startDate != null)
                   const PopupMenuItem(
                     value: 'nodates',
                     child: Text('Remove dates'),
@@ -431,15 +424,18 @@ class _Header extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 20),
               child: Row(
                 children: [
-                  _HeaderChip(
-                    key: const Key('chip-dates'),
-                    icon: Icons.calendar_today_rounded,
-                    label: g.startDate == null
-                        ? 'Add dates'
-                        : dateRangeLabel(g.startDate!, g.endDate),
-                    onTap: onDates,
-                  ),
-                  const SizedBox(width: 8),
+                  // Padel groups have no trip dates: each booking has its own.
+                  if (g.kind != GroupKind.padel) ...[
+                    _HeaderChip(
+                      key: const Key('chip-dates'),
+                      icon: Icons.calendar_today_rounded,
+                      label: g.startDate == null
+                          ? 'Add dates'
+                          : dateRangeLabel(g.startDate!, g.endDate),
+                      onTap: onDates,
+                    ),
+                    const SizedBox(width: 8),
+                  ],
                   _HeaderChip(
                     key: const Key('chip-people'),
                     icon: Icons.group_rounded,

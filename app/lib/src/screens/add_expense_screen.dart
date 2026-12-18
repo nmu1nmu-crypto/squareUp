@@ -724,16 +724,69 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
         children: [
           // Group chip.
+          // A large pill with a dropdown arrow, so it is clear the group
+          // can be changed.
           Center(
-            child: ActionChip(
-              key: const Key('group-chip'),
-              avatar: Icon(g.summary.kind.icon, size: 18),
-              label: Text(g.summary.name),
-              backgroundColor: context.sq.canvas,
-              onPressed: groups.length > 1 ? _pickGroup : null,
+            child: Material(
+              color: context.sq.canvas,
+              shape: StadiumBorder(side: BorderSide(color: context.sq.line)),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                key: const Key('group-chip'),
+                onTap: groups.length > 1 ? _pickGroup : null,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 8, 14, 8),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        width: 36,
+                        height: 36,
+                        child: ClipOval(
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              GroupCover(
+                                kind: g.summary.kind,
+                                image: g.summary.image,
+                              ),
+                              if (g.summary.image == null)
+                                Icon(
+                                  g.summary.kind.icon,
+                                  color: Colors.white,
+                                  size: 18,
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 220),
+                        child: Text(
+                          g.summary.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: text.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      if (groups.length > 1) ...[
+                        const SizedBox(width: 4),
+                        Icon(
+                          Icons.keyboard_arrow_down_rounded,
+                          size: 26,
+                          color: context.sq.mutedInk,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 12),
 
           // Amount.
           Center(
@@ -749,13 +802,13 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                         onTap: _pickCurrency,
                         child: Text(
                           currencySymbol(d.currency).trim(),
-                          style: text.displayMedium?.copyWith(fontSize: 52),
+                          style: text.displayMedium?.copyWith(fontSize: 44),
                         ),
                       ),
                       ConstrainedBox(
                         constraints: const BoxConstraints(
-                          minWidth: 120,
-                          maxWidth: 240,
+                          minWidth: 100,
+                          maxWidth: 220,
                         ),
                         child: IntrinsicWidth(
                           child: TextField(
@@ -765,11 +818,11 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                             keyboardType: const TextInputType.numberWithOptions(
                               decimal: true,
                             ),
-                            style: text.displayMedium?.copyWith(fontSize: 52),
+                            style: text.displayMedium?.copyWith(fontSize: 44),
                             decoration: InputDecoration(
                               hintText: '0.00',
                               hintStyle: text.displayMedium?.copyWith(
-                                fontSize: 52,
+                                fontSize: 44,
                                 color: context.sq.ink,
                               ),
                               filled: false,

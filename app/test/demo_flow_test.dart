@@ -82,7 +82,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // Add a £30 expense split equally three ways, with a note.
-    await tester.tap(find.byKey(const Key('group-add-expense')));
+    await tester.tap(find.byKey(const Key('nav-add')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('amount')), '30');
     await tester.enterText(find.byKey(const Key('description')), 'Broadband');
