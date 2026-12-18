@@ -1,0 +1,45 @@
+# Keeps the Supabase project awake while it is on the free plan.
+#
+# Free Supabase projects pause after 7 days with no activity. This job makes
+# one tiny database query through the public API twice a week, which counts as activity.
+# It uses the same repository variables as the app builds and does nothing if
+# they are not set yet. Delete this workflow once the project is on a paid plan.
+
+name: Keep Supabase awake
+
+on:
+  schedule:
+    # Mondays and Thursdays at 06:17 UTC.
+    - cron: '17 6 * * 1,4'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Run one tiny query through the API
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_PUBLISHABLE_KEY" ]; then
+            echo "SUPABASE_URL or SUPABASE_PUBLISHABLE_KEY is not set; nothing to ping."
+            exit 0
+          fi
+          # preview_invitation is the one function signed-out callers may run.
+          # A made-up token matches nothing, but the query still runs on the
+          # database, which is what keeps the project active.
+          status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+            --retry 3 --retry-delay 20 --max-time 60 \
+            -X POST "${SUPABASE_URL%/}/rest/v1/rpc/preview_invitation" \
+            -H "apikey: $SUPABASE_PUBLISHABLE_KEY" \
+            -H "Content-Type: application/json" \
+            -d '{"invite_token":"keep-awake"}')
+          echo "Supabase answered HTTP $status"
+          if [ "$status" -ge 400 ]; then
+            echo "::error::Supabase ping failed (HTTP $status). The project may be paused; restore it from the Supabase dashboard."
+            exit 1
+          fi
