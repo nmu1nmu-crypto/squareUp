@@ -285,6 +285,8 @@ class _AccountBody extends StatelessWidget {
             ),
           ],
         ),
+        const _Section('Notifications'),
+        const _Card(children: [_NotifySwitches()]),
         const _Section('Advanced'),
         _Card(
           children: [
@@ -752,6 +754,59 @@ class _PickerRow extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Which pushes this person gets. The bell in the app always counts
+/// everything; these only decide what reaches the phone.
+class _NotifySwitches extends StatelessWidget {
+  const _NotifySwitches();
+
+  @override
+  Widget build(BuildContext context) {
+    final repo = AppScope.of(context).repository;
+    return FutureBuilder<NotifySettings>(
+      future: repo.loadNotifySettings(),
+      builder: (context, snap) {
+        final s = snap.data;
+        return Column(
+          children: [
+            SwitchListTile(
+              key: const Key('notify-expenses'),
+              title: const Text('Expenses'),
+              subtitle: const Text(
+                'When someone adds, edits or deletes an expense',
+              ),
+              value: s?.expenses ?? true,
+              onChanged: s == null
+                  ? null
+                  : (v) => repo.setNotifySettings(expenses: v),
+            ),
+            const Divider(indent: 16),
+            SwitchListTile(
+              key: const Key('notify-payments'),
+              title: const Text('Settle-ups and new members'),
+              subtitle: const Text(
+                'When someone records a payment or joins a group',
+              ),
+              value: s?.payments ?? true,
+              onChanged: s == null
+                  ? null
+                  : (v) => repo.setNotifySettings(payments: v),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+              child: Text(
+                'Phone alerts also need notifications allowed for squareUp '
+                'in iPhone Settings.',
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: context.sq.mutedInk),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }

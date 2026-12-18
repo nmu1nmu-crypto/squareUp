@@ -504,3 +504,98 @@ const categories = <Category>[
 
 Category categoryById(String id) =>
     categories.firstWhere((c) => c.id == id, orElse: () => categories.first);
+
+/// Something another member did in one of my groups, for the bell.
+/// Mirrors a row of the server's activity table; my own changes are left
+/// out.
+class AppNotification {
+  const AppNotification({
+    required this.id,
+    required this.kind,
+    required this.groupId,
+    required this.groupName,
+    required this.actorName,
+    required this.at,
+    this.description,
+    this.amount,
+    this.otherName,
+    this.unread = false,
+  });
+
+  final String id;
+
+  /// expense_added, expense_updated, expense_deleted, expense_restored,
+  /// payment_added, payment_deleted, member_joined or placeholder_claimed.
+  final String kind;
+  final String groupId;
+  final String groupName;
+
+  /// Who did it.
+  final String actorName;
+  final DateTime at;
+
+  /// The expense's description (expenses only).
+  final String? description;
+  final Money? amount;
+
+  /// The person paid (payments) or the person who joined (members).
+  final String? otherName;
+
+  /// Newer than the last time I cleared the bell.
+  final bool unread;
+
+  /// The kinds that show on the bell and send a push. Same list as
+  /// public.notification_kinds() on the server.
+  static const kinds = {
+    'expense_added',
+    'expense_updated',
+    'expense_deleted',
+    'expense_restored',
+    'payment_added',
+    'payment_deleted',
+    'member_joined',
+    'placeholder_claimed',
+  };
+
+  bool get isExpense => kind.startsWith('expense_');
+  bool get isPayment => kind.startsWith('payment_');
+
+  /// One line, e.g. "Sam added Court booking (£40.00)". Same wording as the
+  /// push the server sends.
+  String get message {
+    final what = description == null || description!.isEmpty
+        ? 'an expense'
+        : description!;
+    final cost = amount == null ? '' : ' (${amount!.format()})';
+    return switch (kind) {
+      'expense_added' => '$actorName added $what$cost',
+      'expense_updated' => '$actorName edited $what$cost',
+      'expense_deleted' => '$actorName deleted $what$cost',
+      'expense_restored' => '$actorName restored $what$cost',
+      'payment_added' =>
+        '$actorName recorded a payment to ${otherName ?? 'someone'}$cost',
+      'payment_deleted' => '$actorName removed a payment$cost',
+      'member_joined' || 'placeholder_claimed' => '$actorName joined the group',
+      _ => '$actorName made a change',
+    };
+  }
+
+  AppNotification read() => AppNotification(
+    id: id,
+    kind: kind,
+    groupId: groupId,
+    groupName: groupName,
+    actorName: actorName,
+    at: at,
+    description: description,
+    amount: amount,
+    otherName: otherName,
+  );
+}
+
+/// Which pushes I want. Kept on my profile so the server can check it.
+class NotifySettings {
+  const NotifySettings({this.expenses = true, this.payments = true});
+  final bool expenses;
+  final bool payments;
+}

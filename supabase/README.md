@@ -77,3 +77,38 @@ $$);
 Then in the dashboard: Authentication > URL configuration > add
 `app.squared://login-callback` as a redirect URL, and enable the Apple
 provider once there is an Apple Developer account.
+
+## Push notifications
+
+When someone adds, edits or deletes an expense (or records a payment, or
+joins), everyone else in the group gets an iPhone notification, and the bell
+in the app shows a badge until it's opened.
+
+How it works: a new `activity` row fires `queue_push()` (migration
+`20261218000011_push_notifications.sql`), which POSTs `{activity_id}` with
+pg_net to the `send-push` Edge Function. That function reads
+`push_targets()` (other members, their phones, their on/off switches and the
+unread count for the app icon badge) and sends straight to Apple (APNs,
+token auth, no Firebase). Android phones are skipped until FCM is added.
+
+Setup, once:
+
+1. Apple: developer.apple.com > Certificates, IDs & Profiles > Keys > +,
+   tick **Apple Push Notifications service (APNs)**, Continue, Register,
+   download `AuthKey_XXXXXXXXXX.p8` (it can only be downloaded once) and note
+   its Key ID. (The TestFlight workflow turns on the Push Notifications
+   capability for the app by itself.)
+2. Supabase > Edge Functions > Secrets: `APNS_KEY_ID`, `APNS_TEAM_ID` and
+   `APNS_PRIVATE_KEY` (the whole .p8 file, including the BEGIN/END lines).
+3. Deploy: `supabase functions deploy send-push --no-verify-jwt`
+4. Tell the database where to send, in the SQL editor (send-push reads the
+   same webhook secret back from Vault, so it's only set here):
+
+```sql
+select vault.create_secret('https://<project-ref>.supabase.co/functions/v1/send-push', 'push_function_url');
+select vault.create_secret(encode(gen_random_bytes(32), 'hex'), 'push_webhook_secret');
+```
+
+Until step 4 nothing is sent and nothing breaks. TestFlight and App Store
+builds use Apple's production push service; for an Xcode debug build set
+`APNS_SANDBOX=true`.

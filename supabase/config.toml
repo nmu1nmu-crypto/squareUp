@@ -33,3 +33,7 @@ enable_confirmations = false
 enabled = false
 client_id = "env(SUPABASE_AUTH_EXTERNAL_APPLE_CLIENT_ID)"
 secret = "env(SUPABASE_AUTH_EXTERNAL_APPLE_SECRET)"
+
+# Called by the database (pg_net), which checks its own shared secret.
+[functions.send-push]
+verify_jwt = false

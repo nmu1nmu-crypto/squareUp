@@ -490,3 +490,73 @@ update public.expenses set venue_name = 'Pwned' where id = (select v from test.i
 reset role;
 select test.ok((select venue_name from public.expenses where id = (select v from test.ids where k='court'))
   = 'Padel Social Club', 'outsiders cannot change a booking venue');
+
+-- ---------------------------------------------------------------- Push notifications
+select test.as_user('00000000-0000-0000-0000-00000000000c');
+select public.register_push_device('token-carol-1234567890', 'ios');
+reset role;
+select set_config('request.jwt.claim.sub', '', false);
+delete from net.sent;
+-- Not set up yet (no Vault secrets): saving still works, nothing is sent.
+select test.as_user('00000000-0000-0000-0000-00000000000a');
+select public.save_expense(jsonb_build_object(
+  'group_id', (select v from test.ids where k='group'),
+  'description', 'Water', 'currency', 'GBP', 'amount_minor', 300,
+  'payers', jsonb_build_array(jsonb_build_object('member_id', (select v from test.ids where k='alice_m'), 'amount_minor', 300)),
+  'splits', jsonb_build_array(jsonb_build_object('member_id', (select v from test.ids where k='alice_m'), 'owed_minor', 300))));
+reset role;
+select test.ok((select count(*) from net.sent) = 0, 'no push is queued until push is set up');
+
+insert into vault.decrypted_secrets values
+  ('push_function_url', 'https://example.supabase.co/functions/v1/send-push'),
+  ('push_webhook_secret', 's3cret');
+select test.as_user('00000000-0000-0000-0000-00000000000a');
+insert into test.ids select 'snacks', public.save_expense(jsonb_build_object(
+  'group_id', (select v from test.ids where k='group'),
+  'description', 'Snacks', 'currency', 'GBP', 'amount_minor', 450,
+  'payers', jsonb_build_array(jsonb_build_object('member_id', (select v from test.ids where k='alice_m'), 'amount_minor', 450)),
+  'splits', jsonb_build_array(jsonb_build_object('member_id', (select v from test.ids where k='alice_m'), 'owed_minor', 450))));
+insert into public.group_members (group_id, display_name)
+  values ((select v from test.ids where k='group'), 'Placeholder Pete');
+reset role;
+select test.ok((select count(*) from net.sent) = 1, 'adding an expense queues one push (a new placeholder does not)');
+select test.ok((select headers ->> 'x-push-secret' from net.sent) = 's3cret'
+  and (select url from net.sent) like '%/send-push', 'the push call carries the Vault secret');
+select set_config('test.push_activity', (select body ->> 'activity_id' from net.sent), false);
+
+select test.ok((select count(*) from public.push_targets(current_setting('test.push_activity')::bigint)) = 1,
+  'only the other member''s phone is a target (not the person who added it)');
+select test.ok((select actor_name = 'Alice' and kind = 'expense_added' and token = 'token-carol-1234567890'
+                       and summary ->> 'description' = 'Snacks' and badge > 0
+                from public.push_targets(current_setting('test.push_activity')::bigint)),
+  'push target says who did what, with an unread count for the badge');
+
+update public.profiles set notify_expenses = false where id = '00000000-0000-0000-0000-00000000000c';
+select test.ok((select count(*) from public.push_targets(current_setting('test.push_activity')::bigint)) = 0,
+  'turning off expense notifications stops the push');
+update public.profiles set notify_expenses = true where id = '00000000-0000-0000-0000-00000000000c';
+
+select test.as_user('00000000-0000-0000-0000-00000000000c');
+select test.fails($$select * from public.push_targets(1)$$, 'app users cannot read push targets');
+select test.fails($$select public.unread_notification_count('00000000-0000-0000-0000-00000000000a')$$,
+  'app users cannot read someone else''s unread count');
+select test.fails($$select public.forget_push_device('token-carol-1234567890')$$,
+  'app users cannot remove phones through the push cleanup');
+select public.mark_group_read((select v from test.ids where k='group'));
+reset role;
+select test.ok(public.unread_notification_count('00000000-0000-0000-0000-00000000000c') = 0,
+  'clearing the bell zeroes the badge count');
+
+-- A broken push setup never blocks saving.
+update vault.decrypted_secrets set decrypted_secret = 'not a url' where name = 'push_function_url';
+alter function net.http_post(text, jsonb, jsonb, jsonb, int) rename to http_post_off;
+select test.as_user('00000000-0000-0000-0000-00000000000a');
+select public.save_expense(jsonb_build_object(
+  'group_id', (select v from test.ids where k='group'),
+  'description', 'Ice', 'currency', 'GBP', 'amount_minor', 200,
+  'payers', jsonb_build_array(jsonb_build_object('member_id', (select v from test.ids where k='alice_m'), 'amount_minor', 200)),
+  'splits', jsonb_build_array(jsonb_build_object('member_id', (select v from test.ids where k='alice_m'), 'owed_minor', 200))));
+reset role;
+alter function net.http_post_off(text, jsonb, jsonb, jsonb, int) rename to http_post;
+select test.ok((select count(*) from public.expenses where description = 'Ice') = 1,
+  'an expense still saves when the push call fails');

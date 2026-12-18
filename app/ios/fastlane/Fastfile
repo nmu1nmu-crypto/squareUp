@@ -72,6 +72,13 @@ platform :ios do
       UI.success("Enabled Associated Domains on #{BUNDLE_ID}")
     end
 
+    # Push Notifications (aps-environment in Runner.entitlements).
+    has_push = bundle_id.get_capabilities.any? { |c| c.is_type?(CAPABILITY::Type::PUSH_NOTIFICATIONS) }
+    unless has_push
+      bundle_id.create_capability(CAPABILITY::Type::PUSH_NOTIFICATIONS)
+      UI.success("Enabled Push Notifications on #{BUNDLE_ID}")
+    end
+
     unless Spaceship::ConnectAPI::App.find(BUNDLE_ID)
       UI.user_error!(
         "No app in App Store Connect uses #{BUNDLE_ID} yet. Create it once " \
