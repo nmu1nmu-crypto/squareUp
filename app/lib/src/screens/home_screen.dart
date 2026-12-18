@@ -334,12 +334,16 @@ class GroupCard extends StatelessWidget {
     required this.view,
     this.details = const [],
     this.settled = false,
+    this.archiveHint = false,
   });
   final GroupSummary group;
   final SettleView view;
 
   /// Everyone is square: drawn on a darker card so it stands back.
   final bool settled;
+
+  /// Shows "Swipe left to archive this group" under the row.
+  final bool archiveHint;
 
   /// Who owes whom in this group, shown under the row.
   final List<PendingPayment> details;
@@ -414,6 +418,29 @@ class GroupCard extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(left: 90, top: 6),
               child: _OwesLine(p),
+            ),
+          if (archiveHint)
+            Padding(
+              key: const Key('archive-hint'),
+              padding: const EdgeInsets.only(left: 90, top: 6),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.swipe_left_rounded,
+                    size: 16,
+                    color: context.sq.greenDark,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'Swipe left to archive this group',
+                      style: text.bodySmall?.copyWith(
+                        color: context.sq.mutedInk,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
         ],
       ),

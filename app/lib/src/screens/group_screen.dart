@@ -62,7 +62,6 @@ class _GroupView extends StatefulWidget {
 }
 
 class _GroupViewState extends State<_GroupView> {
-  bool _showAll = false;
   final _settleKey = GlobalKey();
 
   void _people() => showPeopleSheet(context, detail, onAddByName: _addMember);
@@ -130,8 +129,7 @@ class _GroupViewState extends State<_GroupView> {
     final timeline = <(DateTime, Widget)>[
       for (final e in detail.expenses) (e.date, _ExpenseCard(e, detail)),
       for (final p in detail.payments) (p.date, _PaymentCard(p)),
-    ]..sort((a, b) => b.$1.compareTo(a.$1));
-    final shown = _showAll ? timeline : timeline.take(5).toList();
+    ];
 
     return Scaffold(
       body: CustomScrollView(
@@ -191,13 +189,7 @@ class _GroupViewState extends State<_GroupView> {
             padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
             sliver: SliverList.list(
               children: [
-                SectionHeader(
-                  'Recent Expenses',
-                  action: _showAll ? 'Show less' : 'See all',
-                  onAction: timeline.length > 5
-                      ? () => setState(() => _showAll = !_showAll)
-                      : null,
-                ),
+                const SectionHeader('Expenses'),
                 const SizedBox(height: 12),
                 if (timeline.isEmpty)
                   Padding(
@@ -210,7 +202,7 @@ class _GroupViewState extends State<_GroupView> {
                       ),
                     ),
                   ),
-                for (final t in shown) ...[t.$2, const SizedBox(height: 10)],
+                DatedTimeline(items: timeline, noun: 'item'),
                 if (suggestions.isNotEmpty) ...[
                   const SizedBox(height: 14),
                   SectionHeader('Settle up', key: _settleKey),

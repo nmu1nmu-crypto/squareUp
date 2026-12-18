@@ -630,21 +630,145 @@ String friendlyDate(DateTime d) {
   if (diff == 0) return 'Today';
   if (diff == 1) return 'Yesterday';
   if (diff < 7) return '$diff days ago';
-  const months = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'May',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dec',
-  ];
-  return '${d.day} ${months[d.month - 1]}';
+  return '${d.day} ${_months[d.month - 1]}';
+}
+
+const _months = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
+/// "Nov-26": the label of a collapsed month in [DatedTimeline].
+String monthLabel(DateTime d) =>
+    '${_months[d.month - 1]}-${(d.year % 100).toString().padLeft(2, '0')}';
+
+/// A newest-first list where the last 14 days show as single rows and
+/// anything older is folded into one collapsed section per month
+/// ("Nov-26  +"), opened and closed with the +/- button.
+class DatedTimeline extends StatefulWidget {
+  const DatedTimeline({
+    super.key,
+    required this.items,
+    this.gap = 10,
+    this.recentDays = 14,
+    this.noun = 'item',
+  });
+
+  /// Rows with their dates, in any order.
+  final List<(DateTime, Widget)> items;
+  final double gap;
+  final int recentDays;
+
+  /// What a row is called in a month's count, e.g. "3 expenses".
+  final String noun;
+
+  @override
+  State<DatedTimeline> createState() => _DatedTimelineState();
+}
+
+class _DatedTimelineState extends State<DatedTimeline> {
+  final _open = <(int, int)>{};
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final cutoff = DateTime(
+      now.year,
+      now.month,
+      now.day,
+    ).subtract(Duration(days: widget.recentDays - 1));
+    final sorted = [...widget.items]..sort((a, b) => b.$1.compareTo(a.$1));
+    final recent = [
+      for (final t in sorted)
+        if (!t.$1.isBefore(cutoff)) t,
+    ];
+    final months = <(int, int), List<(DateTime, Widget)>>{};
+    for (final t in sorted) {
+      if (!t.$1.isBefore(cutoff)) continue;
+      months.putIfAbsent((t.$1.year, t.$1.month), () => []).add(t);
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final t in recent) ...[t.$2, SizedBox(height: widget.gap)],
+        for (final MapEntry(key: m, value: rows) in months.entries) ...[
+          _MonthHeader(
+            label: monthLabel(DateTime(m.$1, m.$2)),
+            count: rows.length,
+            noun: widget.noun,
+            open: _open.contains(m),
+            onTap: () => setState(
+              () => _open.contains(m) ? _open.remove(m) : _open.add(m),
+            ),
+          ),
+          SizedBox(height: widget.gap),
+          if (_open.contains(m))
+            for (final t in rows) ...[t.$2, SizedBox(height: widget.gap)],
+        ],
+      ],
+    );
+  }
+}
+
+class _MonthHeader extends StatelessWidget {
+  const _MonthHeader({
+    required this.label,
+    required this.count,
+    required this.noun,
+    required this.open,
+    required this.onTap,
+  });
+  final String label;
+  final int count;
+  final String noun;
+  final bool open;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final sq = context.sq;
+    return Semantics(
+      button: true,
+      expanded: open,
+      child: SoftCard(
+        key: Key('month-$label'),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        onTap: onTap,
+        child: Row(
+          children: [
+            Expanded(child: Text(label, style: text.titleMedium)),
+            Text(
+              '$count ${count == 1 ? noun : '${noun}s'}',
+              style: text.bodySmall?.copyWith(color: sq.mutedInk),
+            ),
+            const SizedBox(width: 10),
+            Container(
+              width: 28,
+              height: 28,
+              decoration: BoxDecoration(color: sq.mint, shape: BoxShape.circle),
+              child: Icon(
+                open ? Icons.remove_rounded : Icons.add_rounded,
+                key: Key(open ? 'month-collapse' : 'month-expand'),
+                size: 18,
+                color: sq.greenDark,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// One line explaining how amounts were converted.

@@ -96,6 +96,8 @@ void main() {
         -200,
         scrollable: find.byType(Scrollable).first,
       );
+      await tester.ensureVisible(find.text('Taverna dinner'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Taverna dinner'));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('delete-expense')));

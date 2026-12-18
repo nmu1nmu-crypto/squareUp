@@ -49,61 +49,62 @@ class ActivityScreen extends StatelessWidget {
                 ),
               );
             }
-            return ListView.separated(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
-              itemCount: items.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 10),
-              itemBuilder: (context, i) {
-                final a = items[i];
-                if (a.isDeleted) return _DeletedEntry(a);
-                return SoftCard(
-                  padding: const EdgeInsets.all(14),
-                  onTap: () => context.go('/groups/${a.groupId}'),
-                  child: Row(
-                    children: [
-                      CategoryTile(a.icon, a.color, size: 46),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(a.title, style: text.titleMedium),
-                            const SizedBox(height: 2),
-                            Text(
-                              '${a.subtitle} · ${a.groupName}',
-                              style: text.bodySmall?.copyWith(
-                                color: context.sq.mutedInk,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
+            Widget row(ActivityEntry a) {
+              if (a.isDeleted) return _DeletedEntry(a);
+              return SoftCard(
+                padding: const EdgeInsets.all(14),
+                onTap: () => context.go('/groups/${a.groupId}'),
+                child: Row(
+                  children: [
+                    CategoryTile(a.icon, a.color, size: 46),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          if (a.effect != null)
-                            BalanceText(a.effect!)
-                          else
-                            Text(
-                              'not involved',
-                              style: text.labelSmall?.copyWith(
-                                color: context.sq.mutedInk,
-                              ),
-                            ),
+                          Text(a.title, style: text.titleMedium),
                           const SizedBox(height: 2),
                           Text(
-                            friendlyDate(a.date),
-                            style: text.labelSmall?.copyWith(
+                            '${a.subtitle} · ${a.groupName}',
+                            style: text.bodySmall?.copyWith(
                               color: context.sq.mutedInk,
                             ),
                           ),
                         ],
                       ),
-                    ],
-                  ),
-                );
-              },
+                    ),
+                    const SizedBox(width: 8),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        if (a.effect != null)
+                          BalanceText(a.effect!)
+                        else
+                          Text(
+                            'not involved',
+                            style: text.labelSmall?.copyWith(
+                              color: context.sq.mutedInk,
+                            ),
+                          ),
+                        const SizedBox(height: 2),
+                        Text(
+                          friendlyDate(a.date),
+                          style: text.labelSmall?.copyWith(
+                            color: context.sq.mutedInk,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              );
+            }
+
+            return ListView(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+              children: [
+                DatedTimeline(items: [for (final a in items) (a.date, row(a))]),
+              ],
             );
           },
         ),
