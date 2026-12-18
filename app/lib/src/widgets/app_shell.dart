@@ -11,6 +11,19 @@ class AppShell extends StatelessWidget {
   void _go(int index) =>
       shell.goBranch(index, initialLocation: index == shell.currentIndex);
 
+  /// On a group page the + adds to that group; elsewhere to the newest one.
+  static String _addLocation(BuildContext context) {
+    final path = GoRouter.of(context)
+        .routerDelegate
+        .currentConfiguration
+        .uri
+        .pathSegments;
+    if (path.length >= 2 && path[0] == 'groups') {
+      return '/add?group=${Uri.encodeQueryComponent(path[1])}';
+    }
+    return '/add';
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -41,7 +54,7 @@ class AppShell extends StatelessWidget {
                         child: InkWell(
                           key: const Key('nav-add'),
                           customBorder: const CircleBorder(),
-                          onTap: () => context.push('/add'),
+                          onTap: () => context.push(_addLocation(context)),
                           child: const SizedBox(
                             width: 56,
                             height: 56,

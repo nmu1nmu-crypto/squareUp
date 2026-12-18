@@ -109,4 +109,40 @@ void main() {
     expect(second, isNot(first));
     expect((await repo.inviteLink('g-greece')).toString(), second);
   });
+
+  testWidgets('padel groups have no dates chip; + adds to the open group', (
+    tester,
+  ) async {
+    final repo = await start(tester);
+    await repo.createGroup(
+      name: 'Tuesday Padel',
+      kind: GroupKind.padel,
+      currency: 'GBP',
+    );
+    await tester.tap(find.text('Groups').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tuesday Padel'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('chip-people')), findsOneWidget);
+    expect(find.byKey(const Key('chip-dates')), findsNothing);
+    expect(find.byKey(const Key('group-add-expense')), findsNothing);
+
+    // The bottom + opens Add Expense on this group, with a group dropdown.
+    await tester.tap(find.byKey(const Key('nav-add')));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('group-chip')),
+        matching: find.text('Tuesday Padel'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('group-chip')),
+        matching: find.byIcon(Icons.keyboard_arrow_down_rounded),
+      ),
+      findsOneWidget,
+    );
+  });
 }
