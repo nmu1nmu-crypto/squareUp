@@ -19,8 +19,19 @@ class GroupScreen extends StatelessWidget {
   const GroupScreen({super.key, required this.groupId});
   final String groupId;
 
-  Future<(GroupDetail, SettleView)> _load(SquaredRepository repo) async =>
-      (await repo.loadGroup(groupId), await repo.loadSettleView());
+  Future<(GroupDetail, SettleView)> _load(SquaredRepository repo) async {
+    final group = repo.loadGroup(groupId);
+    final view = repo.loadSettleView();
+    return (await group, await view);
+  }
+
+  /// What's already loaded (from Home or Groups), so the group opens
+  /// straight away instead of after a spinner.
+  (GroupDetail, SettleView)? _ready(SquaredRepository repo) {
+    final group = repo.loadedGroup(groupId);
+    final view = repo.loadedSettleView;
+    return group == null || view == null ? null : (group, view);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -29,6 +40,7 @@ class GroupScreen extends StatelessWidget {
       listenable: repo,
       builder: (context, _) => FutureBuilder<(GroupDetail, SettleView)>(
         future: _load(repo),
+        initialData: _ready(repo),
         builder: (context, snap) {
           if (!snap.hasData) {
             return Scaffold(appBar: AppBar(), body: LoadingOrError(snap));

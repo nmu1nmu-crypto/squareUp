@@ -41,7 +41,30 @@ class SquaredApp extends StatefulWidget {
   State<SquaredApp> createState() => _SquaredAppState();
 }
 
-class _SquaredAppState extends State<SquaredApp> {
+class _SquaredAppState extends State<SquaredApp> with WidgetsBindingObserver {
+  DateTime? _awaySince;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  /// Coming back to the app after a while: fetch fresh data, as friends may
+  /// have added expenses in the meantime.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) _awaySince ??= DateTime.now();
+    if (state == AppLifecycleState.resumed) {
+      final since = _awaySince;
+      _awaySince = null;
+      if (since != null &&
+          DateTime.now().difference(since) > SquaredRepository.keepFor) {
+        widget.repository.refresh();
+      }
+    }
+  }
+
   final _rootKey = GlobalKey<NavigatorState>();
   late final Appearance _appearance = widget.appearance ?? Appearance();
 
@@ -165,6 +188,7 @@ class _SquaredAppState extends State<SquaredApp> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _router.dispose();
     super.dispose();
   }

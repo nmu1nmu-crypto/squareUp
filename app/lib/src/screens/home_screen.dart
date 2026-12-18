@@ -44,8 +44,19 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<_HomeData> _load(SquaredRepository repo) async {
-    final view = await repo.loadSettleView();
-    final details = await repo.loadAllGroups();
+    final groups = repo.loadAllGroups();
+    final view = repo.loadSettleView();
+    return _data(await groups, await view);
+  }
+
+  /// Already loaded, so returning to Home shows it straight away.
+  _HomeData? _ready(SquaredRepository repo) {
+    final groups = repo.loadedAllGroups;
+    final view = repo.loadedSettleView;
+    return groups == null || view == null ? null : _data(groups, view);
+  }
+
+  _HomeData _data(List<GroupDetail> details, SettleView view) {
     return _HomeData(
       [
         for (final d in details)
@@ -64,6 +75,7 @@ class _HomeScreenState extends State<HomeScreen> {
         listenable: scope.repository,
         builder: (context, _) => FutureBuilder<_HomeData>(
           future: _load(scope.repository),
+          initialData: _ready(scope.repository),
           builder: (context, snap) {
             if (!snap.hasData) return LoadingOrError(snap);
             return _HomeBody(data: snap.data!);
