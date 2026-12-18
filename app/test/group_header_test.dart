@@ -94,7 +94,7 @@ void main() {
     final first = tester
         .widget<SelectableText>(find.byKey(const Key('invite-url')))
         .data!;
-    expect(first, startsWith('https://squareup.pages.dev/join/'));
+    expect(first, startsWith('https://squareup-split.pages.dev/join/'));
     await tester.tap(find.byKey(const Key('copy-link')));
     await tester.pumpAndSettle();
     expect(find.text('Link copied'), findsOneWidget);

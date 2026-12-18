@@ -13,12 +13,15 @@ class SignInScreen extends StatefulWidget {
 
 class _SignInScreenState extends State<SignInScreen> {
   final _email = TextEditingController();
+  final _password = TextEditingController();
   bool _busy = false;
   bool _linkSent = false;
+  bool _usePassword = false;
 
   @override
   void dispose() {
     _email.dispose();
+    _password.dispose();
     super.dispose();
   }
 
@@ -115,15 +118,45 @@ class _SignInScreenState extends State<SignInScreen> {
                   autofillHints: const [AutofillHints.email],
                   decoration: const InputDecoration(hintText: 'Email address'),
                 ),
+                if (_usePassword) ...[
+                  const SizedBox(height: 12),
+                  TextField(
+                    key: const Key('password'),
+                    controller: _password,
+                    obscureText: true,
+                    autofillHints: const [AutofillHints.password],
+                    decoration: const InputDecoration(hintText: 'Password'),
+                  ),
+                ],
                 const SizedBox(height: 12),
                 OutlinedButton(
                   onPressed: _busy
                       ? null
+                      : _usePassword
+                      ? () => _run(
+                          () => auth.signInWithPassword(
+                            _email.text,
+                            _password.text,
+                          ),
+                        )
                       : () => _run(() async {
                           await auth.sendMagicLink(_email.text);
                           setState(() => _linkSent = true);
                         }),
-                  child: const Text('Email me a sign-in link'),
+                  child: Text(
+                    _usePassword ? 'Sign in' : 'Email me a sign-in link',
+                  ),
+                ),
+                TextButton(
+                  key: const Key('toggle-password'),
+                  onPressed: _busy
+                      ? null
+                      : () => setState(() => _usePassword = !_usePassword),
+                  child: Text(
+                    _usePassword
+                        ? 'Email me a link instead'
+                        : 'Sign in with a password',
+                  ),
                 ),
               ],
             ],

@@ -103,3 +103,8 @@ to be public, so not secrets): `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`.
   `ios-testflight.yml` and run it by hand.
 - Apple: covered by the existing developer membership.
 - Google Play: US$25 once.
+
+## Going live on the stores
+
+See [STORE_SUBMISSION.md](STORE_SUBMISSION.md) for the website, review
+account, privacy answers and listing text.
