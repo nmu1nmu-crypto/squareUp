@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config.dart';
 
+import 'booking.dart';
 import 'models.dart';
 import 'repository.dart';
 import 'settle_view.dart';
@@ -435,7 +436,8 @@ class SupabaseRepository extends SquaredRepository {
         .from('expenses')
         .select(
           'id, description, notes, category_id, currency, amount_minor, '
-          'expense_date, receipts(storage_path), '
+          'expense_date, venue_name, venue_address, venue_lat, venue_lng, '
+          'booking_date, booking_start, booking_end, receipts(storage_path), '
           'expense_payers(member_id, amount_minor), '
           'expense_splits(member_id, owed_minor)',
         )
@@ -515,6 +517,17 @@ class SupabaseRepository extends SquaredRepository {
               myCost: sumFor(splits, 'owed_minor', me?.id),
               notes: e['notes'] as String?,
               receipt: receipts[receiptPath(e)],
+              venue: Venue.fromJson({
+                'name': e['venue_name'],
+                'address': e['venue_address'],
+                'lat': e['venue_lat'],
+                'lng': e['venue_lng'],
+              }),
+              booking: BookingSlot.fromColumns(
+                e['booking_date'],
+                e['booking_start'],
+                e['booking_end'],
+              ),
             );
           }(),
       ],
@@ -547,6 +560,17 @@ class SupabaseRepository extends SquaredRepository {
           'currency': e.currency,
           'amount_minor': e.amountMinor,
           'split_method': e.method.name,
+          if (e.venue case final v?) ...{
+            'venue_name': v.name,
+            'venue_address': v.address,
+            'venue_lat': v.lat,
+            'venue_lng': v.lng,
+          },
+          if (e.booking case final b?) ...{
+            'booking_date': b.isoDate,
+            'booking_start': BookingSlot.formatTime(b.start),
+            'booking_end': BookingSlot.formatTime(b.end),
+          },
           'payers': [
             for (final p in e.paid.entries)
               {'member_id': p.key, 'amount_minor': p.value},

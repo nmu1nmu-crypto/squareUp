@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:squared_core/squared_core.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../app_scope.dart';
 import '../data/expense_icons.dart';
@@ -713,6 +714,31 @@ class _ExpenseCard extends StatelessWidget {
                   'Paid by ${e.iPaid ? 'You' : e.paidBy} • $people',
                   style: text.bodySmall?.copyWith(color: context.sq.mutedInk),
                 ),
+                if (bookingLine(e) case final line?)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.place_rounded,
+                          size: 14,
+                          color: context.sq.green,
+                        ),
+                        const SizedBox(width: 3),
+                        Flexible(
+                          child: Text(
+                            line,
+                            key: Key('booking-line-${e.id}'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: text.bodySmall?.copyWith(
+                              color: context.sq.mutedInk,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
               ],
             ),
           ),
@@ -798,6 +824,58 @@ class _ExpenseCard extends StatelessWidget {
                     BalanceText(e.myShare, signed: false),
                   ],
                 ),
+              if (e.venue != null || e.booking != null) ...[
+                const SizedBox(height: 16),
+                Text('Booking', style: text.titleSmall),
+                const SizedBox(height: 4),
+                if (e.venue case final v?)
+                  Row(
+                    children: [
+                      Icon(Icons.place_rounded, color: context.sq.green),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(v.name, style: text.bodyLarge),
+                            if (v.address != null)
+                              Text(
+                                v.address!,
+                                style: text.bodySmall?.copyWith(
+                                  color: context.sq.mutedInk,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => launchUrl(
+                          v.mapsUri(
+                            apple:
+                                Theme.of(context).platform ==
+                                TargetPlatform.iOS,
+                          ),
+                          mode: LaunchMode.externalApplication,
+                        ),
+                        child: const Text('Map'),
+                      ),
+                    ],
+                  ),
+                if (e.booking case final b?)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.schedule_rounded,
+                          color: context.sq.mutedInk,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(b.label, style: text.bodyMedium),
+                      ],
+                    ),
+                  ),
+              ],
               if (e.notes != null && e.notes!.trim().isNotEmpty) ...[
                 const SizedBox(height: 16),
                 Text('Notes', style: text.titleSmall),
@@ -917,4 +995,13 @@ class _NameDialogState extends State<_NameDialog> {
       ],
     );
   }
+}
+
+/// "Rocket Padel · 20/12/2027 10:30 - 12:30" under a booking in the list.
+String? bookingLine(ExpenseItem e) {
+  final parts = [
+    ?e.venue?.name,
+    if (e.booking case final b?) '${b.dateText} ${b.timeText}',
+  ];
+  return parts.isEmpty ? null : parts.join(' · ');
 }

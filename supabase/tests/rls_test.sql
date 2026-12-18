@@ -417,3 +417,46 @@ select test.fails($$insert into public.payments (group_id, from_member_id, to_me
           (select v from test.ids where k='alice_m'), 'EUR', 100, 'GBP')$$,
   'paid currency, amount and rate go together');
 reset role;
+
+-- ---------------------------------------------------------------- Padel bookings
+select test.as_user('00000000-0000-0000-0000-00000000000a');
+with g as (insert into public.groups (name, kind) values ('Sunday Padel', 'padel') returning id)
+insert into test.ids select 'padel', id from g;
+insert into test.ids
+select 'padel_alice', id from public.group_members
+where group_id = (select v from test.ids where k='padel') and user_id = auth.uid();
+insert into test.ids select 'court', public.save_expense(jsonb_build_object(
+  'group_id', (select v from test.ids where k='padel'),
+  'description', 'Court booking', 'currency', 'GBP', 'amount_minor', 3000,
+  'venue_name', 'Rocket Padel Battersea', 'venue_address', 'Battersea, London',
+  'venue_lat', 51.4769, 'venue_lng', -0.1488,
+  'booking_date', '2027-12-20', 'booking_start', '10:30', 'booking_end', '12:30',
+  'payers', jsonb_build_array(jsonb_build_object('member_id', (select v from test.ids where k='padel_alice'), 'amount_minor', 3000)),
+  'splits', jsonb_build_array(jsonb_build_object('member_id', (select v from test.ids where k='padel_alice'), 'owed_minor', 3000))));
+select test.ok((select venue_name = 'Rocket Padel Battersea' and booking_date = '2027-12-20'
+                       and booking_start = '10:30' and booking_end = '12:30'
+                from public.expenses where id = (select v from test.ids where k='court')),
+  'a booking keeps its venue and time slot');
+select public.save_expense(jsonb_build_object(
+  'id', (select v from test.ids where k='court'),
+  'description', 'Court booking', 'amount_minor', 3000, 'venue_name', '  ',
+  'payers', jsonb_build_array(jsonb_build_object('member_id', (select v from test.ids where k='padel_alice'), 'amount_minor', 3000)),
+  'splits', jsonb_build_array(jsonb_build_object('member_id', (select v from test.ids where k='padel_alice'), 'owed_minor', 3000))));
+select test.ok((select venue_name is null and booking_date is null
+                from public.expenses where id = (select v from test.ids where k='court')),
+  'editing without booking fields clears them (blank venue counts as none)');
+select test.fails($$update public.expenses set venue_name = 'Club', venue_lat = 51.5
+  where id = (select v from test.ids where k='court')$$, 'a map pin needs both coordinates');
+select test.fails($$update public.expenses set booking_date = '2027-12-20', booking_start = '10:30'
+  where id = (select v from test.ids where k='court')$$, 'a time slot needs a start and an end');
+select test.fails($$update public.expenses set booking_start = '10:30', booking_end = '12:00'
+  where id = (select v from test.ids where k='court')$$, 'a time slot needs a date');
+update public.expenses set venue_name = 'Padel Social Club'
+  where id = (select v from test.ids where k='court');
+select test.as_user('00000000-0000-0000-0000-00000000000d');
+select test.ok((select count(*) from public.expenses where venue_name is not null) = 0,
+  'outsiders cannot see booking venues');
+update public.expenses set venue_name = 'Pwned' where id = (select v from test.ids where k='court');
+reset role;
+select test.ok((select venue_name from public.expenses where id = (select v from test.ids where k='court'))
+  = 'Padel Social Club', 'outsiders cannot change a booking venue');

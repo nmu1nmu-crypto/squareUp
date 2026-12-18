@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:squared_core/squared_core.dart';
 
 import '../config.dart';
+import 'booking.dart';
 
 /// A person in a group. [userId] is null for placeholders (friends who are
 /// not on squareUp yet).
@@ -128,6 +129,8 @@ class ExpenseItem {
     this.peopleCount = 0,
     this.notes,
     this.receipt,
+    this.venue,
+    this.booking,
     int? myCost,
   }) : myCost = myCost ?? 0;
 
@@ -151,6 +154,10 @@ class ExpenseItem {
   final int myCost;
   final String? notes;
   final ImageProvider? receipt;
+
+  /// Padel court bookings: where and when.
+  final Venue? venue;
+  final BookingSlot? booking;
 }
 
 class PaymentItem {
@@ -211,6 +218,8 @@ class NewExpense {
     this.notes,
     this.inputs = const {},
     this.receipt,
+    this.venue,
+    this.booking,
   });
 
   final String groupId;
@@ -229,6 +238,10 @@ class NewExpense {
 
   /// Receipt photo (JPEG bytes), uploaded with the expense.
   final Uint8List? receipt;
+
+  /// Padel court bookings: where and when.
+  final Venue? venue;
+  final BookingSlot? booking;
 }
 
 /// A line in the Activity tab.

@@ -113,7 +113,7 @@ abstract class SquaredRepository extends ChangeNotifier {
             color: c.color,
             amount: e.amount,
             effect: e.myShare.isZero ? null : e.myShare,
-            search: '${c.name} ${e.notes ?? ''}',
+            search: '${c.name} ${e.notes ?? ''} ${e.venue?.name ?? ''}',
           ),
         );
       }
