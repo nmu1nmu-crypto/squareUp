@@ -98,15 +98,15 @@ Setup, once:
    download `AuthKey_XXXXXXXXXX.p8` (it can only be downloaded once) and note
    its Key ID. (The TestFlight workflow turns on the Push Notifications
    capability for the app by itself.)
-2. Supabase > Edge Functions > Secrets: `APNS_KEY_ID`, `APNS_TEAM_ID`,
-   `APNS_PRIVATE_KEY` (the whole .p8 file, including the BEGIN/END lines) and
-   `PUSH_WEBHOOK_SECRET` (any long random string).
+2. Supabase > Edge Functions > Secrets: `APNS_KEY_ID`, `APNS_TEAM_ID` and
+   `APNS_PRIVATE_KEY` (the whole .p8 file, including the BEGIN/END lines).
 3. Deploy: `supabase functions deploy send-push --no-verify-jwt`
-4. Tell the database where to send, in the SQL editor:
+4. Tell the database where to send, in the SQL editor (send-push reads the
+   same webhook secret back from Vault, so it's only set here):
 
 ```sql
 select vault.create_secret('https://<project-ref>.supabase.co/functions/v1/send-push', 'push_function_url');
-select vault.create_secret('<same value as PUSH_WEBHOOK_SECRET>', 'push_webhook_secret');
+select vault.create_secret(encode(gen_random_bytes(32), 'hex'), 'push_webhook_secret');
 ```
 
 Until step 4 nothing is sent and nothing breaks. TestFlight and App Store

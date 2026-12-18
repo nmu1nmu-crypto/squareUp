@@ -8,7 +8,8 @@
 // as the app icon badge. Android phones are skipped until FCM is set up.
 //
 // Secrets (Supabase > Edge Functions > Secrets):
-//   PUSH_WEBHOOK_SECRET  same value as Vault secret push_webhook_secret
+//   PUSH_WEBHOOK_SECRET  optional; by default the Vault secret
+//                        push_webhook_secret is read through the database
 //   APNS_KEY_ID          10-character Key ID of the APNs key
 //   APNS_TEAM_ID         10-character Apple team ID
 //   APNS_PRIVATE_KEY     contents of the AuthKey_XXXXXXXXXX.p8 file
@@ -16,7 +17,7 @@
 //   APNS_SANDBOX         optional, "true" for Xcode debug builds
 // See supabase/README.md "Push notifications".
 
-import { createClient } from "jsr:@supabase/supabase-js@2";
+import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 
 type Target = {
   token: string;
@@ -32,7 +33,11 @@ type Target = {
 };
 
 Deno.serve(async (req) => {
-  const secret = Deno.env.get("PUSH_WEBHOOK_SECRET");
+  const db = createClient(
+    Deno.env.get("SUPABASE_URL")!,
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+  );
+  const secret = await webhookSecret(db);
   if (!secret || req.headers.get("x-push-secret") !== secret) {
     return new Response("Forbidden", { status: 403 });
   }
@@ -44,10 +49,6 @@ Deno.serve(async (req) => {
     return new Response("Expected {activity_id}", { status: 400 });
   }
 
-  const db = createClient(
-    Deno.env.get("SUPABASE_URL")!,
-    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
-  );
   const { data, error } = await db.rpc("push_targets", {
     p_activity: activityId,
   });
@@ -73,6 +74,18 @@ Deno.serve(async (req) => {
     failed: failed.length,
   });
 });
+
+/** The shared secret the trigger sends: from the env, else from Vault. */
+let cachedSecret: string | undefined;
+// deno-lint-ignore no-explicit-any
+async function webhookSecret(db: SupabaseClient<any>) {
+  const fromEnv = Deno.env.get("PUSH_WEBHOOK_SECRET");
+  if (fromEnv) return fromEnv;
+  if (cachedSecret) return cachedSecret;
+  const { data } = await db.rpc("push_webhook_secret") as { data: unknown };
+  if (typeof data === "string" && data.length >= 16) cachedSecret = data;
+  return cachedSecret;
+}
 
 /** The notification: group name as the title, "Sam added Balls (£12.50)". */
 export function payload(t: Target) {
