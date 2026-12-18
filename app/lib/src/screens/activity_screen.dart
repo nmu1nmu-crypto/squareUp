@@ -55,6 +55,7 @@ class ActivityScreen extends StatelessWidget {
               separatorBuilder: (_, _) => const SizedBox(height: 10),
               itemBuilder: (context, i) {
                 final a = items[i];
+                if (a.isDeleted) return _DeletedEntry(a);
                 return SoftCard(
                   padding: const EdgeInsets.all(14),
                   onTap: () => context.go('/groups/${a.groupId}'),
@@ -106,6 +107,163 @@ class ActivityScreen extends StatelessWidget {
             );
           },
         ),
+      ),
+    );
+  }
+}
+
+/// A deleted expense: crossed out and faded, counted nowhere. Hover (or long
+/// press) shows who deleted it; tapping opens the details.
+class _DeletedEntry extends StatelessWidget {
+  const _DeletedEntry(this.a);
+  final ActivityEntry a;
+
+  String get _who => a.deletedBy == 'You' ? 'you' : (a.deletedBy ?? 'someone');
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final muted = context.sq.mutedInk;
+    final struck = TextDecoration.lineThrough;
+    return Tooltip(
+      message: 'Deleted by $_who · ${friendlyDate(a.deletedAt!)}',
+      child: SoftCard(
+        key: Key('deleted-${a.title}'),
+        padding: const EdgeInsets.all(14),
+        onTap: () => _showDetails(context),
+        child: Row(
+          children: [
+            Opacity(
+              opacity: 0.45,
+              child: CategoryTile(a.icon, a.color, size: 46),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    a.title,
+                    style: text.titleMedium?.copyWith(
+                      color: muted,
+                      decoration: struck,
+                      decorationColor: muted,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${a.subtitle} · ${a.groupName}',
+                    style: text.bodySmall?.copyWith(
+                      color: muted,
+                      decoration: struck,
+                      decorationColor: muted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                _DeletedTag(),
+                const SizedBox(height: 4),
+                Text(
+                  friendlyDate(a.date),
+                  style: text.labelSmall?.copyWith(color: muted),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showDetails(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final muted = context.sq.mutedInk;
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Opacity(
+                    opacity: 0.45,
+                    child: CategoryTile(a.icon, a.color, size: 52),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Text(
+                      a.title,
+                      style: text.titleLarge?.copyWith(
+                        decoration: TextDecoration.lineThrough,
+                      ),
+                    ),
+                  ),
+                  if (a.amount != null)
+                    Text(
+                      a.amount!.format(),
+                      style: text.titleLarge?.copyWith(
+                        color: muted,
+                        decoration: TextDecoration.lineThrough,
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Icon(
+                    Icons.delete_outline_rounded,
+                    size: 20,
+                    color: context.sq.owe,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Deleted by $_who · '
+                      '${friendlyDate(a.deletedAt!)}',
+                      key: const Key('deleted-by'),
+                      style: text.titleSmall?.copyWith(color: context.sq.owe),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                '${a.subtitle} in ${a.groupName}. It no longer counts '
+                "towards anyone's balance.",
+                style: text.bodyMedium?.copyWith(color: muted),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DeletedTag extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final owe = context.sq.owe;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: owe.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        'Deleted',
+        style: Theme.of(context).textTheme.labelSmall
+            ?.copyWith(color: owe, fontWeight: FontWeight.w700),
       ),
     );
   }

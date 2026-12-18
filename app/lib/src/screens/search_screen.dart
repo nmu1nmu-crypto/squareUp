@@ -23,7 +23,12 @@ class _SearchScreenState extends State<SearchScreen> {
     super.didChangeDependencies();
     if (_all == null) {
       AppScope.of(context).repository.loadActivity().then((a) {
-        if (mounted) setState(() => _all = a);
+        // Deleted expenses only show in Activity, not in search.
+        final live = [
+          for (final e in a)
+            if (!e.isDeleted) e,
+        ];
+        if (mounted) setState(() => _all = live);
       });
     }
   }

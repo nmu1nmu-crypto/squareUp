@@ -818,11 +818,65 @@ class _ExpenseCard extends StatelessWidget {
                   ),
                 ),
               ],
+              if (e.addedByMe) ...[
+                const SizedBox(height: 20),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    key: const Key('delete-expense'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: context.sq.owe,
+                    ),
+                    icon: const Icon(Icons.delete_outline_rounded),
+                    label: const Text('Delete expense'),
+                    onPressed: () => _delete(context),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
       ),
     );
+  }
+
+  /// Only offered to the person who added the expense (the database checks
+  /// this too). The expense stays in Activity, crossed out.
+  Future<void> _delete(BuildContext sheetContext) async {
+    final repo = AppScope.of(sheetContext).repository;
+    final messenger = ScaffoldMessenger.of(sheetContext);
+    final sure = await showDialog<bool>(
+      context: sheetContext,
+      builder: (context) => AlertDialog(
+        title: Text('Delete "${e.description}"?'),
+        content: const Text(
+          "It will no longer count towards anyone's balance. Everyone in the "
+          'group will still see it crossed out in Activity, with your name.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            key: const Key('confirm-delete-expense'),
+            style: TextButton.styleFrom(foregroundColor: context.sq.owe),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (sure != true || !sheetContext.mounted) return;
+    Navigator.pop(sheetContext);
+    try {
+      await repo.deleteExpense(detail.summary.id, e.id);
+      messenger.showSnackBar(
+        SnackBar(content: Text('Deleted "${e.description}"')),
+      );
+    } catch (err) {
+      messenger.showSnackBar(SnackBar(content: Text('Could not delete: $err')));
+    }
   }
 }
 

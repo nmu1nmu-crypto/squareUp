@@ -337,6 +337,9 @@ class SupabaseRepository extends SquaredRepository {
     return groups;
   }
 
+  static DateTime? _timestamp(Object? v) =>
+      v == null ? null : DateTime.parse(v as String).toLocal();
+
   static DateTime? _date(Object? v) =>
       v is String ? DateTime.tryParse(v) : null;
 
@@ -435,12 +438,12 @@ class SupabaseRepository extends SquaredRepository {
         .from('expenses')
         .select(
           'id, description, notes, category_id, currency, amount_minor, '
-          'expense_date, receipts(storage_path), '
+          'expense_date, created_by, deleted_at, deleted_by, '
+          'receipts(storage_path), '
           'expense_payers(member_id, amount_minor), '
           'expense_splits(member_id, owed_minor)',
         )
         .eq('group_id', groupId)
-        .isFilter('deleted_at', null)
         .order('expense_date', ascending: false)
         .order('created_at', ascending: false)
         .limit(200);
@@ -473,6 +476,44 @@ class SupabaseRepository extends SquaredRepository {
         .where((r) => r['member_id'] == memberId)
         .fold(0, (a, r) => a + (r[key] as num).toInt());
 
+    String? personName(String? userId) {
+      if (userId == null) return null;
+      if (userId == _uid) return 'You';
+      return members.where((m) => m.userId == userId).firstOrNull?.name ??
+          'Someone';
+    }
+
+    ExpenseItem expenseItem(Map e) {
+      final payers = e['expense_payers'] as List;
+      final splits = e['expense_splits'] as List;
+      final currency = e['currency'] as String;
+      return ExpenseItem(
+        id: e['id'] as String,
+        description: e['description'] as String,
+        categoryId: e['category_id'] as String,
+        amount: Money((e['amount_minor'] as num).toInt(), currency),
+        date: DateTime.parse(e['expense_date'] as String),
+        paidBy: payers
+            .map((p) => byId(p['member_id'] as String).name)
+            .join(' and '),
+        iPaid: payers.any((p) => p['member_id'] == me?.id),
+        myShare: Money(
+          sumFor(payers, 'amount_minor', me?.id) -
+              sumFor(splits, 'owed_minor', me?.id),
+          currency,
+        ),
+        peopleCount: splits.length,
+        myCost: sumFor(splits, 'owed_minor', me?.id),
+        notes: e['notes'] as String?,
+        receipt: receipts[receiptPath(e)],
+        addedByMe: e['created_by'] == _uid,
+        deletedAt: _timestamp(e['deleted_at']),
+        deletedBy: e['deleted_at'] == null
+            ? null
+            : personName(e['deleted_by'] as String?) ?? 'Someone',
+      );
+    }
+
     return GroupDetail(
       summary: GroupSummary(
         id: groupId,
@@ -492,31 +533,11 @@ class SupabaseRepository extends SquaredRepository {
       defaultCurrency: group['default_currency'] as String,
       expenses: [
         for (final e in expenseRows)
-          () {
-            final payers = e['expense_payers'] as List;
-            final splits = e['expense_splits'] as List;
-            final currency = e['currency'] as String;
-            return ExpenseItem(
-              id: e['id'] as String,
-              description: e['description'] as String,
-              categoryId: e['category_id'] as String,
-              amount: Money((e['amount_minor'] as num).toInt(), currency),
-              date: DateTime.parse(e['expense_date'] as String),
-              paidBy: payers
-                  .map((p) => byId(p['member_id'] as String).name)
-                  .join(' and '),
-              iPaid: payers.any((p) => p['member_id'] == me?.id),
-              myShare: Money(
-                sumFor(payers, 'amount_minor', me?.id) -
-                    sumFor(splits, 'owed_minor', me?.id),
-                currency,
-              ),
-              peopleCount: splits.length,
-              myCost: sumFor(splits, 'owed_minor', me?.id),
-              notes: e['notes'] as String?,
-              receipt: receipts[receiptPath(e)],
-            );
-          }(),
+          if (e['deleted_at'] == null) expenseItem(e),
+      ],
+      deletedExpenses: [
+        for (final e in expenseRows)
+          if (e['deleted_at'] != null) expenseItem(e),
       ],
       payments: [
         for (final p in paymentRows)
@@ -576,6 +597,22 @@ class SupabaseRepository extends SquaredRepository {
         'storage_path': path,
         'created_by': _uid,
       });
+    }
+    notifyListeners();
+  }
+
+  @override
+  Future<void> deleteExpense(String groupId, String expenseId) async {
+    // deleted_by is filled in by the database, which also checks that I am
+    // the person who added the expense.
+    final rows = await _db
+        .from('expenses')
+        .update({'deleted_at': DateTime.now().toUtc().toIso8601String()})
+        .eq('id', expenseId)
+        .eq('created_by', _uid)
+        .select('id');
+    if (rows.isEmpty) {
+      throw StateError('Only the person who added this expense can delete it.');
     }
     notifyListeners();
   }
