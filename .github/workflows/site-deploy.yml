@@ -1,0 +1,70 @@
+# Publishes site/ (privacy policy, terms, support and account-deletion pages)
+# to the free Cloudflare Pages project "squareup-split" at https://squareup-split.pages.dev.
+# The App Store and Google Play listings link to these pages.
+#
+# Needs repository secrets CLOUDFLARE_API_TOKEN (permission: Cloudflare Pages
+# Edit) and CLOUDFLARE_ACCOUNT_ID, and the repository variable SUPPORT_EMAIL
+# (the public contact address shown on the pages). See docs/RELEASING.md.
+name: Deploy website
+
+on:
+  push:
+    branches: [main]
+    paths: [site/**, .github/workflows/site-deploy.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-deploy
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fill in the support email
+        env:
+          SUPPORT_EMAIL: ${{ vars.SUPPORT_EMAIL }}
+        run: |
+          if [ -z "$SUPPORT_EMAIL" ]; then
+            echo "::error::Set the repository variable SUPPORT_EMAIL first (Settings > Secrets and variables > Actions > Variables)."
+            exit 1
+          fi
+          find site -name '*.html' -exec sed -i "s|{{SUPPORT_EMAIL}}|${SUPPORT_EMAIL}|g" {} +
+
+      # Invite page and the files that make invite links open the app
+      # (iOS universal links, Android app links). See docs/INVITE_LINKS.md.
+      - name: Fill in the app link IDs and keys
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          PLAY_SIGNING_SHA256: ${{ vars.PLAY_SIGNING_SHA256 }}
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+          APP_STORE_URL: ${{ vars.APP_STORE_URL }}
+        run: bash site/fill-app-links.sh
+
+      - name: Create the Pages project if it is missing
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          # Fails harmlessly when the project already exists.
+          npx --yes wrangler@4 pages project create squareup-split --production-branch main || true
+
+      - name: Deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          npx --yes wrangler@4 pages deploy site --project-name squareup-split --branch main
+          # Cloudflare adds a suffix to the name if squareup-split.pages.dev
+          # was already taken. Invite links only work if this matches the
+          # app's host (repository variable INVITE_HOST, default
+          # squareup-split.pages.dev).
+          npx --yes wrangler@4 pages project list | grep squareup-split || true

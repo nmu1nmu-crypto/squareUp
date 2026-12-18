@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../config.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 
@@ -80,6 +82,15 @@ class HelpScreen extends StatelessWidget {
               ],
             ),
           ),
+          const SizedBox(height: 16),
+          SoftCard(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: _LinkRow(
+              icon: Icons.mail_outline_rounded,
+              title: 'Contact support',
+              url: AppConfig.supportUrl,
+            ),
+          ),
         ],
       ),
     );
@@ -158,8 +169,50 @@ class PrivacyScreen extends StatelessWidget {
               ],
             ),
           ),
+          const SizedBox(height: 16),
+          SoftCard(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Column(
+              children: [
+                _LinkRow(
+                  key: const Key('privacy-policy-link'),
+                  icon: Icons.description_outlined,
+                  title: 'Privacy policy',
+                  url: AppConfig.privacyPolicyUrl,
+                ),
+                _LinkRow(
+                  icon: Icons.gavel_rounded,
+                  title: 'Terms of use',
+                  url: AppConfig.termsUrl,
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );
   }
+}
+
+/// A row that opens one of squareUp's web pages in the browser.
+class _LinkRow extends StatelessWidget {
+  const _LinkRow({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.url,
+  });
+
+  final IconData icon;
+  final String title;
+  final String url;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    leading: Icon(icon, color: context.sq.green),
+    title: Text(title),
+    trailing: const Icon(Icons.open_in_new_rounded, size: 18),
+    onTap: () =>
+        launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
+  );
 }

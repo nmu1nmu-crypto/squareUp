@@ -11,7 +11,7 @@ class AppConfig {
   );
 
   /// Host invite links point at: our own free Cloudflare Pages site
-  /// (web/invite, published by .github/workflows/invite-site.yml) until
+  /// (site/, published by .github/workflows/site-deploy.yml) until
   /// squareUp has a domain. iOS (Runner.entitlements) and Android
   /// (build.gradle.kts) must name the same host so links open the app.
   static const inviteHost = String.fromEnvironment(
@@ -19,6 +19,13 @@ class AppConfig {
     defaultValue: 'squareup-split.pages.dev',
   );
   static const inviteBaseUrl = 'https://$inviteHost';
+
+  /// Public pages the App Store and Google Play require: the privacy policy,
+  /// the terms, a support page and a web page for deleting an account. They
+  /// live in site/ in this repository and are served from [inviteBaseUrl].
+  static const privacyPolicyUrl = '$inviteBaseUrl/privacy';
+  static const termsUrl = '$inviteBaseUrl/terms';
+  static const supportUrl = '$inviteBaseUrl/support';
 
   /// Where magic links and OAuth send people back to. Must also be listed in
   /// Supabase > Authentication > URL configuration > Redirect URLs.
