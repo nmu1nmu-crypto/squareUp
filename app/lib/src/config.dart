@@ -17,6 +17,13 @@ class AppConfig {
     defaultValue: 'https://squareup.pages.dev',
   );
 
+  /// Public pages the App Store and Google Play require: the privacy policy,
+  /// the terms, a support page and a web page for deleting an account. They
+  /// live in site/ in this repository and are served from [inviteBaseUrl].
+  static const privacyPolicyUrl = '$inviteBaseUrl/privacy';
+  static const termsUrl = '$inviteBaseUrl/terms';
+  static const supportUrl = '$inviteBaseUrl/support';
+
   /// Where magic links and OAuth send people back to. Must also be listed in
   /// Supabase > Authentication > URL configuration > Redirect URLs.
   static const authRedirectUrl = String.fromEnvironment(

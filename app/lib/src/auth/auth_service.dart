@@ -31,6 +31,10 @@ abstract class AuthService extends ChangeNotifier {
 
   /// Sends a one-tap sign-in link by email.
   Future<void> sendMagicLink(String email);
+
+  /// Email and password, for accounts made with a password (such as the
+  /// App Store and Google Play review account).
+  Future<void> signInWithPassword(String email, String password);
   Future<void> signOut();
 
   /// Signs out this phone and every other device signed in to the account.
@@ -61,6 +65,9 @@ class DemoAuthService extends AuthService {
   Future<void> signInWithGoogle() async => enterDemo();
   @override
   Future<void> sendMagicLink(String email) async => enterDemo();
+  @override
+  Future<void> signInWithPassword(String email, String password) async =>
+      enterDemo();
   @override
   Future<void> signOut() async {
     _signedIn = false;
@@ -168,6 +175,10 @@ class SupabaseAuthService extends AuthService {
       ),
     },
   );
+
+  @override
+  Future<void> signInWithPassword(String email, String password) =>
+      _client.auth.signInWithPassword(email: email.trim(), password: password);
 
   @override
   Future<void> signOut() => _client.auth.signOut();
