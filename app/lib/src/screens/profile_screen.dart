@@ -5,6 +5,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:squared_core/squared_core.dart';
 
 import '../app_scope.dart';
+import '../appearance.dart';
 import '../data/local_prefs.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
@@ -99,15 +100,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Future<(MyProfile, UserSettings)> _load(SquaredRepository repo) async =>
       (await repo.loadProfile(), await repo.loadSettings());
 
-  Future<void> _editName(String current) async {
-    final name = await showDialog<String>(
-      context: context,
-      builder: (_) => _EditNameDialog(current),
-    );
-    if (name == null || name.trim().isEmpty || !mounted) return;
-    await AppScope.of(context).repository.updateMyName(name.trim());
-  }
-
   Future<void> _changePhoto() async {
     final photo = await pickPhoto(context);
     if (photo == null || !mounted) return;
@@ -158,7 +150,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
           TextButton(
             key: const Key('confirm-delete'),
-            style: TextButton.styleFrom(foregroundColor: SquaredColors.owe),
+            style: TextButton.styleFrom(foregroundColor: context.sq.owe),
             onPressed: () => Navigator.pop(context, true),
             child: const Text('Delete account'),
           ),
@@ -182,7 +174,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget build(BuildContext context) {
     final scope = AppScope.of(context);
     final text = Theme.of(context).textTheme;
-    const muted = SquaredColors.mutedInk;
+    final muted = context.sq.mutedInk;
 
     return Scaffold(
       appBar: AppBar(
@@ -220,16 +212,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                     Member(id: 'me', name: me.name, isMe: true),
                                     radius: 32,
                                   ),
-                            const Positioned(
+                            Positioned(
                               right: -4,
                               bottom: -4,
                               child: CircleAvatar(
                                 radius: 13,
-                                backgroundColor: Colors.white,
+                                backgroundColor: context.sq.card,
                                 child: Icon(
                                   Icons.photo_camera_rounded,
                                   size: 15,
-                                  color: SquaredColors.ink,
+                                  color: context.sq.ink,
                                 ),
                               ),
                             ),
@@ -255,10 +247,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           ],
                         ),
                       ),
-                      TextButton(
-                        key: const Key('edit-name'),
-                        onPressed: () => _editName(me.name),
-                        child: const Text('Edit'),
+                      IconButton(
+                        key: const Key('open-account'),
+                        tooltip: 'Account settings',
+                        onPressed: () => context.push('/account'),
+                        icon: const Icon(Icons.chevron_right_rounded),
                       ),
                     ],
                   ),
@@ -266,6 +259,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 const _Section('Preferences'),
                 _Group(
                   children: [
+                    ListTile(
+                      key: const Key('account-settings'),
+                      leading: const _RowIcon(Icons.person_outline_rounded),
+                      title: const Text('Account settings'),
+                      subtitle: const Text(
+                        'Email, phone, time zone, language, blocklist',
+                      ),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => context.push('/account'),
+                    ),
+                    const _AppearanceRow(),
                     ListTile(
                       key: const Key('settle-currency'),
                       leading: const _RowIcon(Icons.currency_exchange_rounded),
@@ -276,7 +280,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             : currencyLabel(s.settleCurrency),
                       ),
                       trailing: const Icon(Icons.chevron_right_rounded),
-                      onTap: () => _pickCurrency(context, s),
+                      onTap: () => pickSettleCurrency(context, s),
                     ),
                     ListTile(
                       leading: const _RowIcon(Icons.bar_chart_rounded),
@@ -304,7 +308,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             ? 'Ask for Face ID or your passcode when opening squareUp'
                             : 'Set up Face ID or a passcode on this phone first',
                       ),
-                      activeThumbColor: SquaredColors.green,
+                      activeThumbColor: context.sq.green,
                       value: _lock ?? false,
                       onChanged: _lockAvailable ? _toggleLock : null,
                     ),
@@ -317,13 +321,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                     ListTile(
                       key: const Key('delete-account'),
-                      leading: const _RowIcon(
+                      leading: _RowIcon(
                         Icons.delete_outline_rounded,
-                        color: SquaredColors.owe,
+                        color: context.sq.owe,
                       ),
                       title: Text(
                         'Delete account',
-                        style: TextStyle(color: SquaredColors.owe),
+                        style: TextStyle(color: context.sq.owe),
                       ),
                       onTap: _deleteAccount,
                     ),
@@ -367,64 +371,65 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ),
     );
   }
+}
 
-  Future<void> _pickCurrency(BuildContext context, UserSettings current) async {
-    final repo = AppScope.of(context).repository;
-    final rates = await repo.loadRates();
-    final device = currencyForCountry(
-      WidgetsBinding.instance.platformDispatcher.locale.countryCode,
-    );
-    final codes =
-        {
-          ...currencyNames.keys,
-          ...countryCurrency.values,
-          ...?rates?.currencies,
-        }.where((c) => rates == null || rates.supports(c)).toList()..sort((
-          a,
-          b,
-        ) {
-          // Most likely picks first, then named currencies, then the rest.
-          final popular = [device, current.settleCurrency, 'GBP', 'EUR', 'USD'];
-          int rank(String c) => popular.contains(c)
-              ? popular.indexOf(c)
-              : (currencyNames.containsKey(c) ? 10 : 20);
-          final r = rank(a) - rank(b);
-          return r != 0 ? r : a.compareTo(b);
-        });
-    if (!context.mounted) return;
+/// Lets the person pick the currency balances are shown and settled in.
+Future<void> pickSettleCurrency(
+  BuildContext context,
+  UserSettings current,
+) async {
+  final repo = AppScope.of(context).repository;
+  final rates = await repo.loadRates();
+  final device = currencyForCountry(
+    WidgetsBinding.instance.platformDispatcher.locale.countryCode,
+  );
+  final codes =
+      {
+        ...currencyNames.keys,
+        ...countryCurrency.values,
+        ...?rates?.currencies,
+      }.where((c) => rates == null || rates.supports(c)).toList()..sort((a, b) {
+        // Most likely picks first, then named currencies, then the rest.
+        final popular = [device, current.settleCurrency, 'GBP', 'EUR', 'USD'];
+        int rank(String c) => popular.contains(c)
+            ? popular.indexOf(c)
+            : (currencyNames.containsKey(c) ? 10 : 20);
+        final r = rank(a) - rank(b);
+        return r != 0 ? r : a.compareTo(b);
+      });
+  if (!context.mounted) return;
 
-    final picked = await showModalBottomSheet<(String, bool)>(
-      context: context,
-      isScrollControlled: true,
-      builder: (context) => DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.7,
-        builder: (context, controller) => ListView(
-          controller: controller,
-          children: [
+  final picked = await showModalBottomSheet<(String, bool)>(
+    context: context,
+    isScrollControlled: true,
+    builder: (context) => DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: 0.7,
+      builder: (context, controller) => ListView(
+        controller: controller,
+        children: [
+          ListTile(
+            leading: const Icon(Icons.public_rounded),
+            title: Text('Use my country ($device)'),
+            subtitle: const Text('Changes automatically if you move'),
+            trailing: current.auto ? const Icon(Icons.check_rounded) : null,
+            onTap: () => Navigator.pop(context, (device, true)),
+          ),
+          const Divider(),
+          for (final c in codes)
             ListTile(
-              leading: const Icon(Icons.public_rounded),
-              title: Text('Use my country ($device)'),
-              subtitle: const Text('Changes automatically if you move'),
-              trailing: current.auto ? const Icon(Icons.check_rounded) : null,
-              onTap: () => Navigator.pop(context, (device, true)),
+              title: Text(currencyLabel(c)),
+              trailing: !current.auto && c == current.settleCurrency
+                  ? const Icon(Icons.check_rounded)
+                  : null,
+              onTap: () => Navigator.pop(context, (c, false)),
             ),
-            const Divider(),
-            for (final c in codes)
-              ListTile(
-                title: Text(currencyLabel(c)),
-                trailing: !current.auto && c == current.settleCurrency
-                    ? const Icon(Icons.check_rounded)
-                    : null,
-                onTap: () => Navigator.pop(context, (c, false)),
-              ),
-          ],
-        ),
+        ],
       ),
-    );
-    if (picked != null) {
-      await repo.setSettleCurrency(picked.$1, auto: picked.$2);
-    }
+    ),
+  );
+  if (picked != null) {
+    await repo.setSettleCurrency(picked.$1, auto: picked.$2);
   }
 }
 
@@ -459,55 +464,74 @@ class _Group extends StatelessWidget {
 }
 
 class _RowIcon extends StatelessWidget {
-  const _RowIcon(this.icon, {this.color = SquaredColors.green});
+  const _RowIcon(this.icon, {this.color});
   final IconData icon;
-  final Color color;
+  final Color? color;
 
   @override
-  Widget build(BuildContext context) => CategoryTile(icon, color, size: 38);
+  Widget build(BuildContext context) =>
+      CategoryTile(icon, color ?? context.sq.green, size: 38);
 }
 
-class _EditNameDialog extends StatefulWidget {
-  const _EditNameDialog(this.current);
-  final String current;
-
-  @override
-  State<_EditNameDialog> createState() => _EditNameDialogState();
-}
-
-class _EditNameDialogState extends State<_EditNameDialog> {
-  late final _controller = TextEditingController(text: widget.current);
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
+/// Light / Dark / System switch.
+class _AppearanceRow extends StatelessWidget {
+  const _AppearanceRow();
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Your name'),
-      content: TextField(
-        key: const Key('name-field'),
-        controller: _controller,
-        autofocus: true,
-        maxLength: 80,
-        textCapitalization: TextCapitalization.words,
-        decoration: const InputDecoration(counterText: ''),
-        onSubmitted: (v) => Navigator.pop(context, v),
+    final appearance = AppScope.of(context).appearance;
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: appearance,
+      builder: (context, mode, _) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+        child: Row(
+          children: [
+            const _RowIcon(Icons.dark_mode_outlined),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Appearance',
+                    style: Theme.of(context).textTheme.bodyLarge,
+                  ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    child: SegmentedButton<ThemeMode>(
+                      key: const Key('appearance'),
+                      showSelectedIcon: false,
+                      style: SegmentedButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        selectedBackgroundColor: context.sq.mint,
+                        selectedForegroundColor: context.sq.greenDark,
+                        side: BorderSide(color: context.sq.line),
+                      ),
+                      segments: [
+                        for (final m in const [
+                          ThemeMode.light,
+                          ThemeMode.dark,
+                          ThemeMode.system,
+                        ])
+                          ButtonSegment(
+                            value: m,
+                            label: Text(
+                              m.label,
+                              key: Key('appearance-${m.name}'),
+                            ),
+                          ),
+                      ],
+                      selected: {mode},
+                      onSelectionChanged: (s) => appearance.set(s.first),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
-        ),
-        TextButton(
-          key: const Key('save-name'),
-          onPressed: () => Navigator.pop(context, _controller.text),
-          child: const Text('Save'),
-        ),
-      ],
     );
   }
 }

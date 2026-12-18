@@ -16,9 +16,9 @@ class AppShell extends StatelessWidget {
     return Scaffold(
       body: shell,
       bottomNavigationBar: DecoratedBox(
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          border: Border(top: BorderSide(color: SquaredColors.line)),
+        decoration: BoxDecoration(
+          color: context.sq.card,
+          border: Border(top: BorderSide(color: context.sq.line)),
         ),
         child: SafeArea(
           top: false,
@@ -34,10 +34,10 @@ class AppShell extends StatelessWidget {
                       button: true,
                       label: 'Add expense',
                       child: Material(
-                        color: SquaredColors.green,
+                        color: context.sq.green,
                         shape: const CircleBorder(),
                         elevation: 6,
-                        shadowColor: SquaredColors.green.withValues(alpha: 0.5),
+                        shadowColor: context.sq.green.withValues(alpha: 0.5),
                         child: InkWell(
                           key: const Key('nav-add'),
                           customBorder: const CircleBorder(),
@@ -90,7 +90,7 @@ class _Tab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final active = index == current;
-    final color = active ? SquaredColors.green : const Color(0xFF8A8F9C);
+    final color = active ? context.sq.green : context.sq.tabInactive;
     return Expanded(
       child: InkWell(
         onTap: () => onTap(index),

@@ -60,7 +60,7 @@ class SettleRow extends StatelessWidget {
                       ? amount.format()
                       : '${amount.format()} · $groupName',
                   style: text.bodySmall?.copyWith(
-                    color: iPay ? SquaredColors.owe : SquaredColors.greenDark,
+                    color: iPay ? context.sq.owe : context.sq.greenDark,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -71,8 +71,8 @@ class SettleRow extends StatelessWidget {
             style: FilledButton.styleFrom(
               minimumSize: const Size(0, 38),
               padding: const EdgeInsets.symmetric(horizontal: 14),
-              backgroundColor: SquaredColors.mint,
-              foregroundColor: SquaredColors.greenDark,
+              backgroundColor: context.sq.mint,
+              foregroundColor: context.sq.greenDark,
               textStyle: const TextStyle(
                 fontWeight: FontWeight.w600,
                 fontSize: 14,

@@ -86,9 +86,9 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
     final text = Theme.of(context).textTheme;
     final ok = _name.text.trim().isNotEmpty && !_saving;
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: context.sq.card,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: context.sq.card,
         leading: IconButton(
           icon: const Icon(Icons.close_rounded),
           onPressed: () => context.pop(),
@@ -122,7 +122,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                         vertical: 8,
                       ),
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: context.sq.card,
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: Row(
@@ -163,14 +163,14 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                   avatar: Icon(
                     k.icon,
                     size: 18,
-                    color: _kind == k ? Colors.white : SquaredColors.mutedInk,
+                    color: _kind == k ? Colors.white : context.sq.mutedInk,
                   ),
                   label: Text(k.label),
                   selected: _kind == k,
-                  selectedColor: SquaredColors.green,
-                  backgroundColor: SquaredColors.canvas,
+                  selectedColor: context.sq.green,
+                  backgroundColor: context.sq.canvas,
                   labelStyle: TextStyle(
-                    color: _kind == k ? Colors.white : SquaredColors.ink,
+                    color: _kind == k ? Colors.white : context.sq.ink,
                     fontWeight: FontWeight.w600,
                   ),
                   onSelected: (_) => setState(() => _kind = k),
@@ -221,7 +221,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
             child: Text(
               'Friends can join later with an invite link and take over '
               'their place.',
-              style: text.bodySmall?.copyWith(color: SquaredColors.mutedInk),
+              style: text.bodySmall?.copyWith(color: context.sq.mutedInk),
             ),
           ),
         ],

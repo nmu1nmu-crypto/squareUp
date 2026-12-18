@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:squared_core/squared_core.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../config.dart';
+
 import 'models.dart';
 import 'repository.dart';
 import 'settle_view.dart';
@@ -98,7 +100,7 @@ class SupabaseRepository extends SquaredRepository {
   Future<MyProfile> loadProfile() async {
     final p = await _db
         .from('profiles')
-        .select('display_name, avatar_path')
+        .select('display_name, avatar_path, phone, time_zone, language')
         .eq('id', _uid)
         .single();
     final path = p['avatar_path'] as String?;
@@ -107,7 +109,94 @@ class SupabaseRepository extends SquaredRepository {
       name: p['display_name'] as String,
       email: _db.auth.currentUser?.email,
       photo: photos[path],
+      phone: p['phone'] as String?,
+      timeZone: p['time_zone'] as String?,
+      language: p['language'] as String? ?? 'en',
     );
+  }
+
+  @override
+  Future<void> updateAccount({
+    String? phone,
+    bool clearPhone = false,
+    String? timeZone,
+    bool clearTimeZone = false,
+    String? language,
+  }) async {
+    final changes = <String, Object?>{
+      if (clearPhone) 'phone': null,
+      'phone': ?phone,
+      if (clearTimeZone) 'time_zone': null,
+      'time_zone': ?timeZone,
+      'language': ?language,
+    };
+    if (changes.isEmpty) return;
+    await _db.from('profiles').update(changes).eq('id', _uid);
+    notifyListeners();
+  }
+
+  @override
+  Future<void> changeEmail(String email) async {
+    await _db.auth.updateUser(
+      UserAttributes(email: email),
+      emailRedirectTo: AppConfig.authRedirectUrl,
+    );
+  }
+
+  @override
+  Future<void> setGroupArchived(String groupId, bool archived) async {
+    if (archived) {
+      await _db.from('group_archives').upsert({
+        'user_id': _uid,
+        'group_id': groupId,
+      });
+    } else {
+      await _db
+          .from('group_archives')
+          .delete()
+          .eq('user_id', _uid)
+          .eq('group_id', groupId);
+    }
+    notifyListeners();
+  }
+
+  @override
+  Future<List<BlockedPerson>> loadBlocked() async {
+    final rows = await _db
+        .from('user_blocks')
+        .select('blocked_id, blocked_name, created_at')
+        .eq('blocker_id', _uid)
+        .order('created_at', ascending: false);
+    return [
+      for (final r in rows)
+        BlockedPerson(
+          userId: r['blocked_id'] as String,
+          name: r['blocked_name'] as String,
+          since: DateTime.parse(r['created_at'] as String),
+        ),
+    ];
+  }
+
+  @override
+  Future<void> block(Member member) async {
+    final id = member.userId;
+    if (id == null || id == _uid) return;
+    await _db.from('user_blocks').upsert({
+      'blocker_id': _uid,
+      'blocked_id': id,
+      'blocked_name': member.name,
+    });
+    notifyListeners();
+  }
+
+  @override
+  Future<void> unblock(String userId) async {
+    await _db
+        .from('user_blocks')
+        .delete()
+        .eq('blocker_id', _uid)
+        .eq('blocked_id', userId);
+    notifyListeners();
   }
 
   @override
@@ -165,6 +254,14 @@ class SupabaseRepository extends SquaredRepository {
     final images = await _images('group-images', [
       for (final r in mine) (r['groups'] as Map)['image_path'] as String?,
     ]);
+    final archived = {
+      for (final r
+          in await _db
+              .from('group_archives')
+              .select('group_id')
+              .eq('user_id', _uid))
+        r['group_id'] as String,
+    };
 
     final groups = [
       for (final r in mine)
@@ -180,6 +277,7 @@ class SupabaseRepository extends SquaredRepository {
               .where((m) => m['group_id'] == r['group_id'])
               .length,
           myMemberId: r['id'] as String,
+          archived: archived.contains(r['group_id']),
           balances: _balanceMap(
             balanceRows.where((b) => b['group_id'] == r['group_id']),
           ),
@@ -269,6 +367,12 @@ class SupabaseRepository extends SquaredRepository {
     ];
     final me = members.where((m) => m.isMe).firstOrNull;
     Member byId(String id) => members.firstWhere((m) => m.id == id);
+    final archivedRow = await _db
+        .from('group_archives')
+        .select('group_id')
+        .eq('user_id', _uid)
+        .eq('group_id', groupId)
+        .maybeSingle();
 
     final expenseRows = await _db
         .from('expenses')
@@ -322,6 +426,7 @@ class SupabaseRepository extends SquaredRepository {
         createdAt: DateTime.parse(group['created_at'] as String),
         balances: balances,
         myMemberId: me?.id,
+        archived: archivedRow != null,
       ),
       members: members,
       defaultCurrency: group['default_currency'] as String,

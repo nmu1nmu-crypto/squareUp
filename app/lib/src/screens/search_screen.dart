@@ -74,14 +74,14 @@ class _SearchScreenState extends State<SearchScreen> {
           ? Center(
               child: Text(
                 'Search by name, note, category, group or amount.',
-                style: text.bodyMedium?.copyWith(color: SquaredColors.mutedInk),
+                style: text.bodyMedium?.copyWith(color: context.sq.mutedInk),
               ),
             )
           : results.isEmpty
           ? Center(
               child: Text(
                 'Nothing found for "$_query".',
-                style: text.bodyMedium?.copyWith(color: SquaredColors.mutedInk),
+                style: text.bodyMedium?.copyWith(color: context.sq.mutedInk),
               ),
             )
           : ListView.separated(
@@ -105,7 +105,7 @@ class _SearchScreenState extends State<SearchScreen> {
                             Text(
                               '${a.groupName} · ${friendlyDate(a.date)}',
                               style: text.bodySmall?.copyWith(
-                                color: SquaredColors.mutedInk,
+                                color: context.sq.mutedInk,
                               ),
                             ),
                           ],

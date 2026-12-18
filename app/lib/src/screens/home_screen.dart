@@ -44,10 +44,16 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<_HomeData> _load(SquaredRepository repo) async {
-    final groups = await repo.loadGroups();
     final view = await repo.loadSettleView();
     final details = await repo.loadAllGroups();
-    return _HomeData(groups, view, PendingPayment.mine(details, view).length);
+    return _HomeData(
+      [
+        for (final d in details)
+          if (!d.summary.hidden) d,
+      ],
+      view,
+      PendingPayment.mine(details, view).length,
+    );
   }
 
   @override
@@ -70,7 +76,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
 class _HomeData {
   _HomeData(this.groups, this.view, this.pendingPayments);
-  final List<GroupSummary> groups;
+  final List<GroupDetail> groups;
   final SettleView view;
   final int pendingPayments;
 }
@@ -90,7 +96,9 @@ class _HomeBody extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final groups = data.groups;
     final view = data.view;
-    final overall = OverallBalance.from(groups, view);
+    final overall = OverallBalance.from([
+      for (final g in groups) g.summary,
+    ], view);
     final main = overall.isEmpty
         ? OverallBalance(Money.zero(view.currency), Money.zero(view.currency))
         : overall.first;
@@ -130,7 +138,7 @@ class _HomeBody extends StatelessWidget {
               const SizedBox(height: 4),
               Text(
                 "Here's your balance overview",
-                style: text.bodyLarge?.copyWith(color: SquaredColors.mutedInk),
+                style: text.bodyLarge?.copyWith(color: context.sq.mutedInk),
               ),
               const SizedBox(height: 22),
               Row(
@@ -157,9 +165,7 @@ class _HomeBody extends StatelessWidget {
                   padding: const EdgeInsets.only(top: 6),
                   child: Text(
                     'Also ${b.net.format()} that could not be converted.',
-                    style: text.bodySmall?.copyWith(
-                      color: SquaredColors.mutedInk,
-                    ),
+                    style: text.bodySmall?.copyWith(color: context.sq.mutedInk),
                   ),
                 ),
               if (converted)
@@ -167,9 +173,7 @@ class _HomeBody extends StatelessWidget {
                   padding: const EdgeInsets.only(top: 8, left: 2),
                   child: Text(
                     ratesNote(view),
-                    style: text.bodySmall?.copyWith(
-                      color: SquaredColors.mutedInk,
-                    ),
+                    style: text.bodySmall?.copyWith(color: context.sq.mutedInk),
                   ),
                 ),
               const SizedBox(height: 26),
@@ -182,7 +186,7 @@ class _HomeBody extends StatelessWidget {
                 _EmptyGroups()
               else
                 for (final g in groups.take(4)) ...[
-                  GroupCard(group: g, view: view),
+                  GroupCard(group: g.summary, view: view, settled: g.isSettled),
                   const SizedBox(height: 12),
                 ],
               if (data.pendingPayments > 0) ...[
@@ -208,7 +212,7 @@ class _Blob extends StatelessWidget {
     height: size,
     decoration: BoxDecoration(
       shape: BoxShape.circle,
-      color: SquaredColors.green.withValues(alpha: alpha),
+      color: context.sq.green.withValues(alpha: alpha),
     ),
   );
 }
@@ -226,11 +230,11 @@ class _TotalCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final accent = owed ? SquaredColors.green : SquaredColors.roseAccent;
+    final accent = owed ? context.sq.green : context.sq.roseAccent;
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 16, 12, 18),
       decoration: BoxDecoration(
-        color: owed ? SquaredColors.mint : SquaredColors.rose,
+        color: owed ? context.sq.mint : context.sq.rose,
         borderRadius: BorderRadius.circular(20),
       ),
       child: Column(
@@ -242,7 +246,7 @@ class _TotalCard extends StatelessWidget {
                 child: Text(
                   label,
                   style: text.bodyMedium?.copyWith(
-                    color: SquaredColors.ink.withValues(alpha: 0.75),
+                    color: context.sq.ink.withValues(alpha: 0.75),
                   ),
                 ),
               ),
@@ -287,9 +291,13 @@ class GroupCard extends StatelessWidget {
     required this.group,
     required this.view,
     this.details = const [],
+    this.settled = false,
   });
   final GroupSummary group;
   final SettleView view;
+
+  /// Everyone is square: drawn on a darker card so it stands back.
+  final bool settled;
 
   /// Who owes whom in this group, shown under the row.
   final List<PendingPayment> details;
@@ -302,6 +310,7 @@ class GroupCard extends StatelessWidget {
     final others = g.myBalances.where((b) => b.currency != view.currency);
     return SoftCard(
       padding: const EdgeInsets.all(12),
+      color: settled ? context.sq.settledCard : null,
       onTap: () => context.go('/groups/${g.id}'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -332,7 +341,7 @@ class GroupCard extends StatelessWidget {
                     Text(
                       '${g.memberCount} members',
                       style: text.bodyMedium?.copyWith(
-                        color: SquaredColors.mutedInk,
+                        color: context.sq.mutedInk,
                       ),
                     ),
                     if (total != null && others.isNotEmpty)
@@ -341,7 +350,7 @@ class GroupCard extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: text.labelSmall?.copyWith(
-                          color: SquaredColors.mutedInk,
+                          color: context.sq.mutedInk,
                         ),
                       ),
                   ],
@@ -356,7 +365,7 @@ class GroupCard extends StatelessWidget {
                   children: [for (final b in g.myBalances) BalancePill(b)],
                 ),
               const SizedBox(width: 4),
-              const Icon(Icons.chevron_right_rounded, color: SquaredColors.ink),
+              Icon(Icons.chevron_right_rounded, color: context.sq.ink),
             ],
           ),
           for (final p in details)
@@ -377,7 +386,7 @@ class _OwesLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final style = Theme.of(context).textTheme.bodySmall
-        ?.copyWith(color: SquaredColors.mutedInk);
+        ?.copyWith(color: context.sq.mutedInk);
     final iPay = p.from.isMe;
     return Text.rich(
       TextSpan(
@@ -390,7 +399,7 @@ class _OwesLine extends StatelessWidget {
             text: p.amount.format(),
             style: TextStyle(
               fontWeight: FontWeight.w700,
-              color: iPay ? SquaredColors.owe : SquaredColors.greenDark,
+              color: iPay ? context.sq.owe : context.sq.greenDark,
             ),
           ),
         ],
@@ -407,7 +416,7 @@ class _SettleBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     return Material(
-      color: SquaredColors.mint,
+      color: context.sq.mint,
       borderRadius: BorderRadius.circular(18),
       child: InkWell(
         borderRadius: BorderRadius.circular(18),
@@ -428,7 +437,7 @@ class _SettleBanner extends StatelessWidget {
                           ? '1 payment to complete'
                           : '$count payments to complete',
                       style: text.bodySmall?.copyWith(
-                        color: SquaredColors.mutedInk,
+                        color: context.sq.mutedInk,
                       ),
                     ),
                   ],
@@ -454,7 +463,7 @@ class _EmptyGroups extends StatelessWidget {
             'No groups yet. Create one for your next trip or your house bills.',
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.bodyMedium
-                ?.copyWith(color: SquaredColors.mutedInk),
+                ?.copyWith(color: context.sq.mutedInk),
           ),
           const SizedBox(height: 12),
           FilledButton.icon(

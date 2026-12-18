@@ -60,10 +60,14 @@ class GroupSummary {
     required this.createdAt,
     required this.balances,
     required this.myMemberId,
+    this.archived = false,
   });
 
   final String id;
   final String name;
+
+  /// I archived it. Only hides it from my own Groups list.
+  final bool archived;
 
   final GroupKind kind;
 
@@ -75,6 +79,14 @@ class GroupSummary {
   /// Every member's net balance, by original currency then member id.
   final Map<String, Map<String, int>> balances;
   final String? myMemberId;
+
+  /// Every member is at zero in every currency.
+  bool get allSquare =>
+      balances.values.every((byMember) => byMember.values.every((v) => v == 0));
+
+  /// Archived and still settled. Hidden from the normal lists; a new
+  /// expense brings it back by itself.
+  bool get hidden => archived && allSquare;
 
   /// What the group owes me (positive) or I owe (negative), in each original
   /// currency. Non-zero entries only.
@@ -159,6 +171,11 @@ class GroupDetail {
 
   Member member(String id) => members.firstWhere((m) => m.id == id);
   Member? get me => members.where((m) => m.isMe).firstOrNull;
+
+  /// Something was spent and everyone is back to zero. Only these groups can
+  /// be archived. A brand-new empty group is not "settled".
+  bool get isSettled =>
+      (expenses.isNotEmpty || payments.isNotEmpty) && summary.allSquare;
 }
 
 /// What the Add Expense screen sends to the repository. Amounts are minor
@@ -238,10 +255,38 @@ class Category {
 
 /// The signed-in person, for the Profile tab.
 class MyProfile {
-  const MyProfile({required this.name, this.email, this.photo});
+  const MyProfile({
+    required this.name,
+    this.email,
+    this.photo,
+    this.phone,
+    this.timeZone,
+    this.language = 'en',
+  });
   final String name;
   final String? email;
   final ImageProvider? photo;
+
+  /// International format, e.g. +447700900123. Not verified yet.
+  final String? phone;
+
+  /// IANA name such as Europe/London. Null follows the phone.
+  final String? timeZone;
+
+  /// For emails and notifications, e.g. "en".
+  final String language;
+}
+
+/// Someone I blocked.
+class BlockedPerson {
+  const BlockedPerson({
+    required this.userId,
+    required this.name,
+    required this.since,
+  });
+  final String userId;
+  final String name;
+  final DateTime since;
 }
 
 /// The person's account settings.

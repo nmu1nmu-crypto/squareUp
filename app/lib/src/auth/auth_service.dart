@@ -24,6 +24,12 @@ abstract class AuthService extends ChangeNotifier {
   /// Sends a one-tap sign-in link by email.
   Future<void> sendMagicLink(String email);
   Future<void> signOut();
+
+  /// Signs out this phone and every other device signed in to the account.
+  Future<void> signOutEverywhere() => signOut();
+
+  /// How this account signs in, for the Account page ("Apple", "Email link").
+  List<String> get signInMethods => const ['Email link'];
 }
 
 class DemoAuthService extends AuthService {
@@ -126,6 +132,25 @@ class SupabaseAuthService extends AuthService {
 
   @override
   Future<void> signOut() => _client.auth.signOut();
+
+  @override
+  Future<void> signOutEverywhere() =>
+      _client.auth.signOut(scope: SignOutScope.global);
+
+  @override
+  List<String> get signInMethods {
+    final ids = _client.auth.currentUser?.identities ?? const [];
+    final names = {
+      for (final i in ids)
+        switch (i.provider) {
+          'apple' => 'Apple',
+          'google' => 'Google',
+          'email' => 'Email link',
+          final other => other,
+        },
+    };
+    return names.isEmpty ? const ['Email link'] : names.toList();
+  }
 
   static String _randomNonce([int length = 32]) {
     const chars =

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:material_ui/material_ui.dart' show ThemeMode;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:squared_core/squared_core.dart';
 
@@ -23,6 +24,17 @@ class LocalPrefs {
 
   static Future<void> setAppLock(bool on) async =>
       (await _prefs())?.setBool(_lockKey, on);
+
+  static const _themeKey = 'theme_mode';
+
+  /// Light, dark or system. System when nothing is saved.
+  static Future<ThemeMode> themeMode() async {
+    final name = (await _prefs())?.getString(_themeKey);
+    return ThemeMode.values.asNameMap()[name] ?? ThemeMode.system;
+  }
+
+  static Future<void> setThemeMode(ThemeMode mode) async =>
+      (await _prefs())?.setString(_themeKey, mode.name);
 
   static String _splitKey(String groupId) => 'default_split_$groupId';
 

@@ -144,14 +144,47 @@ class DemoRepository extends SquaredRepository {
       daysAgo(9),
     );
 
-    for (final g in [greece, golf, house]) {
+    // Fully settled: shows the darker row and can be swiped to archive.
+    final party = _DemoGroup(
+      'g-party',
+      'Christmas Party',
+      GroupKind.friends,
+      'GBP',
+      daysAgo(90),
+      [
+        const Member(id: 'me4', name: 'Alex', userId: 'me', isMe: true),
+        const Member(id: 'priya4', name: 'Priya', userId: 'priya'),
+      ],
+    );
+    party.add(
+      _id('e'),
+      'Party food',
+      'food',
+      Money(6000, 'GBP'),
+      {'me4': 6000},
+      ['me4', 'priya4'],
+      daysAgo(80),
+    );
+    party.payments.add(
+      PaymentItem(
+        id: _id('p'),
+        from: party.member('priya4'),
+        to: party.member('me4'),
+        amount: Money(3000, 'GBP'),
+        date: daysAgo(75),
+      ),
+    );
+
+    for (final g in [greece, golf, house, party]) {
       _groups[g.id] = g;
     }
   }
 
+  final _archived = <String>{};
+
   @override
   Future<List<GroupSummary>> loadGroups() async =>
-      _groups.values.map((g) => g.summary()).toList()
+      _groups.values.map((g) => g.summary(_archived.contains(g.id))).toList()
         ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
   @override
@@ -185,9 +218,70 @@ class DemoRepository extends SquaredRepository {
   String _myName = 'Alex';
   ImageProvider? _myPhoto;
 
+  String _email = 'alex@example.com';
+  String? _phone;
+  String? _timeZone;
+  String _language = 'en';
+  final _blocked = <BlockedPerson>[];
+
   @override
-  Future<MyProfile> loadProfile() async =>
-      MyProfile(name: _myName, email: 'alex@example.com', photo: _myPhoto);
+  Future<MyProfile> loadProfile() async => MyProfile(
+    name: _myName,
+    email: _email,
+    photo: _myPhoto,
+    phone: _phone,
+    timeZone: _timeZone,
+    language: _language,
+  );
+
+  @override
+  Future<void> updateAccount({
+    String? phone,
+    bool clearPhone = false,
+    String? timeZone,
+    bool clearTimeZone = false,
+    String? language,
+  }) async {
+    if (clearPhone) _phone = null;
+    if (phone != null) _phone = phone;
+    if (clearTimeZone) _timeZone = null;
+    if (timeZone != null) _timeZone = timeZone;
+    if (language != null) _language = language;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> changeEmail(String email) async {
+    // No confirmation step in demo mode.
+    _email = email;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> setGroupArchived(String groupId, bool archived) async {
+    archived ? _archived.add(groupId) : _archived.remove(groupId);
+    notifyListeners();
+  }
+
+  @override
+  Future<List<BlockedPerson>> loadBlocked() async => [..._blocked];
+
+  @override
+  Future<void> block(Member member) async {
+    final id = member.userId;
+    if (id == null || _blocked.any((b) => b.userId == id)) return;
+    _blocked.insert(
+      0,
+      BlockedPerson(userId: id, name: member.name, since: DateTime.now()),
+    );
+    notifyListeners();
+  }
+
+  @override
+  Future<void> unblock(String userId) async {
+    _blocked.removeWhere((b) => b.userId == userId);
+    notifyListeners();
+  }
 
   @override
   Future<void> updateMyName(String name) async {
@@ -229,7 +323,7 @@ class DemoRepository extends SquaredRepository {
 
   @override
   Future<GroupDetail> loadGroup(String groupId) async =>
-      _groups[groupId]!.detail();
+      _groups[groupId]!.detail(_archived.contains(groupId));
 
   @override
   Future<void> addExpense(NewExpense e) async {
@@ -349,7 +443,7 @@ class _DemoGroup {
     ),
   );
 
-  GroupSummary summary() => GroupSummary(
+  GroupSummary summary([bool archived = false]) => GroupSummary(
     id: id,
     name: name,
     kind: kind,
@@ -358,12 +452,13 @@ class _DemoGroup {
     createdAt: createdAt,
     balances: balances(),
     myMemberId: meId,
+    archived: archived,
   );
 
-  GroupDetail detail() {
+  GroupDetail detail([bool archived = false]) {
     final sorted = [...expenses]..sort((a, b) => b.date.compareTo(a.date));
     return GroupDetail(
-      summary: summary(),
+      summary: summary(archived),
       members: members,
       defaultCurrency: currency,
       payments: payments.reversed.toList(),

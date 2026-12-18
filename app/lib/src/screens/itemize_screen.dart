@@ -106,9 +106,9 @@ class _ItemizeScreenState extends State<ItemizeScreen> {
     String name(Member m) => m.isMe ? 'You' : m.name;
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: context.sq.card,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: context.sq.card,
         title: const Text('Split by items'),
         leading: IconButton(
           icon: const Icon(Icons.close_rounded),
@@ -121,7 +121,7 @@ class _ItemizeScreenState extends State<ItemizeScreen> {
           Text(
             'Add each item on the bill and tap who had it. Shared items are '
             'split equally between the people ticked.',
-            style: text.bodyMedium?.copyWith(color: SquaredColors.mutedInk),
+            style: text.bodyMedium?.copyWith(color: context.sq.mutedInk),
           ),
           const SizedBox(height: 14),
           for (var i = 0; i < _items.length; i++)
@@ -185,7 +185,7 @@ class _ItemizeScreenState extends State<ItemizeScreen> {
                             avatar: MemberAvatar(m, radius: 10),
                             label: Text(name(m)),
                             selected: _items[i].people.contains(m.id),
-                            selectedColor: SquaredColors.mint,
+                            selectedColor: context.sq.mint,
                             onSelected: (on) => setState(
                               () => on
                                   ? _items[i].people.add(m.id)
@@ -255,7 +255,7 @@ class _ItemizeScreenState extends State<ItemizeScreen> {
           else if (r == null)
             Text(
               'Check the prices: one of them is not a number.',
-              style: text.bodyMedium?.copyWith(color: SquaredColors.owe),
+              style: text.bodyMedium?.copyWith(color: context.sq.owe),
             ),
         ],
       ),
