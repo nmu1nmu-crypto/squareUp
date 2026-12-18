@@ -454,8 +454,11 @@ class _Header extends StatelessWidget {
                     icon: g.notes == null
                         ? Icons.edit_rounded
                         : Icons.sticky_note_2_outlined,
-                    label: g.notes == null ? 'Add notes' : _firstLine(g.notes!),
+                    // Fixed short label so the chip never grows off screen;
+                    // a bright outline shows notes have been added.
+                    label: g.notes == null ? 'Add notes' : 'Notes',
                     outlined: true,
+                    highlighted: g.notes != null,
                     onTap: () => editGroupNotes(context, g),
                   ),
                 ],
@@ -514,11 +517,6 @@ class _Header extends StatelessWidget {
   }
 }
 
-String _firstLine(String s) {
-  final line = s.trim().split('\n').first;
-  return line.length > 28 ? '${line.substring(0, 27)}…' : line;
-}
-
 /// Translucent chip on the cover photo.
 class _HeaderChip extends StatelessWidget {
   const _HeaderChip({
@@ -527,18 +525,26 @@ class _HeaderChip extends StatelessWidget {
     required this.label,
     required this.onTap,
     this.outlined = false,
+    this.highlighted = false,
   });
   final IconData icon;
   final String label;
   final VoidCallback onTap;
   final bool outlined;
 
+  /// Thick bright outline and a green tint, e.g. once notes are added.
+  final bool highlighted;
+
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.black.withValues(alpha: 0.42),
+      color: highlighted
+          ? const Color(0xFF064E3B).withValues(alpha: 0.72)
+          : Colors.black.withValues(alpha: 0.42),
       shape: StadiumBorder(
-        side: outlined
+        side: highlighted
+            ? const BorderSide(color: Color(0xFF6EE7B7), width: 2.5)
+            : outlined
             ? const BorderSide(color: Color(0xFF8EE0BF), width: 1.2)
             : BorderSide.none,
       ),
@@ -896,10 +902,111 @@ class _ExpenseCard extends StatelessWidget {
                   ),
                 ),
               ],
+              if (e.addedByMe) ...[
+                const SizedBox(height: 20),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    key: const Key('delete-expense'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: context.sq.owe,
+                    ),
+                    icon: const Icon(Icons.delete_outline_rounded),
+                    label: const Text('Delete expense'),
+                    onPressed: () => _delete(context),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
       ),
+    );
+  }
+
+  /// Only offered to the person who added the expense (the database checks
+  /// this too). The expense stays in Activity, crossed out.
+  Future<void> _delete(BuildContext sheetContext) async {
+    final repo = AppScope.of(sheetContext).repository;
+    final messenger = ScaffoldMessenger.of(sheetContext);
+    // null = cancelled; otherwise the (possibly empty) note.
+    final note = await showDialog<String>(
+      context: sheetContext,
+      builder: (context) => _DeleteExpenseDialog(e.description),
+    );
+    if (note == null || !sheetContext.mounted) return;
+    Navigator.pop(sheetContext);
+    try {
+      await repo.deleteExpense(detail.summary.id, e.id, note: note);
+      messenger.showSnackBar(
+        SnackBar(content: Text('Deleted "${e.description}"')),
+      );
+    } catch (err) {
+      messenger.showSnackBar(SnackBar(content: Text('Could not delete: $err')));
+    }
+  }
+}
+
+/// Confirms a delete and takes an optional note. Pops the note ('' if none),
+/// or null when cancelled.
+class _DeleteExpenseDialog extends StatefulWidget {
+  const _DeleteExpenseDialog(this.description);
+  final String description;
+
+  @override
+  State<_DeleteExpenseDialog> createState() => _DeleteExpenseDialogState();
+}
+
+class _DeleteExpenseDialogState extends State<_DeleteExpenseDialog> {
+  final _note = TextEditingController();
+
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text('Delete "${widget.description}"?'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            "It will no longer count towards anyone's balance. Everyone in "
+            'the group will still see it crossed out in Activity, with your '
+            'name.',
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            key: const Key('delete-expense-note'),
+            controller: _note,
+            maxLength: 500,
+            minLines: 1,
+            maxLines: 3,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(
+              labelText: 'Add a note (optional)',
+              hintText: 'e.g. Added twice by mistake',
+              counterText: '',
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        TextButton(
+          key: const Key('confirm-delete-expense'),
+          style: TextButton.styleFrom(foregroundColor: context.sq.owe),
+          onPressed: () => Navigator.pop(context, _note.text.trim()),
+          child: const Text('Delete'),
+        ),
+      ],
     );
   }
 }

@@ -16,6 +16,11 @@ abstract class SquaredRepository extends ChangeNotifier {
   Future<List<GroupSummary>> loadGroups();
   Future<GroupDetail> loadGroup(String groupId);
   Future<void> addExpense(NewExpense expense);
+
+  /// Deletes an expense I added. It stays in Activity, crossed out, and no
+  /// longer counts towards any balance or total.
+  /// [note] is an optional reason, shown with it in Activity.
+  Future<void> deleteExpense(String groupId, String expenseId, {String? note});
   Future<void> recordPayment({
     required String groupId,
     required String fromMemberId,
@@ -100,7 +105,7 @@ abstract class SquaredRepository extends ChangeNotifier {
     final out = <ActivityEntry>[];
     for (final g in await loadAllGroups()) {
       String name(Member m) => m.isMe ? 'You' : m.name;
-      for (final e in g.expenses) {
+      for (final e in [...g.expenses, ...g.deletedExpenses]) {
         final c = categoryById(e.categoryId);
         out.add(
           ActivityEntry(
@@ -114,6 +119,9 @@ abstract class SquaredRepository extends ChangeNotifier {
             amount: e.amount,
             effect: e.myShare.isZero ? null : e.myShare,
             search: '${c.name} ${e.notes ?? ''} ${e.venue?.name ?? ''}',
+            deletedAt: e.deletedAt,
+            deletedBy: e.deletedBy,
+            deletedNote: e.deletedNote,
           ),
         );
       }

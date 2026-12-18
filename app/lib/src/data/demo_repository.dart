@@ -105,7 +105,22 @@ class DemoRepository extends SquaredRepository {
         {'sarah1': 12000},
         ['me1', 'tom1', 'sarah1'],
         daysAgo(2),
+      )
+      ..add(
+        _id('e'),
+        'Beach umbrellas',
+        'general',
+        Money(2400, 'GBP'),
+        {'tom1': 2400},
+        ['me1', 'tom1', 'james1', 'sarah1'],
+        daysAgo(2),
       );
+    // Tom added this one twice by mistake and deleted it: it shows crossed
+    // out in Activity and counts nowhere.
+    greece.expenses.last
+      ..deletedAt = daysAgo(1)
+      ..deletedBy = 'tom1'
+      ..deletedNote = 'Added twice by mistake';
 
     final golf = _DemoGroup(
       'g-golf',
@@ -383,10 +398,29 @@ class DemoRepository extends SquaredRepository {
         date: DateTime.now(),
         notes: e.notes,
         receipt: e.receipt == null ? null : MemoryImage(e.receipt!),
+        createdBy: g.meId,
         venue: e.venue,
         booking: e.booking,
       ),
     );
+    notifyListeners();
+  }
+
+  @override
+  Future<void> deleteExpense(
+    String groupId,
+    String expenseId, {
+    String? note,
+  }) async {
+    final g = _groups[groupId]!;
+    final e = g.expenses.firstWhere((e) => e.id == expenseId);
+    if (e.createdBy != g.meId) {
+      throw StateError('Only the person who added this expense can delete it.');
+    }
+    e.deletedAt ??= DateTime.now();
+    e.deletedBy ??= g.meId;
+    final reason = note?.trim();
+    if (reason != null && reason.isNotEmpty) e.deletedNote = reason;
     notifyListeners();
   }
 
@@ -420,19 +454,26 @@ class _DemoExpense {
     required this.date,
     this.notes,
     this.receipt,
+    String? createdBy,
     this.venue,
     this.booking,
-  });
+  }) : createdBy = createdBy ?? ledger.paid.keys.first;
   final String? notes;
-  final ImageProvider? receipt;
   final Venue? venue;
   final BookingSlot? booking;
+  final ImageProvider? receipt;
   final String id;
   final String description;
   final String categoryId;
   final Money amount;
   final LedgerExpense<String> ledger;
   final DateTime date;
+
+  /// Member id of who added it (sample data: the first payer).
+  final String createdBy;
+  DateTime? deletedAt;
+  String? deletedBy;
+  String? deletedNote;
 }
 
 class _DemoGroup {
@@ -486,7 +527,10 @@ class _DemoGroup {
   }
 
   Map<String, Map<String, int>> balances() => computeBalances(
-    expenses: expenses.map((e) => e.ledger),
+    expenses: [
+      for (final e in expenses)
+        if (e.deletedAt == null) e.ledger,
+    ],
     payments: payments.map(
       (p) => LedgerPayment(
         from: p.from.id,
@@ -514,6 +558,31 @@ class _DemoGroup {
 
   GroupDetail detail([bool archived = false]) {
     final sorted = [...expenses]..sort((a, b) => b.date.compareTo(a.date));
+    ExpenseItem item(_DemoExpense e) => ExpenseItem(
+      id: e.id,
+      description: e.description,
+      categoryId: e.categoryId,
+      amount: e.amount,
+      date: e.date,
+      paidBy: e.ledger.paid.keys.map((k) => member(k).name).join(' and '),
+      iPaid: e.ledger.paid.containsKey(meId),
+      myShare: Money(
+        (e.ledger.paid[meId] ?? 0) - (e.ledger.owed[meId] ?? 0),
+        e.amount.currency,
+      ),
+      peopleCount: e.ledger.owed.length,
+      myCost: e.ledger.owed[meId] ?? 0,
+      notes: e.notes,
+      receipt: e.receipt,
+      addedByMe: e.createdBy == meId,
+      deletedAt: e.deletedAt,
+      deletedBy: e.deletedBy == null
+          ? null
+          : (e.deletedBy == meId ? 'You' : member(e.deletedBy!).name),
+      deletedNote: e.deletedNote,
+      venue: e.venue,
+      booking: e.booking,
+    );
     return GroupDetail(
       summary: summary(archived),
       members: members,
@@ -521,25 +590,11 @@ class _DemoGroup {
       payments: payments.reversed.toList(),
       expenses: [
         for (final e in sorted)
-          ExpenseItem(
-            id: e.id,
-            description: e.description,
-            categoryId: e.categoryId,
-            amount: e.amount,
-            date: e.date,
-            paidBy: e.ledger.paid.keys.map((k) => member(k).name).join(' and '),
-            iPaid: e.ledger.paid.containsKey(meId),
-            myShare: Money(
-              (e.ledger.paid[meId] ?? 0) - (e.ledger.owed[meId] ?? 0),
-              e.amount.currency,
-            ),
-            peopleCount: e.ledger.owed.length,
-            myCost: e.ledger.owed[meId] ?? 0,
-            notes: e.notes,
-            receipt: e.receipt,
-            venue: e.venue,
-            booking: e.booking,
-          ),
+          if (e.deletedAt == null) item(e),
+      ],
+      deletedExpenses: [
+        for (final e in sorted)
+          if (e.deletedAt != null) item(e),
       ],
     );
   }

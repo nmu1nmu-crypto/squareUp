@@ -129,9 +129,13 @@ class ExpenseItem {
     this.peopleCount = 0,
     this.notes,
     this.receipt,
+    int? myCost,
+    this.addedByMe = false,
+    this.deletedAt,
+    this.deletedBy,
+    this.deletedNote,
     this.venue,
     this.booking,
-    int? myCost,
   }) : myCost = myCost ?? 0;
 
   final String id;
@@ -155,9 +159,24 @@ class ExpenseItem {
   final String? notes;
   final ImageProvider? receipt;
 
+  /// I added this expense, so I'm the one who can delete it.
+  final bool addedByMe;
+
+  /// Set once the person who added it deleted it. A deleted expense is kept
+  /// for the Activity tab but counts nowhere.
+  final DateTime? deletedAt;
+
+  /// Who deleted it, for display ("You" or their name).
+  final String? deletedBy;
+
+  /// Optional reason given when deleting.
+  final String? deletedNote;
+
   /// Padel court bookings: where and when.
   final Venue? venue;
   final BookingSlot? booking;
+
+  bool get isDeleted => deletedAt != null;
 }
 
 class PaymentItem {
@@ -183,11 +202,17 @@ class GroupDetail {
     required this.expenses,
     required this.payments,
     required this.defaultCurrency,
+    this.deletedExpenses = const [],
   });
 
   final GroupSummary summary;
   final List<Member> members;
+
+  /// Live expenses only. Everything that adds up money uses this list.
   final List<ExpenseItem> expenses;
+
+  /// Deleted expenses, newest first. Shown crossed out in Activity only.
+  final List<ExpenseItem> deletedExpenses;
   final List<PaymentItem> payments;
 
   /// Net balance by currency, then member id.
@@ -257,7 +282,16 @@ class ActivityEntry {
     this.effect,
     this.amount,
     this.search = '',
+    this.deletedBy,
+    this.deletedAt,
+    this.deletedNote,
   });
+
+  /// Set for a deleted expense: shown crossed out, with who deleted it.
+  final String? deletedBy;
+  final DateTime? deletedAt;
+  final String? deletedNote;
+  bool get isDeleted => deletedAt != null;
 
   /// Extra words to match when searching (category, notes).
   final String search;

@@ -62,7 +62,8 @@ void main() {
     );
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
-    expect(find.text('Villa code 4821'), findsOneWidget);
+    expect(find.text('Notes'), findsOneWidget);
+    expect(find.text('Add notes'), findsNothing);
 
     // Balances sheet.
     await tester.ensureVisible(find.byKey(const Key('group-balances')));
