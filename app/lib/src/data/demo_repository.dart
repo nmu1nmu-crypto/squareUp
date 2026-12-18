@@ -278,7 +278,7 @@ class DemoRepository extends SquaredRepository {
     DateTime? endDate,
   }) async {
     final g = _DemoGroup(_id('g'), name, kind, currency, DateTime.now(), [
-      const Member(id: 'me', name: 'Alex', userId: 'me', isMe: true),
+      Member(id: 'me', name: 'Alex', userId: 'me', isMe: true, photo: _myPhoto),
     ]);
     g.startDate = startDate;
     g.endDate = startDate == null ? null : endDate;
@@ -377,6 +377,10 @@ class DemoRepository extends SquaredRepository {
   @override
   Future<void> setMyPhoto(Uint8List photo) async {
     _myPhoto = MemoryImage(photo);
+    for (final g in _groups.values) {
+      final i = g.members.indexWhere((m) => m.isMe);
+      if (i >= 0) g.members[i] = g.members[i].withPhoto(_myPhoto);
+    }
     notifyListeners();
   }
 

@@ -94,18 +94,55 @@ class MemberAvatar extends StatelessWidget {
       bg = Color.alphaBlend(fg.withValues(alpha: 0.35), context.sq.card);
       fg = Color.lerp(fg, Colors.white, 0.7)!;
     }
-    final avatar = CircleAvatar(
-      radius: radius,
-      backgroundColor: bg,
-      child: Text(
-        member.initials,
-        style: TextStyle(
-          fontSize: radius * 0.72,
-          fontWeight: FontWeight.w700,
-          color: fg,
-        ),
+    final initials = Text(
+      member.initials,
+      style: TextStyle(
+        fontSize: radius * 0.72,
+        fontWeight: FontWeight.w700,
+        color: fg,
       ),
     );
+    final photo = member.photo;
+    final Widget avatar;
+    if (photo == null) {
+      avatar = CircleAvatar(
+        radius: radius,
+        backgroundColor: bg,
+        child: initials,
+      );
+    } else {
+      // Their photo inside a ring of their colour, so it still matches the
+      // colour of the expenses they paid for.
+      final band = (radius * 0.13).clamp(2.0, 4.0);
+      final gap = (radius * 0.07).clamp(1.0, 2.5);
+      avatar = Container(
+        key: Key('photo-avatar-${member.id}'),
+        width: radius * 2,
+        height: radius * 2,
+        padding: EdgeInsets.all(band),
+        decoration: BoxDecoration(color: member.color, shape: BoxShape.circle),
+        child: Container(
+          padding: EdgeInsets.all(gap),
+          decoration: BoxDecoration(
+            color: context.sq.card,
+            shape: BoxShape.circle,
+          ),
+          child: ClipOval(
+            child: Image(
+              image: photo,
+              fit: BoxFit.cover,
+              width: double.infinity,
+              height: double.infinity,
+              // Fall back to initials if the photo can't load.
+              errorBuilder: (_, _, _) => ColoredBox(
+                color: bg,
+                child: Center(child: initials),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     if (!ring) return avatar;
     return Container(
       padding: const EdgeInsets.all(2.5),

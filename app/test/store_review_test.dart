@@ -18,9 +18,7 @@ class _FakeAuth extends DemoAuthService {
 }
 
 void main() {
-  testWidgets('the review account can sign in with a password', (
-    tester,
-  ) async {
+  testWidgets('the review account can sign in with a password', (tester) async {
     final auth = _FakeAuth();
     await tester.pumpWidget(
       AppScope(
