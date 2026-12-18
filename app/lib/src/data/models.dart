@@ -15,6 +15,7 @@ class Member {
     this.userId,
     this.isMe = false,
     this.colorSlot,
+    this.photo,
   });
 
   final String id;
@@ -27,6 +28,10 @@ class Member {
   /// Null outside a group (then the colour comes from the name).
   final int? colorSlot;
 
+  /// The profile photo this person chose, if any. Shown inside a ring of
+  /// their colour so it still matches their expenses.
+  final ImageProvider? photo;
+
   /// Pale background and strong colour for this person: their initials, and
   /// the icons of expenses they paid for.
   (Color, Color) get colors {
@@ -37,8 +42,23 @@ class Member {
   /// The strong one of [colors].
   Color get color => colors.$2;
 
-  Member withColorSlot(int slot) =>
-      Member(id: id, name: name, userId: userId, isMe: isMe, colorSlot: slot);
+  Member withColorSlot(int slot) => Member(
+    id: id,
+    name: name,
+    userId: userId,
+    isMe: isMe,
+    colorSlot: slot,
+    photo: photo,
+  );
+
+  Member withPhoto(ImageProvider? photo) => Member(
+    id: id,
+    name: name,
+    userId: userId,
+    isMe: isMe,
+    colorSlot: colorSlot,
+    photo: photo,
+  );
 
   /// Gives each member of one group their own colour slot, in list order.
   static List<Member> slotted(List<Member> members) => [

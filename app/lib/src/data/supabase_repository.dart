@@ -524,6 +524,10 @@ class SupabaseRepository extends SquaredRepository {
       'expense_payers(member_id, amount_minor), '
       'expense_splits(member_id, owed_minor)';
 
+  /// The member's profile photo, when they're on squareUp and chose one.
+  static String? _avatarPath(Map m) =>
+      (m['profiles'] as Map?)?['avatar_path'] as String?;
+
   static String? _receiptPath(Map e) =>
       ((e['receipts'] as List?)?.firstOrNull as Map?)?['storage_path']
           as String?;
@@ -542,7 +546,7 @@ class SupabaseRepository extends SquaredRepository {
           .inFilter('id', ids),
       _db
           .from('group_members')
-          .select('id, group_id, user_id, display_name')
+          .select('id, group_id, user_id, display_name, profiles(avatar_path)')
           .inFilter('group_id', ids)
           .order('created_at'),
       _db
@@ -595,6 +599,10 @@ class SupabaseRepository extends SquaredRepository {
         for (final rows in expensesBy.values)
           for (final e in rows) _receiptPath(e),
       ]),
+      _images('avatars', [
+        for (final rows in membersBy.values)
+          for (final m in rows) _avatarPath(m),
+      ]),
     ]);
 
     final byId = {for (final g in groupRows) g['id'] as String: g};
@@ -610,6 +618,7 @@ class SupabaseRepository extends SquaredRepository {
             balanceRows: balancesBy[id] ?? const [],
             groupImages: pictures[0],
             receipts: pictures[1],
+            avatars: pictures[2],
           ),
     ];
   }
@@ -623,6 +632,7 @@ class SupabaseRepository extends SquaredRepository {
     required List<Map<String, dynamic>> balanceRows,
     required Map<String, ImageProvider> groupImages,
     required Map<String, ImageProvider> receipts,
+    required Map<String, ImageProvider> avatars,
   }) {
     final groupId = group['id'] as String;
     // Oldest member first, so colour slots stay put as people join.
@@ -634,6 +644,7 @@ class SupabaseRepository extends SquaredRepository {
           userId: m['user_id'] as String?,
           isMe: m['user_id'] == _uid,
           colorSlot: i,
+          photo: avatars[_avatarPath(m)],
         ),
     ];
     final me = members.where((m) => m.isMe).firstOrNull;
