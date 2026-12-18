@@ -97,7 +97,7 @@ class PrivacyScreen extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          CategoryTile(icon, SquaredColors.green, size: 40),
+          CategoryTile(icon, context.sq.green, size: 40),
           const SizedBox(width: 14),
           Expanded(
             child: Column(
@@ -107,9 +107,7 @@ class PrivacyScreen extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   body,
-                  style: text.bodyMedium?.copyWith(
-                    color: SquaredColors.mutedInk,
-                  ),
+                  style: text.bodyMedium?.copyWith(color: context.sq.mutedInk),
                 ),
               ],
             ),

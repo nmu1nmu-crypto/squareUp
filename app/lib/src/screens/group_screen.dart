@@ -10,6 +10,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/photo_picker.dart';
 import '../widgets/settle_row.dart';
+import 'account_screen.dart' show showMemberSheet;
 
 class GroupScreen extends StatelessWidget {
   const GroupScreen({super.key, required this.groupId});
@@ -111,7 +112,7 @@ class _GroupViewState extends State<_GroupView> {
                       'No expenses yet. Add the first one below.',
                       textAlign: TextAlign.center,
                       style: text.bodyMedium?.copyWith(
-                        color: SquaredColors.mutedInk,
+                        color: context.sq.mutedInk,
                       ),
                     ),
                   ),
@@ -122,9 +123,7 @@ class _GroupViewState extends State<_GroupView> {
                   const SizedBox(height: 4),
                   Text(
                     'The fewest payments that square everyone up.',
-                    style: text.bodySmall?.copyWith(
-                      color: SquaredColors.mutedInk,
-                    ),
+                    style: text.bodySmall?.copyWith(color: context.sq.mutedInk),
                   ),
                   const SizedBox(height: 12),
                   SoftCard(
@@ -217,8 +216,8 @@ class _Header extends StatelessWidget {
             bottom: 0,
             height: 64,
             child: Container(
-              decoration: const BoxDecoration(
-                color: SquaredColors.canvas,
+              decoration: BoxDecoration(
+                color: context.sq.canvas,
                 borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
               ),
             ),
@@ -266,8 +265,8 @@ class _Header extends StatelessWidget {
                   width: 76,
                   height: 76,
                   padding: const EdgeInsets.all(3),
-                  decoration: const BoxDecoration(
-                    color: Colors.white,
+                  decoration: BoxDecoration(
+                    color: context.sq.card,
                     shape: BoxShape.circle,
                   ),
                   child: ClipOval(
@@ -328,10 +327,14 @@ class _Header extends StatelessWidget {
                 for (var i = 0; i < shownMembers.length; i++)
                   Align(
                     widthFactor: 0.82,
-                    child: MemberAvatar(
-                      shownMembers[i],
-                      radius: 27,
-                      ring: true,
+                    child: GestureDetector(
+                      key: Key('member-${shownMembers[i].id}'),
+                      onTap: () => showMemberSheet(context, shownMembers[i]),
+                      child: MemberAvatar(
+                        shownMembers[i],
+                        radius: 27,
+                        ring: true,
+                      ),
                     ),
                   ),
                 if (detail.members.length > shownMembers.length)
@@ -344,7 +347,7 @@ class _Header extends StatelessWidget {
                   ),
                 const SizedBox(width: 14),
                 Material(
-                  color: Colors.white,
+                  color: context.sq.card,
                   shape: const CircleBorder(),
                   elevation: 2,
                   shadowColor: Colors.black26,
@@ -426,12 +429,12 @@ class _RoundButton extends StatelessWidget {
     final button = Container(
       width: 42,
       height: 42,
-      decoration: const BoxDecoration(
-        color: Colors.white,
+      decoration: BoxDecoration(
+        color: context.sq.card,
         shape: BoxShape.circle,
-        boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 8)],
+        boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 8)],
       ),
-      child: Icon(icon, color: SquaredColors.ink, size: 28),
+      child: Icon(icon, color: context.sq.ink, size: 28),
     );
     if (onTap == null) return button;
     return Tooltip(
@@ -473,12 +476,12 @@ class _ExpenseCard extends StatelessWidget {
                       ),
                     ),
                     if (e.receipt != null)
-                      const Padding(
+                      Padding(
                         padding: EdgeInsets.only(left: 6),
                         child: Icon(
                           Icons.receipt_long_rounded,
                           size: 16,
-                          color: SquaredColors.mutedInk,
+                          color: context.sq.mutedInk,
                         ),
                       ),
                   ],
@@ -486,9 +489,7 @@ class _ExpenseCard extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   'Paid by ${e.iPaid ? 'You' : e.paidBy} • $people',
-                  style: text.bodySmall?.copyWith(
-                    color: SquaredColors.mutedInk,
-                  ),
+                  style: text.bodySmall?.copyWith(color: context.sq.mutedInk),
                 ),
               ],
             ),
@@ -506,7 +507,7 @@ class _ExpenseCard extends StatelessWidget {
               const SizedBox(height: 2),
               Text(
                 friendlyDate(e.date),
-                style: text.bodySmall?.copyWith(color: SquaredColors.mutedInk),
+                style: text.bodySmall?.copyWith(color: context.sq.mutedInk),
               ),
             ],
           ),
@@ -540,7 +541,7 @@ class _ExpenseCard extends StatelessWidget {
                         Text(
                           '${c.name} · ${friendlyDate(e.date)}',
                           style: text.bodySmall?.copyWith(
-                            color: SquaredColors.mutedInk,
+                            color: context.sq.mutedInk,
                           ),
                         ),
                       ],
@@ -559,9 +560,7 @@ class _ExpenseCard extends StatelessWidget {
               if (e.myShare.isZero)
                 Text(
                   "You're not involved.",
-                  style: text.bodyMedium?.copyWith(
-                    color: SquaredColors.mutedInk,
-                  ),
+                  style: text.bodyMedium?.copyWith(color: context.sq.mutedInk),
                 )
               else
                 Row(
@@ -613,11 +612,7 @@ class _PaymentCard extends StatelessWidget {
       padding: const EdgeInsets.all(14),
       child: Row(
         children: [
-          const CategoryTile(
-            Icons.handshake_rounded,
-            SquaredColors.green,
-            size: 48,
-          ),
+          CategoryTile(Icons.handshake_rounded, context.sq.green, size: 48),
           const SizedBox(width: 14),
           Expanded(
             child: Column(
@@ -630,9 +625,7 @@ class _PaymentCard extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   'Settle-up payment',
-                  style: text.bodySmall?.copyWith(
-                    color: SquaredColors.mutedInk,
-                  ),
+                  style: text.bodySmall?.copyWith(color: context.sq.mutedInk),
                 ),
               ],
             ),
@@ -647,7 +640,7 @@ class _PaymentCard extends StatelessWidget {
               const SizedBox(height: 2),
               Text(
                 friendlyDate(p.date),
-                style: text.bodySmall?.copyWith(color: SquaredColors.mutedInk),
+                style: text.bodySmall?.copyWith(color: context.sq.mutedInk),
               ),
             ],
           ),

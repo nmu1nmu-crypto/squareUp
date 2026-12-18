@@ -45,9 +45,7 @@ class ActivityScreen extends StatelessWidget {
               return Center(
                 child: Text(
                   'Nothing here yet.',
-                  style: text.bodyLarge?.copyWith(
-                    color: SquaredColors.mutedInk,
-                  ),
+                  style: text.bodyLarge?.copyWith(color: context.sq.mutedInk),
                 ),
               );
             }
@@ -73,7 +71,7 @@ class ActivityScreen extends StatelessWidget {
                             Text(
                               '${a.subtitle} · ${a.groupName}',
                               style: text.bodySmall?.copyWith(
-                                color: SquaredColors.mutedInk,
+                                color: context.sq.mutedInk,
                               ),
                             ),
                           ],
@@ -89,14 +87,14 @@ class ActivityScreen extends StatelessWidget {
                             Text(
                               'not involved',
                               style: text.labelSmall?.copyWith(
-                                color: SquaredColors.mutedInk,
+                                color: context.sq.mutedInk,
                               ),
                             ),
                           const SizedBox(height: 2),
                           Text(
                             friendlyDate(a.date),
                             style: text.labelSmall?.copyWith(
-                              color: SquaredColors.mutedInk,
+                              color: context.sq.mutedInk,
                             ),
                           ),
                         ],

@@ -12,11 +12,15 @@ class SoftCard extends StatelessWidget {
     required this.child,
     this.padding = const EdgeInsets.all(16),
     this.onTap,
+    this.color,
   });
 
   final Widget child;
   final EdgeInsetsGeometry padding;
   final VoidCallback? onTap;
+
+  /// Card colour. Defaults to the theme's card colour.
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
@@ -26,6 +30,7 @@ class SoftCard extends StatelessWidget {
         boxShadow: softShadow(context),
       ),
       child: Card(
+        color: color,
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
@@ -93,9 +98,14 @@ class MemberAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (bg, fg) =
+    var (bg, fg) =
         _avatarColors[member.name.codeUnits.fold(0, (a, b) => a + b) %
             _avatarColors.length];
+    if (context.sq.isDark) {
+      // Same hue, but a deep tint with light initials so it sits on dark cards.
+      bg = Color.alphaBlend(fg.withValues(alpha: 0.35), context.sq.card);
+      fg = Color.lerp(fg, Colors.white, 0.7)!;
+    }
     final avatar = CircleAvatar(
       radius: radius,
       backgroundColor: bg,
@@ -111,10 +121,7 @@ class MemberAvatar extends StatelessWidget {
     if (!ring) return avatar;
     return Container(
       padding: const EdgeInsets.all(2.5),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        shape: BoxShape.circle,
-      ),
+      decoration: BoxDecoration(color: context.sq.card, shape: BoxShape.circle),
       child: avatar,
     );
   }
@@ -138,7 +145,7 @@ class CategoryTile extends StatelessWidget {
       height: size,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
+        color: color.withValues(alpha: context.sq.isDark ? 0.22 : 0.12),
         borderRadius: BorderRadius.circular(size * 0.3),
       ),
       child: Icon(icon, color: color, size: size * 0.52),
@@ -159,8 +166,8 @@ class BalancePill extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
       decoration: BoxDecoration(
         color: zero
-            ? SquaredColors.line
-            : (positive ? SquaredColors.mint : SquaredColors.rose),
+            ? context.sq.line
+            : (positive ? context.sq.mint : context.sq.rose),
         borderRadius: BorderRadius.circular(20),
       ),
       child: Text(
@@ -169,8 +176,8 @@ class BalancePill extends StatelessWidget {
           fontWeight: FontWeight.w700,
           fontSize: 14,
           color: zero
-              ? SquaredColors.mutedInk
-              : (positive ? SquaredColors.greenDark : SquaredColors.owe),
+              ? context.sq.mutedInk
+              : (positive ? context.sq.greenDark : context.sq.owe),
           fontFeatures: const [FontFeature.tabularFigures()],
         ),
       ),
@@ -467,13 +474,13 @@ class SectionHeader extends StatelessWidget {
                   Text(
                     action ?? 'See all',
                     style: text.bodyMedium?.copyWith(
-                      color: SquaredColors.mutedInk,
+                      color: context.sq.mutedInk,
                     ),
                   ),
-                  const Icon(
+                  Icon(
                     Icons.chevron_right_rounded,
                     size: 18,
-                    color: SquaredColors.mutedInk,
+                    color: context.sq.mutedInk,
                   ),
                 ],
               ),

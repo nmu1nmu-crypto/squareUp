@@ -2,9 +2,11 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app_scope.dart';
+import 'appearance.dart';
 import 'auth/auth_service.dart';
 import 'auth/sign_in_screen.dart';
 import 'data/repository.dart';
+import 'screens/account_screen.dart';
 import 'screens/activity_screen.dart';
 import 'screens/add_expense_screen.dart';
 import 'screens/create_group_screen.dart';
@@ -21,10 +23,18 @@ import 'widgets/app_lock.dart';
 import 'widgets/app_shell.dart';
 
 class SquaredApp extends StatefulWidget {
-  const SquaredApp({super.key, required this.auth, required this.repository});
+  const SquaredApp({
+    super.key,
+    required this.auth,
+    required this.repository,
+    this.appearance,
+  });
 
   final AuthService auth;
   final SquaredRepository repository;
+
+  /// Light/dark choice. Defaults to following the phone.
+  final Appearance? appearance;
 
   @override
   State<SquaredApp> createState() => _SquaredAppState();
@@ -32,6 +42,7 @@ class SquaredApp extends StatefulWidget {
 
 class _SquaredAppState extends State<SquaredApp> {
   final _rootKey = GlobalKey<NavigatorState>();
+  late final Appearance _appearance = widget.appearance ?? Appearance();
 
   late final GoRouter _router = GoRouter(
     navigatorKey: _rootKey,
@@ -70,6 +81,11 @@ class _SquaredAppState extends State<SquaredApp> {
         parentNavigatorKey: _rootKey,
         builder: (_, state) =>
             SpendingScreen(groupId: state.uri.queryParameters['group']),
+      ),
+      GoRoute(
+        path: '/account',
+        parentNavigatorKey: _rootKey,
+        builder: (_, _) => const AccountScreen(),
       ),
       GoRoute(
         path: '/help',
@@ -134,6 +150,9 @@ class _SquaredAppState extends State<SquaredApp> {
     ],
   );
 
+  final _light = buildTheme(Brightness.light);
+  final _dark = buildTheme(Brightness.dark);
+
   @override
   void dispose() {
     _router.dispose();
@@ -145,13 +164,18 @@ class _SquaredAppState extends State<SquaredApp> {
     return AppScope(
       auth: widget.auth,
       repository: widget.repository,
-      child: MaterialApp.router(
-        title: 'squareUp',
-        debugShowCheckedModeBanner: false,
-        theme: buildTheme(),
-        themeMode: ThemeMode.light,
-        routerConfig: _router,
-        builder: (context, child) => AppLockGate(child: child!),
+      appearance: _appearance,
+      child: ValueListenableBuilder<ThemeMode>(
+        valueListenable: _appearance,
+        builder: (context, mode, _) => MaterialApp.router(
+          title: 'squareUp',
+          debugShowCheckedModeBanner: false,
+          theme: _light,
+          darkTheme: _dark,
+          themeMode: mode,
+          routerConfig: _router,
+          builder: (context, child) => AppLockGate(child: child!),
+        ),
       ),
     );
   }

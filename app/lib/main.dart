@@ -3,6 +3,7 @@ import 'package:squared_core/squared_core.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'src/app.dart';
+import 'src/appearance.dart';
 import 'src/auth/auth_service.dart';
 import 'src/config.dart';
 import 'src/data/demo_repository.dart';
@@ -10,6 +11,7 @@ import 'src/data/supabase_repository.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  final appearance = await Appearance.load();
 
   if (AppConfig.hasBackend) {
     await Supabase.initialize(
@@ -21,6 +23,7 @@ Future<void> main() async {
       SquaredApp(
         auth: SupabaseAuthService(client),
         repository: SupabaseRepository(client),
+        appearance: appearance,
       ),
     );
   } else {
@@ -33,6 +36,7 @@ Future<void> main() async {
             WidgetsBinding.instance.platformDispatcher.locale.countryCode,
           ),
         ),
+        appearance: appearance,
       ),
     );
   }

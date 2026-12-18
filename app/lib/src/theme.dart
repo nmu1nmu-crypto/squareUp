@@ -1,50 +1,153 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Light, airy look: soft grey canvas, white rounded cards, a friendly sea
-/// green for actions and "you are owed", and rose for "you owe".
-class SquaredColors {
-  static const green = Color(0xFF3F987C); // buttons, active tab, links
-  static const greenDark = Color(0xFF2C7A61); // positive amounts on white
-  static const mint = Color(0xFFDDF3EA); // "you are owed" card, pills
-  static const mintStrong = Color(0xFFC6EADE);
-  static const rose = Color(0xFFFCE7EC); // "you owe" card, pills
-  static const roseAccent = Color(0xFFE8708E); // owe arrow
-  static const owe = Color(0xFFC2416A); // negative amounts
-  static const ink = Color(0xFF15171C);
-  static const mutedInk = Color(0xFF6B7280);
-  static const canvas = Color(0xFFF7F7FA);
-  static const line = Color(0xFFECECF1);
+/// The app's colours for one brightness. Screens read them with
+/// `context.sq`, so every screen follows the light/dark choice.
+@immutable
+class SquaredPalette extends ThemeExtension<SquaredPalette> {
+  const SquaredPalette({
+    required this.green,
+    required this.greenDark,
+    required this.mint,
+    required this.mintStrong,
+    required this.rose,
+    required this.roseAccent,
+    required this.owe,
+    required this.ink,
+    required this.mutedInk,
+    required this.canvas,
+    required this.card,
+    required this.line,
+    required this.settledCard,
+    required this.tabInactive,
+    required this.isDark,
+  });
 
+  final Color green; // buttons, active tab, links
+  final Color greenDark; // positive amounts
+  final Color mint; // "you are owed" card, pills
+  final Color mintStrong;
+  final Color rose; // "you owe" card, pills
+  final Color roseAccent; // owe arrow
+  final Color owe; // negative amounts
+  final Color ink; // main text
+  final Color mutedInk; // secondary text
+  final Color canvas; // page background
+  final Color card; // cards, sheets, inputs
+  final Color line; // dividers and outlines
+  final Color settledCard; // a fully settled group's row
+  final Color tabInactive;
+  final bool isDark;
+
+  /// Light, airy look: soft grey canvas, white rounded cards, a friendly sea
+  /// green for actions and "you are owed", and rose for "you owe".
+  static const light = SquaredPalette(
+    green: Color(0xFF3F987C),
+    greenDark: Color(0xFF2C7A61),
+    mint: Color(0xFFDDF3EA),
+    mintStrong: Color(0xFFC6EADE),
+    rose: Color(0xFFFCE7EC),
+    roseAccent: Color(0xFFE8708E),
+    owe: Color(0xFFC2416A),
+    ink: Color(0xFF15171C),
+    mutedInk: Color(0xFF6B7280),
+    canvas: Color(0xFFF7F7FA),
+    card: Colors.white,
+    line: Color(0xFFECECF1),
+    settledCard: Color(0xFFE4E6EB),
+    tabInactive: Color(0xFF8A8F9C),
+    isDark: false,
+  );
+
+  /// Near-black canvas with slightly lifted cards, brighter greens and pinks
+  /// so amounts stay readable.
+  static const dark = SquaredPalette(
+    green: Color(0xFF3F987C),
+    greenDark: Color(0xFF5FD3A6),
+    mint: Color(0xFF173A2F),
+    mintStrong: Color(0xFF1F4A3C),
+    rose: Color(0xFF3D1E29),
+    roseAccent: Color(0xFFF08AA4),
+    owe: Color(0xFFF58FA8),
+    ink: Color(0xFFECEFF2),
+    mutedInk: Color(0xFF9CA3AF),
+    canvas: Color(0xFF0D1012),
+    card: Color(0xFF1A1E22),
+    line: Color(0xFF2A3037),
+    settledCard: Color(0xFF131619),
+    tabInactive: Color(0xFF7D838F),
+    isDark: true,
+  );
+
+  @override
+  SquaredPalette copyWith() => this;
+
+  @override
+  SquaredPalette lerp(SquaredPalette? other, double t) {
+    if (other == null) return this;
+    Color l(Color a, Color b) => Color.lerp(a, b, t)!;
+    return SquaredPalette(
+      green: l(green, other.green),
+      greenDark: l(greenDark, other.greenDark),
+      mint: l(mint, other.mint),
+      mintStrong: l(mintStrong, other.mintStrong),
+      rose: l(rose, other.rose),
+      roseAccent: l(roseAccent, other.roseAccent),
+      owe: l(owe, other.owe),
+      ink: l(ink, other.ink),
+      mutedInk: l(mutedInk, other.mutedInk),
+      canvas: l(canvas, other.canvas),
+      card: l(card, other.card),
+      line: l(line, other.line),
+      settledCard: l(settledCard, other.settledCard),
+      tabInactive: l(tabInactive, other.tabInactive),
+      isDark: t < 0.5 ? isDark : other.isDark,
+    );
+  }
+}
+
+/// Fixed brand colours that do not change with the theme.
+class SquaredColors {
   /// The brand icon's dark green (logo only).
   static const emeraldDeep = Color(0xFF064E3B);
 }
 
-ThemeData buildTheme() {
+extension SquaredPaletteContext on BuildContext {
+  /// Colours for the current light/dark theme.
+  SquaredPalette get sq =>
+      Theme.of(this).extension<SquaredPalette>() ?? SquaredPalette.light;
+}
+
+ThemeData buildTheme([Brightness brightness = Brightness.light]) {
+  final c = brightness == Brightness.dark
+      ? SquaredPalette.dark
+      : SquaredPalette.light;
   final scheme =
-      ColorScheme.fromSeed(
-        seedColor: SquaredColors.green,
-        brightness: Brightness.light,
-      ).copyWith(
-        primary: SquaredColors.green,
+      ColorScheme.fromSeed(seedColor: c.green, brightness: brightness).copyWith(
+        primary: c.green,
         onPrimary: Colors.white,
-        secondary: SquaredColors.greenDark,
-        primaryContainer: SquaredColors.mint,
-        onPrimaryContainer: SquaredColors.greenDark,
-        error: SquaredColors.owe,
-        surface: SquaredColors.canvas,
-        surfaceContainerLowest: Colors.white,
-        onSurface: SquaredColors.ink,
-        onSurfaceVariant: SquaredColors.mutedInk,
-        outlineVariant: SquaredColors.line,
+        secondary: c.greenDark,
+        primaryContainer: c.mint,
+        onPrimaryContainer: c.greenDark,
+        error: c.owe,
+        surface: c.canvas,
+        surfaceContainerLowest: c.card,
+        surfaceContainerLow: c.card,
+        surfaceContainer: c.card,
+        surfaceContainerHigh: c.card,
+        surfaceContainerHighest: c.line,
+        onSurface: c.ink,
+        onSurfaceVariant: c.mutedInk,
+        outlineVariant: c.line,
       );
 
   final base = ThemeData(
     useMaterial3: true,
+    brightness: brightness,
     colorScheme: scheme,
     scaffoldBackgroundColor: scheme.surface,
     splashFactory: InkSparkle.splashFactory,
+    extensions: [c],
   );
-
   final text = base.textTheme.apply(
     bodyColor: scheme.onSurface,
     displayColor: scheme.onSurface,
@@ -82,7 +185,7 @@ ThemeData buildTheme() {
       titleTextStyle: text.titleLarge?.copyWith(fontWeight: FontWeight.w700),
     ),
     cardTheme: CardThemeData(
-      color: Colors.white,
+      color: c.card,
       elevation: 0,
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
@@ -98,29 +201,31 @@ ThemeData buildTheme() {
       style: OutlinedButton.styleFrom(
         minimumSize: const Size.fromHeight(54),
         shape: const StadiumBorder(),
-        side: const BorderSide(color: SquaredColors.line),
+        side: BorderSide(color: c.line),
       ),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: Colors.white,
-      hintStyle: const TextStyle(color: Color(0xFFA0A4AE)),
+      fillColor: c.card,
+      hintStyle: TextStyle(
+        color: c.isDark ? const Color(0xFF6B717C) : const Color(0xFFA0A4AE),
+      ),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: SquaredColors.line),
+        borderSide: BorderSide(color: c.line),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: SquaredColors.line),
+        borderSide: BorderSide(color: c.line),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: SquaredColors.green, width: 1.5),
+        borderSide: BorderSide(color: c.green, width: 1.5),
       ),
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
     ),
-    bottomSheetTheme: const BottomSheetThemeData(
-      backgroundColor: Colors.white,
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: c.card,
       surfaceTintColor: Colors.transparent,
       showDragHandle: true,
     ),
@@ -128,29 +233,29 @@ ThemeData buildTheme() {
       shape: const StadiumBorder(),
       side: BorderSide.none,
     ),
-    dividerTheme: const DividerThemeData(
-      color: SquaredColors.line,
-      thickness: 1,
-      space: 1,
-    ),
+    dividerTheme: DividerThemeData(color: c.line, thickness: 1, space: 1),
     snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
+    dialogTheme: DialogThemeData(backgroundColor: c.card),
+    popupMenuTheme: PopupMenuThemeData(color: c.card),
   );
 }
 
 /// Soft shadow used under cards.
 List<BoxShadow> softShadow(BuildContext context) => [
   BoxShadow(
-    color: const Color(0xFF1B2430).withValues(alpha: 0.06),
+    color: context.sq.isDark
+        ? Colors.black.withValues(alpha: 0.35)
+        : const Color(0xFF1B2430).withValues(alpha: 0.06),
     blurRadius: 18,
     offset: const Offset(0, 6),
   ),
 ];
 
 /// Colour for money you are owed.
-Color owedColor(BuildContext context) => SquaredColors.greenDark;
+Color owedColor(BuildContext context) => context.sq.greenDark;
 
 /// Colour for money you owe.
-Color oweColor(BuildContext context) => SquaredColors.owe;
+Color oweColor(BuildContext context) => context.sq.owe;
 
 /// The "squareUp" wordmark, with the capital U in the main green.
 class Wordmark extends StatelessWidget {

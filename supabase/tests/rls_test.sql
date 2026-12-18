@@ -247,3 +247,44 @@ select test.fails($$insert into public.exchange_rates (currency, per_usd, rate_d
 select test.as_user(null);
 select test.fails($$select * from public.exchange_rates$$, 'anonymous users cannot read rates');
 reset role;
+
+-- ---------------------------------------------------------------- Archive
+select test.as_user('00000000-0000-0000-0000-00000000000a');
+insert into public.group_archives (group_id) values ((select v from test.ids where k='group'));
+select test.ok((select count(*) from public.group_archives) = 1, 'member can archive a group for themselves');
+select test.as_user('00000000-0000-0000-0000-00000000000c');
+select test.ok((select count(*) from public.group_archives) = 0, 'archiving is personal: others don''t see it');
+select test.as_user('00000000-0000-0000-0000-00000000000d');
+select test.fails($$insert into public.group_archives (group_id) values ((select v from test.ids where k='group'))$$,
+  'outsider cannot archive a group they are not in');
+select test.fails($$insert into public.group_archives (user_id, group_id)
+  values ('00000000-0000-0000-0000-00000000000a', (select v from test.ids where k='group'))$$,
+  'cannot archive for someone else');
+select test.as_user('00000000-0000-0000-0000-00000000000a');
+delete from public.group_archives where group_id = (select v from test.ids where k='group');
+select test.ok((select count(*) from public.group_archives) = 0, 'member can unarchive');
+
+-- ---------------------------------------------------------------- Account fields
+update public.profiles set phone = '+447700900123', time_zone = 'Europe/London', language = 'es' where id = auth.uid();
+select test.ok((select phone from public.profiles where id = auth.uid()) = '+447700900123', 'user can set a phone number');
+select test.fails($$update public.profiles set phone = '07700 900123' where id = auth.uid()$$,
+  'phone must be in international format');
+select test.fails($$update public.profiles set language = 'English' where id = auth.uid()$$,
+  'language must be a language code');
+
+-- ---------------------------------------------------------------- Blocklist
+-- Alice and Carol share the group; Dave is a stranger.
+insert into public.user_blocks (blocked_id, blocked_name) values ('00000000-0000-0000-0000-00000000000c', 'Carol');
+select test.ok((select count(*) from public.user_blocks) = 1, 'member can block someone in a shared group');
+select test.ok(public.is_blocked_between('00000000-0000-0000-0000-00000000000c', '00000000-0000-0000-0000-00000000000a'),
+  'block check works both ways');
+select test.fails($$insert into public.user_blocks (blocked_id, blocked_name)
+  values ('00000000-0000-0000-0000-00000000000d', 'Dave')$$, 'cannot block a stranger by guessing their id');
+select test.fails($$insert into public.user_blocks (blocked_id, blocked_name)
+  values (auth.uid(), 'Me')$$, 'cannot block yourself');
+select test.as_user('00000000-0000-0000-0000-00000000000c');
+select test.ok((select count(*) from public.user_blocks) = 0, 'blocked person cannot see the block');
+select test.as_user('00000000-0000-0000-0000-00000000000a');
+delete from public.user_blocks where blocked_id = '00000000-0000-0000-0000-00000000000c';
+select test.ok((select count(*) from public.user_blocks) = 0, 'user can unblock');
+reset role;

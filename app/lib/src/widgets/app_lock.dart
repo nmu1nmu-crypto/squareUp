@@ -69,7 +69,7 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
         if (_locked)
           Positioned.fill(
             child: Material(
-              color: SquaredColors.canvas,
+              color: context.sq.canvas,
               child: SafeArea(
                 child: Center(
                   child: Column(

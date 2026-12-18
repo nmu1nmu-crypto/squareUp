@@ -88,6 +88,7 @@ void main() {
     await tester.tap(find.text('Clear filter'));
     await tester.pumpAndSettle();
     expect(find.text('House Bills'), findsOneWidget);
+    await tester.scrollUntilVisible(find.byKey(const Key('start-group')), 200);
     expect(find.byKey(const Key('start-group')), findsOneWidget);
   });
 
@@ -116,10 +117,10 @@ void main() {
     await tester.tap(find.text('All time'));
     await tester.pumpAndSettle();
     // My shares: taverna 24 + taxi 24 + boat €40 (=£33.33) + golf 22 +
-    // electricity 55 = £158.33.
+    // electricity 55 + party food 30 = £188.33.
     expect(
       tester.widget<Text>(find.byKey(const Key('spending-total'))).data,
-      '£158.33',
+      '£188.33',
     );
   });
 
@@ -128,6 +129,8 @@ void main() {
     await tester.tap(find.text('Profile'));
     await tester.pumpAndSettle();
     expect(find.text('Everything is free'), findsNothing);
+    await tester.tap(find.byKey(const Key('account-settings')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('edit-name')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('name-field')), 'Naeem');
@@ -135,6 +138,8 @@ void main() {
     await tester.pumpAndSettle();
     expect((await repo.loadProfile()).name, 'Naeem');
     expect(find.text('Naeem'), findsWidgets);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
       find.byKey(const Key('delete-account')),
       200,

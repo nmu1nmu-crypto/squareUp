@@ -37,6 +37,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('from your country'), findsOneWidget);
 
+    await tester.ensureVisible(find.byKey(const Key('settle-currency')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('settle-currency')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('US dollar (USD)'));

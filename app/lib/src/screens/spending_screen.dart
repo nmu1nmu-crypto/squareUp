@@ -130,7 +130,7 @@ class _SpendingScreenState extends State<SpendingScreen> {
                 showCheckmark: false,
                 label: Text(p.label),
                 selected: _period == p,
-                selectedColor: SquaredColors.mint,
+                selectedColor: context.sq.mint,
                 onSelected: (_) => setState(() => _period = p),
               ),
           ],
@@ -142,7 +142,7 @@ class _SpendingScreenState extends State<SpendingScreen> {
             children: [
               Text(
                 _mine ? 'You spent' : 'Total spent',
-                style: text.bodyMedium?.copyWith(color: SquaredColors.mutedInk),
+                style: text.bodyMedium?.copyWith(color: context.sq.mutedInk),
               ),
               const SizedBox(height: 4),
               Text(
@@ -154,9 +154,7 @@ class _SpendingScreenState extends State<SpendingScreen> {
                 Text(
                   'Some expenses in other currencies are left out until '
                   'exchange rates are available.',
-                  style: text.bodySmall?.copyWith(
-                    color: SquaredColors.mutedInk,
-                  ),
+                  style: text.bodySmall?.copyWith(color: context.sq.mutedInk),
                 ),
             ],
           ),
@@ -167,7 +165,7 @@ class _SpendingScreenState extends State<SpendingScreen> {
         if (cats.isEmpty)
           Text(
             'No spending in this period.',
-            style: text.bodyMedium?.copyWith(color: SquaredColors.mutedInk),
+            style: text.bodyMedium?.copyWith(color: context.sq.mutedInk),
           )
         else
           SoftCard(
@@ -261,7 +259,7 @@ class _CategoryBar extends StatelessWidget {
                           value: fraction,
                           minHeight: 8,
                           color: category.color,
-                          backgroundColor: SquaredColors.line,
+                          backgroundColor: context.sq.line,
                         ),
                       ),
                     ),
@@ -271,7 +269,7 @@ class _CategoryBar extends StatelessWidget {
                         '${(share * 100).round()}%',
                         textAlign: TextAlign.end,
                         style: text.labelSmall?.copyWith(
-                          color: SquaredColors.mutedInk,
+                          color: context.sq.mutedInk,
                         ),
                       ),
                     ),
@@ -326,7 +324,7 @@ class _MonthBar extends StatelessWidget {
             FittedBox(
               child: Text(
                 amount.format(),
-                style: text.labelSmall?.copyWith(color: SquaredColors.mutedInk),
+                style: text.labelSmall?.copyWith(color: context.sq.mutedInk),
               ),
             ),
           const SizedBox(height: 4),
@@ -334,7 +332,7 @@ class _MonthBar extends StatelessWidget {
             height: 110 * fraction + 4,
             margin: const EdgeInsets.symmetric(horizontal: 8),
             decoration: BoxDecoration(
-              color: current ? SquaredColors.green : SquaredColors.mintStrong,
+              color: current ? context.sq.green : context.sq.mintStrong,
               borderRadius: BorderRadius.circular(6),
             ),
           ),

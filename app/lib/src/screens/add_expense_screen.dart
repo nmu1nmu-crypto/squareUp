@@ -65,7 +65,11 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     final groups = await repo.loadGroups();
     if (!mounted) return;
     setState(() => _groups = groups);
-    final id = widget.groupId ?? (groups.isEmpty ? null : groups.first.id);
+    // Newest group, skipping ones I archived.
+    final id =
+        widget.groupId ??
+        (groups.where((g) => !g.archived).firstOrNull ?? groups.firstOrNull)
+            ?.id;
     if (id != null) await _selectGroup(id);
   }
 
@@ -226,7 +230,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
             ),
             title: Text(x.name),
             trailing: x.id == _group!.summary.id
-                ? const Icon(Icons.check_rounded, color: SquaredColors.green)
+                ? Icon(Icons.check_rounded, color: context.sq.green)
                 : null,
             onTap: () => Navigator.pop(context, x.id),
           ),
@@ -244,7 +248,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
           ListTile(
             title: Text('${currencySymbol(c).trim()}  $c'),
             trailing: c == d.currency
-                ? const Icon(Icons.check_rounded, color: SquaredColors.green)
+                ? Icon(Icons.check_rounded, color: context.sq.green)
                 : null,
             onTap: () => Navigator.pop(context, c),
           ),
@@ -264,19 +268,19 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
             leading: MemberAvatar(m),
             title: Text(m.isMe ? 'You' : m.name),
             trailing: d.payers.length == 1 && d.payers.single == m.id
-                ? const Icon(Icons.check_rounded, color: SquaredColors.green)
+                ? Icon(Icons.check_rounded, color: context.sq.green)
                 : null,
             onTap: () => Navigator.pop(context, m.id),
           ),
         ListTile(
-          leading: const CircleAvatar(
-            backgroundColor: SquaredColors.canvas,
-            child: Icon(Icons.group_rounded, color: SquaredColors.mutedInk),
+          leading: CircleAvatar(
+            backgroundColor: context.sq.canvas,
+            child: Icon(Icons.group_rounded, color: context.sq.mutedInk),
           ),
           title: const Text('Several people'),
           subtitle: const Text('Enter how much each person paid'),
           trailing: d.payers.length > 1
-              ? const Icon(Icons.check_rounded, color: SquaredColors.green)
+              ? Icon(Icons.check_rounded, color: context.sq.green)
               : null,
           onTap: () => Navigator.pop(context, '*'),
         ),
@@ -311,7 +315,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                   secondary: MemberAvatar(m),
                   title: Text(m.isMe ? 'You' : m.name),
                   value: d.participants.contains(m.id),
-                  activeColor: SquaredColors.green,
+                  activeColor: context.sq.green,
                   onChanged: (on) {
                     // Keep the group's member order so rounding stays
                     // predictable.
@@ -378,7 +382,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
   Widget build(BuildContext context) {
     final groups = _groups;
     final appBar = AppBar(
-      backgroundColor: Colors.white,
+      backgroundColor: context.sq.card,
       leadingWidth: 64,
       leading: Center(
         child: _CircleIcon(
@@ -402,14 +406,14 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     );
     if (groups == null || (groups.isNotEmpty && _group == null)) {
       return Scaffold(
-        backgroundColor: Colors.white,
+        backgroundColor: context.sq.card,
         appBar: appBar,
         body: const Center(child: CircularProgressIndicator()),
       );
     }
     if (groups.isEmpty) {
       return Scaffold(
-        backgroundColor: Colors.white,
+        backgroundColor: context.sq.card,
         appBar: appBar,
         body: Center(
           child: Padding(
@@ -436,7 +440,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     final everyone = d.participants.length == g.members.length;
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: context.sq.card,
       appBar: appBar,
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
@@ -447,7 +451,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
               key: const Key('group-chip'),
               avatar: Icon(g.summary.kind.icon, size: 18),
               label: Text(g.summary.name),
-              backgroundColor: SquaredColors.canvas,
+              backgroundColor: context.sq.canvas,
               onPressed: groups.length > 1 ? _pickGroup : null,
             ),
           ),
@@ -488,7 +492,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                               hintText: '0.00',
                               hintStyle: text.displayMedium?.copyWith(
                                 fontSize: 52,
-                                color: SquaredColors.ink,
+                                color: context.sq.ink,
                               ),
                               filled: false,
                               border: InputBorder.none,
@@ -507,7 +511,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                     height: 3,
                     margin: const EdgeInsets.only(top: 6),
                     decoration: BoxDecoration(
-                      color: SquaredColors.green,
+                      color: context.sq.green,
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
@@ -547,10 +551,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
             key: const Key('paid-by'),
             leading: payer != null
                 ? MemberAvatar(payer, radius: 16)
-                : const Icon(
-                    Icons.group_rounded,
-                    color: SquaredColors.mutedInk,
-                  ),
+                : Icon(Icons.group_rounded, color: context.sq.mutedInk),
             label: payer != null
                 ? (payer.isMe ? 'You' : payer.name)
                 : '${d.payers.length} people',
@@ -571,10 +572,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
           _Label('Split between'),
           _SelectTile(
             key: const Key('split-between'),
-            leading: const Icon(
-              Icons.group_rounded,
-              color: SquaredColors.mutedInk,
-            ),
+            leading: Icon(Icons.group_rounded, color: context.sq.mutedInk),
             label: everyone
                 ? 'All ${g.members.length} members'
                 : '${d.participants.length} of ${g.members.length} members',
@@ -606,7 +604,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                     ? _equalSummary(result, d)
                     : 'Split equally between ${d.participants.length} people',
                 key: const Key('equal-summary'),
-                style: text.bodyMedium?.copyWith(color: SquaredColors.mutedInk),
+                style: text.bodyMedium?.copyWith(color: context.sq.mutedInk),
               ),
             )
           else
@@ -627,7 +625,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
               padding: const EdgeInsets.only(top: 10, left: 4),
               child: Text(
                 result.error!,
-                style: text.bodyMedium?.copyWith(color: SquaredColors.owe),
+                style: text.bodyMedium?.copyWith(color: context.sq.owe),
               ),
             ),
 
@@ -636,7 +634,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
               key: const Key('remember-split'),
               contentPadding: EdgeInsets.zero,
               controlAffinity: ListTileControlAffinity.leading,
-              activeColor: SquaredColors.green,
+              activeColor: context.sq.green,
               value: _remember,
               title: Text('Use this split next time in ${g.summary.name}'),
               onChanged: (v) => setState(() => _remember = v ?? false),
@@ -671,9 +669,9 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                       top: -8,
                       child: GestureDetector(
                         onTap: () => setState(() => _receipt = null),
-                        child: const CircleAvatar(
+                        child: CircleAvatar(
                           radius: 11,
-                          backgroundColor: SquaredColors.ink,
+                          backgroundColor: context.sq.ink,
                           child: Icon(
                             Icons.close_rounded,
                             size: 14,
@@ -727,7 +725,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
               child: Text(
                 'Add a description to save.',
                 textAlign: TextAlign.center,
-                style: text.bodySmall?.copyWith(color: SquaredColors.mutedInk),
+                style: text.bodySmall?.copyWith(color: context.sq.mutedInk),
               ),
             ),
         ],
@@ -797,10 +795,10 @@ class _SelectTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.white,
+      color: context.sq.card,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: SquaredColors.line),
+        side: BorderSide(color: context.sq.line),
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
@@ -844,7 +842,7 @@ class _MethodToggle extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: SquaredColors.canvas,
+        color: context.sq.canvas,
         borderRadius: BorderRadius.circular(26),
       ),
       child: Row(
@@ -858,7 +856,7 @@ class _MethodToggle extends StatelessWidget {
                   height: 42,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: value == m ? SquaredColors.green : null,
+                    color: value == m ? context.sq.green : null,
                     borderRadius: BorderRadius.circular(22),
                   ),
                   child: Text(
@@ -866,7 +864,7 @@ class _MethodToggle extends StatelessWidget {
                     style: TextStyle(
                       fontWeight: FontWeight.w600,
                       fontSize: 15,
-                      color: value == m ? Colors.white : SquaredColors.ink,
+                      color: value == m ? Colors.white : context.sq.ink,
                     ),
                   ),
                 ),
@@ -897,11 +895,22 @@ class _CircleIcon extends StatelessWidget {
       tooltip: tooltip,
       onPressed: onTap,
       style: IconButton.styleFrom(
-        backgroundColor: tinted ? const Color(0xFFE8EEF6) : Colors.white,
-        side: tinted ? null : const BorderSide(color: SquaredColors.line),
+        backgroundColor: tinted
+            ? (context.sq.isDark
+                  ? const Color(0xFF223040)
+                  : const Color(0xFFE8EEF6))
+            : context.sq.card,
+        side: tinted ? null : BorderSide(color: context.sq.line),
         fixedSize: const Size(42, 42),
       ),
-      icon: Icon(icon, color: tinted ? const Color(0xFF4A6A8A) : null),
+      icon: Icon(
+        icon,
+        color: tinted
+            ? (context.sq.isDark
+                  ? const Color(0xFF9DB8D6)
+                  : const Color(0xFF4A6A8A))
+            : null,
+      ),
     );
   }
 }
@@ -941,9 +950,7 @@ class _PersonInput extends StatelessWidget {
                 if (share != null)
                   Text(
                     share!.format(),
-                    style: text.bodySmall?.copyWith(
-                      color: SquaredColors.mutedInk,
-                    ),
+                    style: text.bodySmall?.copyWith(color: context.sq.mutedInk),
                   ),
               ],
             ),

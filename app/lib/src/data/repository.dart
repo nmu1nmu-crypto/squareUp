@@ -43,6 +43,28 @@ abstract class SquaredRepository extends ChangeNotifier {
   Future<void> updateMyName(String name);
   Future<void> setMyPhoto(Uint8List photo);
 
+  /// Phone, time zone and language on the Account page. Null leaves a field
+  /// as it is; pass [clearPhone] / [clearTimeZone] to remove one.
+  Future<void> updateAccount({
+    String? phone,
+    bool clearPhone = false,
+    String? timeZone,
+    bool clearTimeZone = false,
+    String? language,
+  });
+
+  /// Starts an email change. The new address gets a confirmation link and
+  /// the change only applies once it is opened.
+  Future<void> changeEmail(String email);
+
+  /// Hides a settled group from my Groups list (or shows it again).
+  Future<void> setGroupArchived(String groupId, bool archived);
+
+  /// People I blocked, newest first.
+  Future<List<BlockedPerson>> loadBlocked();
+  Future<void> block(Member member);
+  Future<void> unblock(String userId);
+
   /// Deletes the account. Groups keep the person's history under their name.
   Future<void> deleteAccount();
 
