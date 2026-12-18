@@ -117,12 +117,14 @@ void main() {
     );
     expect(find.text('Sam pays You'), findsOneWidget);
 
-    // Add someone to the group.
+    // Add someone to the group (back at the top, clear of the sticky bar).
     await tester.scrollUntilVisible(
       find.byKey(const Key('add-member')),
       -300,
       scrollable: _vertical,
     );
+    await tester.drag(_vertical, const Offset(0, 600));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('add-member')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('people-add-name')));

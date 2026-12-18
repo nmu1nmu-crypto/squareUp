@@ -177,49 +177,8 @@ class _GroupViewState extends State<_GroupView> {
                   onChangeCover: _changeCover,
                   onDates: _dates,
                   onClearDates: _clearDates,
-                ),
-              ),
-              SliverToBoxAdapter(
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
-                  child: Row(
-                    children: [
-                      FilledButton.icon(
-                        key: const Key('group-invite'),
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size(0, 44),
-                        ),
-                        onPressed: () => context.push('/groups/${g.id}/invite'),
-                        icon: const Icon(
-                          Icons.person_add_alt_1_rounded,
-                          size: 20,
-                        ),
-                        label: const Text('Invite'),
-                      ),
-                      const SizedBox(width: 8),
-                      _Pill(
-                        key: const Key('group-settle'),
-                        icon: Icons.handshake_outlined,
-                        label: 'Settle up',
-                        onTap: _settleUp,
-                      ),
-                      const SizedBox(width: 8),
-                      _Pill(
-                        key: const Key('group-balances'),
-                        icon: Icons.balance_rounded,
-                        label: 'Balances',
-                        onTap: () => showBalancesSheet(context, detail, view),
-                      ),
-                      const SizedBox(width: 8),
-                      _Pill(
-                        key: const Key('group-charts'),
-                        icon: Icons.pie_chart_outline_rounded,
-                        label: 'Charts',
-                        onTap: () => context.push('/spending?group=${g.id}'),
-                      ),
-                    ],
-                  ),
+                  onSettleUp: _settleUp,
+                  onBalances: _balances,
                 ),
               ),
               SliverPadding(
@@ -292,7 +251,11 @@ class _GroupViewState extends State<_GroupView> {
     onChangeCover: _changeCover,
     onDates: _dates,
     onClearDates: _clearDates,
+    onSettleUp: _settleUp,
+    onBalances: _balances,
   );
+
+  void _balances() => showBalancesSheet(context, detail, widget.view);
 }
 
 class _Header extends StatelessWidget {
@@ -304,6 +267,8 @@ class _Header extends StatelessWidget {
     required this.onChangeCover,
     required this.onDates,
     required this.onClearDates,
+    required this.onSettleUp,
+    required this.onBalances,
   });
 
   final GroupDetail detail;
@@ -313,6 +278,8 @@ class _Header extends StatelessWidget {
   final VoidCallback onChangeCover;
   final VoidCallback onDates;
   final VoidCallback onClearDates;
+  final VoidCallback onSettleUp;
+  final VoidCallback onBalances;
 
   // 25% shorter than the first version so expenses show sooner.
   static const _coverHeight = 308.0;
@@ -383,6 +350,8 @@ class _Header extends StatelessWidget {
               onChangeCover: onChangeCover,
               onDates: onDates,
               onClearDates: onClearDates,
+              onSettleUp: onSettleUp,
+              onBalances: onBalances,
             ),
           ),
           Positioned(
@@ -599,32 +568,6 @@ class _HeaderChip extends StatelessWidget {
   }
 }
 
-/// Outlined action pill under the cover (Settle up, Balances, Charts).
-class _Pill extends StatelessWidget {
-  const _Pill({
-    super.key,
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => OutlinedButton.icon(
-    style: OutlinedButton.styleFrom(
-      minimumSize: const Size(0, 44),
-      foregroundColor: context.sq.ink,
-      side: BorderSide(color: context.sq.line, width: 1.5),
-      backgroundColor: context.sq.card,
-    ),
-    onPressed: onTap,
-    icon: Icon(icon, size: 20),
-    label: Text(label),
-  );
-}
-
 /// The "..." menu on the cover and on the sticky bar.
 class _MoreMenu extends StatelessWidget {
   const _MoreMenu({
@@ -633,16 +576,32 @@ class _MoreMenu extends StatelessWidget {
     required this.onChangeCover,
     required this.onDates,
     required this.onClearDates,
+    required this.onSettleUp,
+    required this.onBalances,
   });
   final GroupSummary group;
   final VoidCallback onAddMember;
   final VoidCallback onChangeCover;
   final VoidCallback onDates;
   final VoidCallback onClearDates;
+  final VoidCallback onSettleUp;
+  final VoidCallback onBalances;
 
   @override
   Widget build(BuildContext context) {
     final g = group;
+    PopupMenuItem<String> item(String value, IconData icon, String label) =>
+        PopupMenuItem(
+          key: Key('menu-$value'),
+          value: value,
+          child: Row(
+            children: [
+              Icon(icon, size: 20),
+              const SizedBox(width: 12),
+              Text(label),
+            ],
+          ),
+        );
     return PopupMenuButton<String>(
       tooltip: 'More',
       onSelected: (v) => switch (v) {
@@ -651,11 +610,17 @@ class _MoreMenu extends StatelessWidget {
         'invite' => context.push('/groups/${g.id}/invite'),
         'dates' => onDates(),
         'nodates' => onClearDates(),
+        'settle' => onSettleUp(),
+        'balances' => onBalances(),
         'notes' => editGroupNotes(context, g),
         _ => onAddMember(),
       },
       itemBuilder: (_) => [
-        const PopupMenuItem(value: 'invite', child: Text('Invite link')),
+        item('invite', Icons.person_add_alt_1_rounded, 'Invite'),
+        item('settle', Icons.handshake_outlined, 'Settle up'),
+        item('balances', Icons.balance_rounded, 'Balances'),
+        item('spending', Icons.pie_chart_outline_rounded, 'Charts'),
+        const PopupMenuDivider(),
         const PopupMenuItem(
           value: 'member',
           child: Text('Add someone by name'),

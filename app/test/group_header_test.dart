@@ -64,9 +64,13 @@ void main() {
     expect(find.text('Notes'), findsOneWidget);
     expect(find.text('Add notes'), findsNothing);
 
-    // Balances sheet.
-    await reveal(tester, find.byKey(const Key('group-balances')));
-    await tester.tap(find.byKey(const Key('group-balances')));
+    // Balances sheet, from the ... menu (no pill row any more).
+    expect(find.byKey(const Key('group-balances')), findsNothing);
+    await tester.tap(find.byTooltip('More').first);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('menu-settle')), findsOneWidget);
+    expect(find.byKey(const Key('menu-spending')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('menu-balances')));
     await tester.pumpAndSettle();
     expect(find.text('Balances'), findsWidgets);
     expect(find.byKey(const Key('balance-me1')), findsOneWidget);
@@ -84,8 +88,9 @@ void main() {
         return null;
       },
     );
-    await reveal(tester, find.byKey(const Key('group-invite')));
-    await tester.tap(find.byKey(const Key('group-invite')));
+    await tester.tap(find.byTooltip('More').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('menu-invite')));
     await tester.pumpAndSettle();
     expect(find.text('Invite link'), findsOneWidget);
     final first = tester
