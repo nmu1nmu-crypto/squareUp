@@ -258,7 +258,8 @@ class _Header extends StatelessWidget {
   final VoidCallback onDates;
   final VoidCallback onClearDates;
 
-  static const _coverHeight = 410.0;
+  // 25% shorter than the first version so expenses show sooner.
+  static const _coverHeight = 308.0;
 
   @override
   Widget build(BuildContext context) {
@@ -363,7 +364,7 @@ class _Header extends StatelessWidget {
           Positioned(
             left: 20,
             right: 20,
-            top: top + 128,
+            top: top + 62,
             child: Row(
               children: [
                 Container(
@@ -413,6 +414,8 @@ class _Header extends StatelessWidget {
                     ],
                   ),
                 ),
+                const SizedBox(width: 8),
+                _BalanceBadge(g: g, total: total),
               ],
             ),
           ),
@@ -420,7 +423,7 @@ class _Header extends StatelessWidget {
           Positioned(
             left: 0,
             right: 0,
-            top: top + 214,
+            top: top + 148,
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -449,22 +452,12 @@ class _Header extends StatelessWidget {
                     icon: g.notes == null
                         ? Icons.edit_rounded
                         : Icons.sticky_note_2_outlined,
-                    label: g.notes == null
-                        ? 'Add group notes…'
-                        : _firstLine(g.notes!),
+                    label: g.notes == null ? 'Add notes' : _firstLine(g.notes!),
                     outlined: true,
                     onTap: () => editGroupNotes(context, g),
                   ),
                 ],
               ),
-            ),
-          ),
-          Positioned(
-            left: 0,
-            right: 0,
-            top: top + 270,
-            child: Center(
-              child: _BalanceBadge(g: g, total: total),
             ),
           ),
           Positioned(
@@ -611,7 +604,7 @@ class _BalanceBadge extends StatelessWidget {
     final settled = amounts.every((m) => m.isZero);
     final positive = amounts.isNotEmpty && amounts.first.isPositive;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
       decoration: BoxDecoration(
         color: Colors.black.withValues(alpha: 0.45),
         borderRadius: BorderRadius.circular(26),
@@ -622,13 +615,13 @@ class _BalanceBadge extends StatelessWidget {
           if (settled)
             Text(
               'All settled up',
-              style: text.titleLarge?.copyWith(color: Colors.white),
+              style: text.titleSmall?.copyWith(color: Colors.white),
             )
           else
             for (final m in amounts)
               Text(
                 m.isPositive ? '+${m.format()}' : m.format(),
-                style: text.headlineSmall?.copyWith(
+                style: text.titleLarge?.copyWith(
                   color: m.isPositive
                       ? const Color(0xFFB9F5DA)
                       : const Color(0xFFFFC7D4),
