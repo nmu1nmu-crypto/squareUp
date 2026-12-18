@@ -39,11 +39,16 @@ enum GroupKind {
   couple('Couple', Icons.favorite_rounded),
   friends('Friends', Icons.celebration_rounded),
   sport('Sport', Icons.sports_golf_rounded),
+  padel('Padel', Icons.sports_tennis_rounded),
   other('Other', Icons.groups_rounded);
 
   const GroupKind(this.label, this.icon);
   final String label;
   final IconData icon;
+
+  /// Bundled stock photo used as the cover until the group picks its own.
+  /// Sources and licences: app/assets/covers/CREDITS.md.
+  String get coverAsset => 'assets/covers/$name.jpg';
 
   static GroupKind parse(String? name) => GroupKind.values.firstWhere(
     (k) => k.name == name,

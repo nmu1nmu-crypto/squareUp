@@ -185,7 +185,8 @@ class BalancePill extends StatelessWidget {
   }
 }
 
-/// Group cover: the group's photo, or illustrated art for its kind.
+/// Group cover: the group's photo, else the stock photo for its kind, else
+/// (if that asset is missing) illustrated art for its kind.
 class GroupCover extends StatelessWidget {
   const GroupCover({
     super.key,
@@ -208,11 +209,19 @@ class GroupCover extends StatelessWidget {
               fit: BoxFit.cover,
               width: double.infinity,
               height: double.infinity,
-              errorBuilder: (_, _, _) => _art(),
+              errorBuilder: (_, _, _) => _stock(),
             )
-          : _art(),
+          : _stock(),
     );
   }
+
+  Widget _stock() => Image.asset(
+    kind.coverAsset,
+    fit: BoxFit.cover,
+    width: double.infinity,
+    height: double.infinity,
+    errorBuilder: (_, _, _) => _art(),
+  );
 
   Widget _art() => CustomPaint(
     painter: CoverArtPainter(kind),
@@ -370,6 +379,39 @@ class CoverArtPainter extends CustomPainter {
           Offset(w * 0.35, h * 0.8),
           h * 0.07,
           fill(Colors.white),
+        );
+      case GroupKind.padel:
+        // Blue court seen from above, glass walls and a yellow ball.
+        canvas.drawRect(rect, fill(const Color(0xFF1E5FA8)));
+        final court = Rect.fromLTWH(w * 0.08, h * 0.12, w * 0.84, h * 0.76);
+        final line = Paint()
+          ..color = Colors.white
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = h * 0.02;
+        canvas.drawRect(court, fill(const Color(0xFF2F7BD0)));
+        canvas.drawRect(court, line);
+        canvas.drawLine(
+          Offset(w * 0.5, court.top),
+          Offset(w * 0.5, court.bottom),
+          line..strokeWidth = h * 0.035,
+        );
+        line.strokeWidth = h * 0.02;
+        for (final x in [0.27, 0.73]) {
+          canvas.drawLine(
+            Offset(w * x, court.top),
+            Offset(w * x, court.bottom),
+            line,
+          );
+        }
+        canvas.drawLine(
+          Offset(w * 0.27, h * 0.5),
+          Offset(w * 0.73, h * 0.5),
+          line,
+        );
+        canvas.drawCircle(
+          Offset(w * 0.62, h * 0.34),
+          h * 0.06,
+          fill(const Color(0xFFE4F542)),
         );
       case GroupKind.couple:
         sky(const Color(0xFFFFD1DC), const Color(0xFFFFEEF2));
