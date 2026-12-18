@@ -6,6 +6,7 @@
 
 alter table public.expenses
   add column deleted_by uuid references public.profiles (id) on delete set null;
+create index expenses_deleted_by_idx on public.expenses (deleted_by);
 
 create or replace function public.guard_expense_delete()
 returns trigger
