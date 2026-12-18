@@ -27,6 +27,12 @@ class AppConfig {
   static const termsUrl = '$inviteBaseUrl/terms';
   static const supportUrl = '$inviteBaseUrl/support';
 
+  /// squareUp's Apple ID in App Store Connect (App Information › Apple ID).
+  /// "Rate squareUp" on Profile opens the App Store's Write a Review sheet for
+  /// this app, so it must be set for that row to work on iPhone. Android
+  /// needs no ID: it opens the Google Play listing for this package.
+  static const appStoreId = String.fromEnvironment('APP_STORE_ID');
+
   /// Where magic links and OAuth send people back to. Must also be listed in
   /// Supabase > Authentication > URL configuration > Redirect URLs.
   static const authRedirectUrl = String.fromEnvironment(
