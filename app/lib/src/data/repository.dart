@@ -73,6 +73,9 @@ abstract class SquaredRepository extends ChangeNotifier {
   /// The settle view if it is already loaded.
   SettleView? get loadedSettleView => peek<SettleView>('settle-view');
 
+  /// My profile if it is already loaded.
+  MyProfile? get loadedProfile => peek<MyProfile>('profile');
+
   /// All my groups if they are already loaded.
   List<GroupDetail>? get loadedAllGroups =>
       peek<List<GroupDetail>>('all-groups');
@@ -182,7 +185,7 @@ abstract class SquaredRepository extends ChangeNotifier {
             subtitle: '${e.iPaid ? 'You' : e.paidBy} paid ${e.amount.format()}',
             date: e.date,
             icon: expenseIcon(c.id, e.description),
-            color: c.color,
+            color: e.colorOr(c.color),
             amount: e.amount,
             effect: e.myShare.isZero ? null : e.myShare,
             search: '${c.name} ${e.notes ?? ''} ${e.venue?.name ?? ''}',

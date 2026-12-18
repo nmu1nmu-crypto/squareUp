@@ -14,12 +14,36 @@ class Member {
     required this.name,
     this.userId,
     this.isMe = false,
+    this.colorSlot,
   });
 
   final String id;
   final String name;
   final String? userId;
   final bool isMe;
+
+  /// Where this person sits in their group's member list (oldest first).
+  /// Picks their colour, so everyone in one group gets a different one.
+  /// Null outside a group (then the colour comes from the name).
+  final int? colorSlot;
+
+  /// Pale background and strong colour for this person: their initials, and
+  /// the icons of expenses they paid for.
+  (Color, Color) get colors {
+    final slot = colorSlot ?? name.codeUnits.fold<int>(0, (a, b) => a + b);
+    return _memberColors[slot % _memberColors.length];
+  }
+
+  /// The strong one of [colors].
+  Color get color => colors.$2;
+
+  Member withColorSlot(int slot) =>
+      Member(id: id, name: name, userId: userId, isMe: isMe, colorSlot: slot);
+
+  /// Gives each member of one group their own colour slot, in list order.
+  static List<Member> slotted(List<Member> members) => [
+    for (final (i, m) in members.indexed) m.withColorSlot(i),
+  ];
 
   bool get isPlaceholder => userId == null;
 
@@ -31,6 +55,23 @@ class Member {
     return (parts.first[0] + parts.last[0]).toUpperCase();
   }
 }
+
+/// Pale background and strong colour for each person. Neighbouring entries
+/// are far apart in hue, so a group of up to 11 people never shares a colour
+/// and small groups get the most different ones.
+const _memberColors = <(Color, Color)>[
+  (Color(0xFFDDF3EA), Color(0xFF2C7A61)), // green
+  (Color(0xFFDBEAFE), Color(0xFF2563EB)), // blue
+  (Color(0xFFFFEDD5), Color(0xFFEA580C)), // orange
+  (Color(0xFFEDE9FE), Color(0xFF7C3AED)), // purple
+  (Color(0xFFFCE7F3), Color(0xFFDB2777)), // pink
+  (Color(0xFFCFFAFE), Color(0xFF0E7490)), // teal
+  (Color(0xFFFEF3C7), Color(0xFFB45309)), // amber
+  (Color(0xFFFEE2E2), Color(0xFFDC2626)), // red
+  (Color(0xFFE2E8F0), Color(0xFF475569)), // slate
+  (Color(0xFFECFCCB), Color(0xFF4D7C0F)), // lime
+  (Color(0xFFF1E4D8), Color(0xFF8B4513)), // brown
+];
 
 /// What a group is for. Picks the default cover art and the subtitle
 /// ("4 members · Trip").
@@ -126,6 +167,7 @@ class ExpenseItem {
     required this.paidBy,
     required this.myShare,
     required this.iPaid,
+    this.payers = const [],
     this.peopleCount = 0,
     this.notes,
     this.receipt,
@@ -150,6 +192,9 @@ class ExpenseItem {
   /// My effect on this expense: positive if I lent, negative if I borrowed.
   final Money myShare;
   final bool iPaid;
+
+  /// Who paid, in the group's member list. The first one colours the icon.
+  final List<Member> payers;
 
   /// How many people share the cost.
   final int peopleCount;
@@ -177,6 +222,10 @@ class ExpenseItem {
   final BookingSlot? booking;
 
   bool get isDeleted => deletedAt != null;
+
+  /// Icon colour: the colour of whoever paid, so it matches their initials.
+  Color colorOr(Color fallback) =>
+      payers.isEmpty ? fallback : payers.first.color;
 }
 
 class PaymentItem {

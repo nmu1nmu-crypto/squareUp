@@ -46,17 +46,27 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<_HomeData> _load(SquaredRepository repo) async {
     final groups = repo.loadAllGroups();
     final view = repo.loadSettleView();
-    return _data(await groups, await view);
+    final profile = repo
+        .loadProfile()
+        .then<MyProfile?>((p) => p)
+        .catchError((_) => null);
+    return _data(await groups, await view, await profile);
   }
 
   /// Already loaded, so returning to Home shows it straight away.
   _HomeData? _ready(SquaredRepository repo) {
     final groups = repo.loadedAllGroups;
     final view = repo.loadedSettleView;
-    return groups == null || view == null ? null : _data(groups, view);
+    return groups == null || view == null
+        ? null
+        : _data(groups, view, repo.loadedProfile);
   }
 
-  _HomeData _data(List<GroupDetail> details, SettleView view) {
+  _HomeData _data(
+    List<GroupDetail> details,
+    SettleView view,
+    MyProfile? profile,
+  ) {
     return _HomeData(
       [
         for (final d in details)
@@ -64,6 +74,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ],
       view,
       PendingPayment.mine(details, view).length,
+      profile == null ? null : greetingName(profile.name, profile.email),
     );
   }
 
@@ -87,17 +98,35 @@ class _HomeScreenState extends State<HomeScreen> {
 }
 
 class _HomeData {
-  _HomeData(this.groups, this.view, this.pendingPayments);
+  _HomeData(this.groups, this.view, this.pendingPayments, this.firstName);
   final List<GroupDetail> groups;
   final SettleView view;
   final int pendingPayments;
+
+  /// Shown after the greeting, if the person has set a name.
+  final String? firstName;
 }
 
-String greeting(DateTime now) => switch (now.hour) {
-  < 12 => 'Good Morning!',
-  < 18 => 'Good Afternoon!',
-  _ => 'Good Evening!',
-};
+/// "Good Morning, Naeem!" or just "Good Morning!" without a name.
+String greeting(DateTime now, [String? name]) {
+  final part = switch (now.hour) {
+    < 12 => 'Morning',
+    < 18 => 'Afternoon',
+    _ => 'Evening',
+  };
+  return name == null ? 'Good $part!' : 'Good $part, $name!';
+}
+
+/// First name from the profile, or null when there's no real name yet.
+/// Email sign-ups start with exactly the part of their email before the @
+/// ("nk123"), which isn't a name, so that's left out until they change it.
+String? greetingName(String profileName, String? email) {
+  final name = profileName.trim();
+  if (name.isEmpty) return null;
+  if (name == email?.split('@').first.trim()) return null;
+  final first = name.split(RegExp(r'\s+')).first;
+  return first[0].toUpperCase() + first.substring(1);
+}
 
 class _HomeBody extends StatelessWidget {
   const _HomeBody({required this.data});
@@ -143,9 +172,14 @@ class _HomeBody extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 22),
-              Text(
-                greeting(DateTime.now()),
-                style: text.headlineMedium?.copyWith(fontSize: 32),
+              // A long name shrinks to fit rather than wrapping.
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  greeting(DateTime.now(), data.firstName),
+                  style: text.headlineMedium?.copyWith(fontSize: 32),
+                ),
               ),
               const SizedBox(height: 4),
               Text(

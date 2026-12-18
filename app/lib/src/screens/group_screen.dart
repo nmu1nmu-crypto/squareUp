@@ -696,7 +696,11 @@ class _ExpenseCard extends StatelessWidget {
       onTap: () => _showDetails(context),
       child: Row(
         children: [
-          CategoryTile(expenseIcon(c.id, e.description), c.color, size: 48),
+          CategoryTile(
+            expenseIcon(c.id, e.description),
+            e.colorOr(c.color),
+            size: 48,
+          ),
           const SizedBox(width: 14),
           Expanded(
             child: Column(
@@ -795,7 +799,7 @@ class _ExpenseCard extends StatelessWidget {
                 children: [
                   CategoryTile(
                     expenseIcon(c.id, e.description),
-                    c.color,
+                    e.colorOr(c.color),
                     size: 52,
                   ),
                   const SizedBox(width: 14),
