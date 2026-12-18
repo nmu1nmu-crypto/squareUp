@@ -21,6 +21,14 @@ Future<DemoRepository> startDemo(WidgetTester tester, Locale locale) async {
   return repo;
 }
 
+/// The page's main up-down scroll view (the group screen also has sideways
+/// rows of chips and buttons).
+final _vertical = find
+    .byWidgetPredicate(
+      (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+    )
+    .first;
+
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
@@ -63,7 +71,11 @@ void main() {
     await tester.pumpAndSettle();
     // Pounds and euros are combined into one set of payments in pounds.
     expect(find.textContaining('€'), findsWidgets); // breakdown + expenses
-    await tester.scrollUntilVisible(find.text('Settle up'), 200);
+    await tester.scrollUntilVisible(
+      find.text('Settle up').last,
+      200,
+      scrollable: _vertical,
+    );
     await tester.drag(find.byType(CustomScrollView), const Offset(0, -400));
     await tester.pumpAndSettle();
     final rows = find.text('Mark as paid');

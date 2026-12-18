@@ -28,7 +28,19 @@ abstract class SquaredRepository extends ChangeNotifier {
     required GroupKind kind,
     required String currency,
     Uint8List? photo,
+    DateTime? startDate,
+    DateTime? endDate,
   });
+
+  /// Sets or clears the group's dates (both null clears them).
+  Future<void> setGroupDates(String groupId, DateTime? start, DateTime? end);
+
+  /// Sets the group's notes (empty clears them).
+  Future<void> setGroupNotes(String groupId, String notes);
+
+  /// The group's shareable join link. [renew] retires the current link so it
+  /// stops working and returns a new one.
+  Future<Uri> inviteLink(String groupId, {bool renew = false});
 
   /// Adds a friend by name (a placeholder until they join with an invite).
   Future<void> addMember(String groupId, String name);

@@ -10,6 +10,13 @@ class AppConfig {
     'SUPABASE_PUBLISHABLE_KEY',
   );
 
+  /// Web address invite links point at. A small page there opens the app
+  /// (or the store). Free Cloudflare Pages site until squareUp has a domain.
+  static const inviteBaseUrl = String.fromEnvironment(
+    'INVITE_BASE_URL',
+    defaultValue: 'https://squareup.pages.dev',
+  );
+
   /// Where magic links and OAuth send people back to. Must also be listed in
   /// Supabase > Authentication > URL configuration > Redirect URLs.
   static const authRedirectUrl = String.fromEnvironment(

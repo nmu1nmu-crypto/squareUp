@@ -1,0 +1,111 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:squared/src/data/models.dart';
+import 'package:squared/src/screens/group_extras.dart';
+
+import 'free_features_test.dart' show start;
+
+void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  test('date range labels', () {
+    final now = DateTime(2026, 6, 1);
+    expect(
+      dateRangeLabel(DateTime(2026, 4, 10), DateTime(2026, 4, 13), now: now),
+      '10–13 Apr',
+    );
+    expect(
+      dateRangeLabel(DateTime(2026, 3, 28), DateTime(2026, 4, 2), now: now),
+      '28 Mar – 2 Apr',
+    );
+    expect(
+      dateRangeLabel(DateTime(2026, 12, 30), DateTime(2027, 1, 2), now: now),
+      '30 Dec 2026 – 2 Jan 2027',
+    );
+    expect(dateRangeLabel(DateTime(2026, 5, 9), null, now: now), '9 May');
+    expect(
+      dateRangeLabel(DateTime(2025, 4, 10), DateTime(2025, 4, 13), now: now),
+      '10–13 Apr 2025',
+    );
+  });
+
+  testWidgets('group header: chips, invite link, balances, notes', (
+    tester,
+  ) async {
+    final repo = await start(tester);
+    await repo.createGroup(
+      name: 'Valencia',
+      kind: GroupKind.trip,
+      currency: 'GBP',
+      startDate: DateTime(2026, 4, 10),
+      endDate: DateTime(2026, 4, 13),
+    );
+    final g = (await repo.loadGroups()).firstWhere((g) => g.name == 'Valencia');
+    expect(g.startDate, DateTime(2026, 4, 10));
+
+    await tester.tap(find.text('Greece Trip'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('chip-dates')), findsOneWidget);
+    expect(find.text('4 people'), findsOneWidget);
+    expect(find.text('Add group notes…'), findsOneWidget);
+
+    // Notes (the chip row scrolls sideways on narrow phones).
+    await tester.ensureVisible(find.byKey(const Key('chip-notes')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chip-notes')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('group-notes-field')),
+      'Villa code 4821\nFlight BA123',
+    );
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Villa code 4821'), findsOneWidget);
+
+    // Balances sheet.
+    await tester.ensureVisible(find.byKey(const Key('group-balances')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('group-balances')));
+    await tester.pumpAndSettle();
+    expect(find.text('Balances'), findsWidgets);
+    expect(find.byKey(const Key('balance-me1')), findsOneWidget);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+
+    // Invite link: copy and change.
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String;
+        }
+        return null;
+      },
+    );
+    await tester.ensureVisible(find.byKey(const Key('group-invite')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('group-invite')));
+    await tester.pumpAndSettle();
+    expect(find.text('Invite link'), findsOneWidget);
+    final first = tester
+        .widget<SelectableText>(find.byKey(const Key('invite-url')))
+        .data!;
+    expect(first, startsWith('https://squareup.pages.dev/join/'));
+    await tester.tap(find.byKey(const Key('copy-link')));
+    await tester.pumpAndSettle();
+    expect(find.text('Link copied'), findsOneWidget);
+    expect(copied, first);
+    await tester.tap(find.byKey(const Key('change-link')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirm-change-link')));
+    await tester.pumpAndSettle();
+    final second = tester
+        .widget<SelectableText>(find.byKey(const Key('invite-url')))
+        .data!;
+    expect(second, isNot(first));
+    expect((await repo.inviteLink('g-greece')).toString(), second);
+  });
+}

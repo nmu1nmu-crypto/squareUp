@@ -9,6 +9,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/photo_picker.dart';
 import 'add_expense_screen.dart' show expenseCurrencies;
+import 'group_extras.dart' show dateRangeLabel, pickGroupDates;
 
 class CreateGroupScreen extends StatefulWidget {
   const CreateGroupScreen({super.key});
@@ -25,6 +26,8 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
   Uint8List? _photo;
   String? _currency;
   bool _saving = false;
+  DateTime? _start;
+  DateTime? _end;
 
   @override
   void didChangeDependencies() {
@@ -63,6 +66,8 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
         kind: _kind,
         currency: _currency!,
         photo: _photo,
+        startDate: _start,
+        endDate: _end,
       );
       for (final f in _friends) {
         await repo.addMember(id, f);
@@ -177,6 +182,59 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                 ),
             ],
           ),
+          const SizedBox(height: 18),
+          _Label('Dates (optional)'),
+          SwitchListTile(
+            key: const Key('group-has-dates'),
+            contentPadding: EdgeInsets.zero,
+            title: Text(
+              _start == null
+                  ? 'Add start and end dates'
+                  : dateRangeLabel(_start!, _end),
+            ),
+            subtitle: Text(
+              _start == null
+                  ? 'Handy for trips and holidays. Leave off for ongoing '
+                        'groups like house bills.'
+                  : 'Tap to change',
+            ),
+            value: _start != null,
+            activeThumbColor: context.sq.green,
+            onChanged: (on) async {
+              if (!on) {
+                setState(() => _start = _end = null);
+                return;
+              }
+              final picked = await pickGroupDates(context);
+              if (picked != null && mounted) {
+                setState(() {
+                  _start = picked.$1;
+                  _end = picked.$2;
+                });
+              }
+            },
+          ),
+          if (_start != null)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () async {
+                  final picked = await pickGroupDates(
+                    context,
+                    start: _start,
+                    end: _end,
+                  );
+                  if (picked != null && mounted) {
+                    setState(() {
+                      _start = picked.$1;
+                      _end = picked.$2;
+                    });
+                  }
+                },
+                icon: const Icon(Icons.edit_calendar_rounded),
+                label: const Text('Change dates'),
+              ),
+            ),
           const SizedBox(height: 18),
           _Label('Main currency'),
           DropdownButtonFormField<String>(

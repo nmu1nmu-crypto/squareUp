@@ -288,3 +288,29 @@ select test.as_user('00000000-0000-0000-0000-00000000000a');
 delete from public.user_blocks where blocked_id = '00000000-0000-0000-0000-00000000000c';
 select test.ok((select count(*) from public.user_blocks) = 0, 'user can unblock');
 reset role;
+
+-- ---------------------------------------------------------------- Group dates + invite link
+select test.as_user('00000000-0000-0000-0000-00000000000a');
+update public.groups set start_date = '2026-04-10', end_date = '2026-04-13'
+  where id = (select v from test.ids where k='group');
+select test.ok((select end_date from public.groups) = '2026-04-13', 'member can set group dates');
+select test.fails($$update public.groups set start_date = '2026-04-10', end_date = '2026-04-01'
+  where id = (select v from test.ids where k='group')$$, 'end date cannot be before start date');
+select set_config('test.link1', public.group_invite_link((select v from test.ids where k='group')), false);
+select test.ok(public.group_invite_link((select v from test.ids where k='group')) = current_setting('test.link1'),
+  'the group link stays the same until changed');
+select set_config('test.link2', public.group_invite_link((select v from test.ids where k='group'), true), false);
+select test.ok(current_setting('test.link2') <> current_setting('test.link1'), 'change link makes a new one');
+select test.ok((select count(*) from public.preview_invitation(current_setting('test.link1'))) = 0,
+  'the old link stops working');
+select test.ok((select count(*) from public.preview_invitation(current_setting('test.link2'))) = 1,
+  'the new link works');
+select test.as_user('00000000-0000-0000-0000-00000000000d');
+select test.fails($$select public.group_invite_link((select v from test.ids where k='group'))$$,
+  'outsider cannot get a group''s link');
+select test.as_user('00000000-0000-0000-0000-00000000000d');
+select test.ok(public.accept_invitation(current_setting('test.link2')) is not null, 'anyone with the link can join');
+select test.as_user('00000000-0000-0000-0000-00000000000a');
+select test.ok(public.group_invite_link((select v from test.ids where k='group')) = current_setting('test.link2'),
+  'a group link can be used more than once');
+reset role;

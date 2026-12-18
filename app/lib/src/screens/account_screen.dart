@@ -498,6 +498,7 @@ Future<String?> editText(
   TextInputType? keyboard,
   TextCapitalization capitalization = TextCapitalization.none,
   String? Function(String)? validate,
+  bool multiline = false,
 }) => showDialog<String>(
   context: context,
   builder: (_) => _EditDialog(
@@ -510,6 +511,7 @@ Future<String?> editText(
     keyboard: keyboard,
     capitalization: capitalization,
     validate: validate,
+    multiline: multiline,
   ),
 );
 
@@ -524,7 +526,9 @@ class _EditDialog extends StatefulWidget {
     this.keyboard,
     this.capitalization = TextCapitalization.none,
     this.validate,
+    this.multiline = false,
   });
+  final bool multiline;
   final String title;
   final String initial;
   final Key? fieldKey;
@@ -571,10 +575,14 @@ class _EditDialogState extends State<_EditDialog> {
             controller: _controller,
             autofocus: true,
             maxLength: widget.maxLength,
-            keyboardType: widget.keyboard,
+            keyboardType: widget.multiline
+                ? TextInputType.multiline
+                : widget.keyboard,
+            minLines: widget.multiline ? 3 : 1,
+            maxLines: widget.multiline ? 6 : 1,
             textCapitalization: widget.capitalization,
             decoration: InputDecoration(counterText: '', errorText: _error),
-            onSubmitted: (_) => _save(),
+            onSubmitted: widget.multiline ? null : (_) => _save(),
           ),
           if (widget.help != null) ...[
             const SizedBox(height: 10),

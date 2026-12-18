@@ -59,6 +59,8 @@ class SupabaseRepository extends SquaredRepository {
     required GroupKind kind,
     required String currency,
     Uint8List? photo,
+    DateTime? startDate,
+    DateTime? endDate,
   }) async {
     final row = await _db
         .from('groups')
@@ -67,6 +69,8 @@ class SupabaseRepository extends SquaredRepository {
           'kind': kind.name,
           'default_currency': currency,
           'created_by': _uid,
+          'start_date': ?_day(startDate),
+          if (startDate != null) 'end_date': ?_day(endDate),
         })
         .select('id')
         .single();
@@ -141,6 +145,47 @@ class SupabaseRepository extends SquaredRepository {
       UserAttributes(email: email),
       emailRedirectTo: AppConfig.authRedirectUrl,
     );
+  }
+
+  static String? _day(DateTime? d) => d == null
+      ? null
+      : '${d.year.toString().padLeft(4, '0')}-'
+            '${d.month.toString().padLeft(2, '0')}-'
+            '${d.day.toString().padLeft(2, '0')}';
+
+  @override
+  Future<void> setGroupDates(
+    String groupId,
+    DateTime? start,
+    DateTime? end,
+  ) async {
+    await _db
+        .from('groups')
+        .update({
+          'start_date': _day(start),
+          'end_date': start == null ? null : _day(end),
+        })
+        .eq('id', groupId);
+    notifyListeners();
+  }
+
+  @override
+  Future<void> setGroupNotes(String groupId, String notes) async {
+    final clean = notes.trim();
+    await _db
+        .from('groups')
+        .update({'description': clean.isEmpty ? null : clean})
+        .eq('id', groupId);
+    notifyListeners();
+  }
+
+  @override
+  Future<Uri> inviteLink(String groupId, {bool renew = false}) async {
+    final token = await _db.rpc(
+      'group_invite_link',
+      params: {'p_group': groupId, 'p_new': renew},
+    );
+    return joinUri(token as String);
   }
 
   @override
@@ -236,7 +281,10 @@ class SupabaseRepository extends SquaredRepository {
   Future<List<GroupSummary>> loadGroups() async {
     final mine = await _db
         .from('group_members')
-        .select('id, group_id, groups(id, name, kind, image_path, created_at)')
+        .select(
+          'id, group_id, groups(id, name, kind, image_path, created_at, '
+          'start_date, end_date, description)',
+        )
         .eq('user_id', _uid)
         .isFilter('left_at', null);
     if (mine.isEmpty) return [];
@@ -278,6 +326,9 @@ class SupabaseRepository extends SquaredRepository {
               .length,
           myMemberId: r['id'] as String,
           archived: archived.contains(r['group_id']),
+          startDate: _date((r['groups'] as Map)['start_date']),
+          endDate: _date((r['groups'] as Map)['end_date']),
+          notes: (r['groups'] as Map)['description'] as String?,
           balances: _balanceMap(
             balanceRows.where((b) => b['group_id'] == r['group_id']),
           ),
@@ -285,6 +336,9 @@ class SupabaseRepository extends SquaredRepository {
     ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     return groups;
   }
+
+  static DateTime? _date(Object? v) =>
+      v is String ? DateTime.tryParse(v) : null;
 
   static Map<String, Map<String, int>> _balanceMap(Iterable<Map> rows) {
     final out = <String, Map<String, int>>{};
@@ -348,7 +402,10 @@ class SupabaseRepository extends SquaredRepository {
   Future<GroupDetail> loadGroup(String groupId) async {
     final group = await _db
         .from('groups')
-        .select('id, name, kind, image_path, default_currency, created_at')
+        .select(
+          'id, name, kind, image_path, default_currency, created_at, '
+          'start_date, end_date, description',
+        )
         .eq('id', groupId)
         .single();
     final memberRows = await _db
@@ -427,6 +484,9 @@ class SupabaseRepository extends SquaredRepository {
         balances: balances,
         myMemberId: me?.id,
         archived: archivedRow != null,
+        startDate: _date(group['start_date']),
+        endDate: _date(group['end_date']),
+        notes: group['description'] as String?,
       ),
       members: members,
       defaultCurrency: group['default_currency'] as String,
