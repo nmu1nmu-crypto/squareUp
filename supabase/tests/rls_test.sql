@@ -314,3 +314,106 @@ select test.as_user('00000000-0000-0000-0000-00000000000a');
 select test.ok(public.group_invite_link((select v from test.ids where k='group')) = current_setting('test.link2'),
   'a group link can be used more than once');
 reset role;
+
+-- ---------------------------------------------------------------- Push devices
+select test.as_user('00000000-0000-0000-0000-00000000000a');
+select public.register_push_device('token-phone-1234567890', 'ios');
+select test.ok((select count(*) from public.push_devices) = 1, 'user can register a phone for push');
+select test.fails($$insert into public.push_devices (token, platform) values ('direct-insert-123', 'ios')$$,
+  'devices are only added through register_push_device');
+select test.fails($$select public.register_push_device('token-bad-platform-1', 'windows')$$,
+  'only ios and android devices');
+select test.as_user('00000000-0000-0000-0000-00000000000b');
+select test.ok((select count(*) from public.push_devices) = 0, 'cannot see someone else''s phones');
+select public.register_push_device('token-phone-1234567890', 'ios');
+select test.ok((select count(*) from public.push_devices) = 1, 'a phone moves to whoever signs in on it');
+select test.as_user('00000000-0000-0000-0000-00000000000a');
+select test.ok((select count(*) from public.push_devices) = 0, 'previous owner no longer gets that phone''s pushes');
+select test.as_user(null);
+select test.fails($$select public.register_push_device('token-anon-123456789', 'ios')$$,
+  'signed-out callers cannot register devices');
+reset role;
+
+-- ---------------------------------------------------------------- Unread markers
+select test.as_user('00000000-0000-0000-0000-00000000000c');
+select test.ok((select unread from public.group_unread where group_id = (select v from test.ids where k='group')) > 0,
+  'others'' activity counts as unread');
+select public.mark_group_read((select v from test.ids where k='group'));
+select test.ok(not exists (select 1 from public.group_unread where group_id = (select v from test.ids where k='group')),
+  'marking a group read clears its unread count');
+select test.as_user('00000000-0000-0000-0000-00000000000b');
+select test.ok((select count(*) from public.activity_reads) = 0, 'cannot see other people''s read markers');
+reset role;
+select set_config('request.jwt.claim.sub', '', false);
+insert into test.ids values ('lonely_group', gen_random_uuid());
+insert into public.groups (id, name) values ((select v from test.ids where k='lonely_group'), 'Not Dan''s');
+select test.as_user('00000000-0000-0000-0000-00000000000d');
+select test.fails($$select public.mark_group_read((select v from test.ids where k='lonely_group'))$$,
+  'cannot mark a group you are not in as read');
+reset role;
+
+-- ---------------------------------------------------------------- Concurrent edits
+select test.as_user('00000000-0000-0000-0000-00000000000a');
+insert into test.ids select 'edit_me', public.save_expense(jsonb_build_object(
+  'group_id', (select v from test.ids where k='group'),
+  'description', 'Taxi', 'currency', 'GBP', 'amount_minor', 2000,
+  'payers', jsonb_build_array(jsonb_build_object('member_id', (select v from test.ids where k='alice_m'), 'amount_minor', 2000)),
+  'splits', jsonb_build_array(
+    jsonb_build_object('member_id', (select v from test.ids where k='alice_m'), 'owed_minor', 1000),
+    jsonb_build_object('member_id', (select v from test.ids where k='sarah_m'),   'owed_minor', 1000))));
+select test.ok((select version from public.expenses where id = (select v from test.ids where k='edit_me')) = 1,
+  'new expense starts at version 1');
+select public.save_expense(jsonb_build_object(
+  'id', (select v from test.ids where k='edit_me'), 'version', 1,
+  'group_id', (select v from test.ids where k='group'),
+  'description', 'Taxi home', 'currency', 'GBP', 'amount_minor', 2000,
+  'payers', jsonb_build_array(jsonb_build_object('member_id', (select v from test.ids where k='alice_m'), 'amount_minor', 2000)),
+  'splits', jsonb_build_array(
+    jsonb_build_object('member_id', (select v from test.ids where k='alice_m'), 'owed_minor', 1000),
+    jsonb_build_object('member_id', (select v from test.ids where k='sarah_m'),   'owed_minor', 1000))));
+select test.ok((select version from public.expenses where id = (select v from test.ids where k='edit_me')) = 2,
+  'editing bumps the version');
+select test.as_user('00000000-0000-0000-0000-00000000000c');
+select test.fails($$select public.save_expense(jsonb_build_object(
+  'id', (select v from test.ids where k='edit_me'), 'version', 1,
+  'group_id', (select v from test.ids where k='group'),
+  'description', 'Stale taxi', 'currency', 'GBP', 'amount_minor', 2000,
+  'payers', jsonb_build_array(jsonb_build_object('member_id', (select v from test.ids where k='sarah_m'), 'amount_minor', 2000)),
+  'splits', jsonb_build_array(
+    jsonb_build_object('member_id', (select v from test.ids where k='sarah_m'), 'owed_minor', 2000))))$$,
+  'an edit from an out-of-date copy is refused');
+select test.ok((select description from public.expenses where id = (select v from test.ids where k='edit_me')) = 'Taxi home',
+  'the newer edit is kept');
+reset role;
+
+-- ---------------------------------------------------------------- Email invites
+select test.as_user('00000000-0000-0000-0000-00000000000a');
+insert into public.invitations (group_id, invited_email)
+  values ((select v from test.ids where k='group'), 'Bob@Example.com');
+select test.fails($$insert into public.invitations (group_id, invited_email)
+  values ((select v from test.ids where k='group'), 'not-an-email')$$, 'invite email must look like an email');
+select public.group_invite_link((select v from test.ids where k='group'), true);
+select test.as_user('00000000-0000-0000-0000-00000000000b');
+select test.ok((select count(*) from public.my_pending_invitations()) = 1,
+  'an emailed invite shows up for that email, ignoring case');
+select test.ok((select group_name from public.my_pending_invitations()) = 'Greece Trip', 'pending invite names the group');
+select test.as_user('00000000-0000-0000-0000-00000000000d');
+select test.ok((select count(*) from public.my_pending_invitations()) = 0,
+  'members already in the group, or other emails, see no pending invite');
+select test.as_user(null);
+select test.fails($$select * from public.my_pending_invitations()$$, 'signed-out callers cannot list invites');
+reset role;
+
+-- ---------------------------------------------------------------- Cross-currency payments
+select test.as_user('00000000-0000-0000-0000-00000000000c');
+insert into public.payments (group_id, from_member_id, to_member_id, currency, amount_minor,
+                             paid_currency, paid_amount_minor, fx_rate)
+values ((select v from test.ids where k='group'), (select v from test.ids where k='sarah_m'),
+        (select v from test.ids where k='alice_m'), 'EUR', 1200, 'GBP', 1020, 0.85);
+select test.ok((select paid_amount_minor from public.payments where paid_currency = 'GBP') = 1020,
+  'a payment can record what was actually paid in another currency');
+select test.fails($$insert into public.payments (group_id, from_member_id, to_member_id, currency, amount_minor, paid_currency)
+  values ((select v from test.ids where k='group'), (select v from test.ids where k='sarah_m'),
+          (select v from test.ids where k='alice_m'), 'EUR', 100, 'GBP')$$,
+  'paid currency, amount and rate go together');
+reset role;
