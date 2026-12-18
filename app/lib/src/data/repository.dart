@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 import 'package:squared_core/squared_core.dart';
 
+import 'expense_icons.dart';
 import 'models.dart';
 import 'settle_view.dart';
 
@@ -108,7 +109,7 @@ abstract class SquaredRepository extends ChangeNotifier {
             title: e.description,
             subtitle: '${e.iPaid ? 'You' : e.paidBy} paid ${e.amount.format()}',
             date: e.date,
-            icon: c.icon,
+            icon: expenseIcon(c.id, e.description),
             color: c.color,
             amount: e.amount,
             effect: e.myShare.isZero ? null : e.myShare,
