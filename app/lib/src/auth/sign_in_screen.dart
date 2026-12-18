@@ -83,6 +83,14 @@ class _SignInScreenState extends State<SignInScreen> {
                   icon: const Icon(Icons.apple),
                   label: const Text('Continue with Apple'),
                 ),
+              if (auth.googleAvailable) ...[
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: _busy ? null : () => _run(auth.signInWithGoogle),
+                  icon: const _GoogleG(),
+                  label: const Text('Continue with Google'),
+                ),
+              ],
               const SizedBox(height: 24),
               Row(
                 children: [
@@ -124,6 +132,67 @@ class _SignInScreenState extends State<SignInScreen> {
       ),
     );
   }
+}
+
+/// Google's "G" mark in its four brand colours, drawn so no image asset is
+/// needed.
+class _GoogleG extends StatelessWidget {
+  const _GoogleG();
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    excludeSemantics: true,
+    child: CustomPaint(size: const Size.square(18), painter: _GooglePainter()),
+  );
+}
+
+class _GooglePainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.width;
+    final stroke = s * 0.2;
+    final rect = Rect.fromLTWH(stroke / 2, stroke / 2, s - stroke, s - stroke);
+    Paint arc(Color c) => Paint()
+      ..color = c
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke;
+    const deg = 3.1415926535 / 180;
+    canvas.drawArc(
+      rect,
+      -40 * deg,
+      -90 * deg,
+      false,
+      arc(const Color(0xFFEA4335)),
+    );
+    canvas.drawArc(
+      rect,
+      -130 * deg,
+      -90 * deg,
+      false,
+      arc(const Color(0xFFFBBC05)),
+    );
+    canvas.drawArc(
+      rect,
+      140 * deg,
+      -95 * deg,
+      false,
+      arc(const Color(0xFF34A853)),
+    );
+    canvas.drawArc(
+      rect,
+      45 * deg,
+      -45 * deg,
+      false,
+      arc(const Color(0xFF4285F4)),
+    );
+    canvas.drawRect(
+      Rect.fromLTWH(s / 2, s / 2 - stroke / 2, s / 2, stroke),
+      Paint()..color = const Color(0xFF4285F4),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 /// App icon ("Settled"): a white U with a mint square dropping into it, on

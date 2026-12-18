@@ -24,6 +24,18 @@ class AppConfig {
     defaultValue: 'app.squared://login-callback',
   );
 
+  /// Google sign-in OAuth clients (Google Cloud project "squareUp"). Client
+  /// IDs are public by design; the Web client's secret lives only in Supabase.
+  /// The Web ID is what Supabase checks the Google ID token against.
+  static const googleWebClientId = String.fromEnvironment(
+    'GOOGLE_WEB_CLIENT_ID',
+    defaultValue: '670014183051-gidqclsii1ua40rp0r7n8nhtlqpfirrj.apps.googleusercontent.com',
+  );
+  static const googleIosClientId = String.fromEnvironment(
+    'GOOGLE_IOS_CLIENT_ID',
+    defaultValue: '670014183051-i3a1algrpue2qtov9aa6kv5olcosv67s.apps.googleusercontent.com',
+  );
+
   /// Without a Supabase project the app runs in demo mode with sample data,
   /// so the design can be tried before any backend exists.
   static bool get hasBackend =>
