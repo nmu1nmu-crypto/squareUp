@@ -49,7 +49,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('chip-dates')), findsOneWidget);
     expect(find.text('4 people'), findsOneWidget);
-    expect(find.text('Add group notes…'), findsOneWidget);
+    expect(find.text('Add notes'), findsOneWidget);
 
     // Notes (the chip row scrolls sideways on narrow phones).
     await tester.ensureVisible(find.byKey(const Key('chip-notes')));
