@@ -1,23 +1,12 @@
 # Default group cover photos
 
-When a group has no photo of its own, squareUp shows a stock photo for the
-group's type. Other comes from [Unsplash](https://unsplash.com)
-and are used under the [Unsplash License](https://unsplash.com/license), which allows
-free commercial use in apps without asking permission. Credit is not required
-but we give it anyway.
+When a group has no photo of its own, squareUp shows the bundled cover for the
+group's type from `assets/covers/<kind>.jpg` (falling back to drawn art if a
+file is missing).
 
-| Type | Photo | Photographer |
-| --- | --- | --- |
-| Trip | Road trip by the sea at sunset (supplied by the app owner, not from Unsplash) | n/a |
-| Home | Dark rustic bedroom (supplied by the app owner, not from Unsplash) | n/a |
-| Couple | Red hearts (supplied by the app owner, not from Unsplash) | n/a |
-| Friends | Friends jumping at sunset (AI-generated for squareUp, not from Unsplash) | n/a |
-| Sport | Golf fairway lined with pines (supplied by the app owner, not from Unsplash) | n/a |
-| Padel | Padel racket and balls spelling PADEL (supplied by the app owner, not from Unsplash) | n/a |
-| Other | [Picnic with croissants](https://unsplash.com/photos/picnic-with-croissants-and-donuts-VgItkeIq6Ek) | Svetlana Kuznetsova |
-
-The list the download script reads is `tool/covers.tsv`; to swap a photo,
-change its row and run `tool/fetch_covers.sh` from `app/` (needs network
-access to unsplash.com and images.unsplash.com).
-Only use photos marked "Free to use under the Unsplash License", never
-Unsplash+ ones.
+All seven images (trip, home, couple, friends, sport, padel, other) were
+supplied by the app owner, except `friends.jpg`, which was AI-generated for
+squareUp. None come from a stock library, so no third-party attribution is
+needed. To swap one, replace the file with a landscape JPEG at least ~1200 px
+wide and keep anything important near the centre, because small thumbnails
+crop to a centred square.
