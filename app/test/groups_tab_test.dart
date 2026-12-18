@@ -1,0 +1,46 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'free_features_test.dart' show start;
+
+/// The Groups tab always opens on the list of groups, never on the last
+/// group page that was left open there.
+void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  Future<void> tapTab(WidgetTester tester, String label) async {
+    await tester.tap(find.text(label).last);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('leaving a group page and coming back shows the groups list', (
+    tester,
+  ) async {
+    await start(tester);
+    await tapTab(tester, 'Groups');
+    await tester.tap(find.text('House Bills'));
+    await tester.pumpAndSettle();
+    expect(find.text('3 people'), findsOneWidget);
+
+    await tapTab(tester, 'Profile');
+    await tapTab(tester, 'Groups');
+    expect(find.text('3 people'), findsNothing);
+    expect(find.text('House Bills'), findsOneWidget);
+    expect(find.text('Golf Weekend'), findsOneWidget);
+  });
+
+  testWidgets('a group opened from Home also gives way to the list', (
+    tester,
+  ) async {
+    await start(tester);
+    await tester.scrollUntilVisible(find.text('House Bills'), 200);
+    await tester.tap(find.text('House Bills'));
+    await tester.pumpAndSettle();
+    expect(find.text('3 people'), findsOneWidget);
+
+    await tapTab(tester, 'Home');
+    await tapTab(tester, 'Groups');
+    expect(find.text('3 people'), findsNothing);
+    expect(find.text('Golf Weekend'), findsOneWidget);
+  });
+}
