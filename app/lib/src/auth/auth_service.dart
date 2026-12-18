@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import 'package:squared_core/squared_core.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -16,10 +17,17 @@ abstract class AuthService extends ChangeNotifier {
   bool get isDemo;
   bool get appleAvailable => true;
 
+  /// Google sign-in is set up for iPhone. Android needs its own OAuth client
+  /// (tied to the app's signing key) before the button can show there.
+  bool get googleAvailable => defaultTargetPlatform == TargetPlatform.iOS;
+
   /// Email of the signed-in account, if known.
   String? get email => null;
 
   Future<void> signInWithApple();
+
+  /// Native Google sheet; returns quietly if the person cancels it.
+  Future<void> signInWithGoogle();
 
   /// Sends a one-tap sign-in link by email.
   Future<void> sendMagicLink(String email);
@@ -49,6 +57,8 @@ class DemoAuthService extends AuthService {
 
   @override
   Future<void> signInWithApple() async => enterDemo();
+  @override
+  Future<void> signInWithGoogle() async => enterDemo();
   @override
   Future<void> sendMagicLink(String email) async => enterDemo();
   @override
@@ -116,6 +126,35 @@ class SupabaseAuthService extends AuthService {
           .update({'display_name': name})
           .eq('id', _client.auth.currentUser!.id);
     }
+  }
+
+  Future<void>? _googleReady;
+
+  @override
+  Future<void> signInWithGoogle() async {
+    final google = GoogleSignIn.instance;
+    _googleReady ??= google.initialize(
+      clientId: _isApplePlatform ? AppConfig.googleIosClientId : null,
+      serverClientId: AppConfig.googleWebClientId,
+    );
+    await _googleReady;
+    final GoogleSignInAccount account;
+    try {
+      account = await google.authenticate(
+        scopeHint: const ['email', 'profile'],
+      );
+    } on GoogleSignInException catch (e) {
+      if (e.code == GoogleSignInExceptionCode.canceled) return;
+      rethrow;
+    }
+    final idToken = account.authentication.idToken;
+    if (idToken == null) {
+      throw const AuthException('Google did not return an identity token');
+    }
+    await _client.auth.signInWithIdToken(
+      provider: OAuthProvider.google,
+      idToken: idToken,
+    );
   }
 
   @override
