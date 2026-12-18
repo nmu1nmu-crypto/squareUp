@@ -71,17 +71,7 @@ class BalanceText extends StatelessWidget {
   }
 }
 
-const _avatarColors = <(Color, Color)>[
-  (Color(0xFFDDF3EA), Color(0xFF2C7A61)),
-  (Color(0xFFE3E8FF), Color(0xFF4F46E5)),
-  (Color(0xFFFFE8D6), Color(0xFFC2410C)),
-  (Color(0xFFFCE7EC), Color(0xFFBE185D)),
-  (Color(0xFFE0F2FE), Color(0xFF0369A1)),
-  (Color(0xFFFEF3C7), Color(0xFFB45309)),
-  (Color(0xFFEDE9FE), Color(0xFF6D28D9)),
-];
-
-/// Round avatar with the person's initials on a colour picked from their name.
+/// Round avatar with the person's initials in their colour ([memberColor]).
 class MemberAvatar extends StatelessWidget {
   const MemberAvatar(
     this.member, {
@@ -98,9 +88,7 @@ class MemberAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    var (bg, fg) =
-        _avatarColors[member.name.codeUnits.fold(0, (a, b) => a + b) %
-            _avatarColors.length];
+    var (bg, fg) = member.colors;
     if (context.sq.isDark) {
       // Same hue, but a deep tint with light initials so it sits on dark cards.
       bg = Color.alphaBlend(fg.withValues(alpha: 0.35), context.sq.card);

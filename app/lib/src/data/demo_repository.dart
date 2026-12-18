@@ -498,7 +498,11 @@ class _DemoGroup {
   final expenses = <_DemoExpense>[];
   final payments = <PaymentItem>[];
 
-  Member member(String id) => members.firstWhere((m) => m.id == id);
+  Member member(String id) {
+    final i = members.indexWhere((m) => m.id == id);
+    return members[i].withColorSlot(i);
+  }
+
   String get meId => members.firstWhere((m) => m.isMe).id;
 
   void add(
@@ -565,6 +569,7 @@ class _DemoGroup {
       amount: e.amount,
       date: e.date,
       paidBy: e.ledger.paid.keys.map((k) => member(k).name).join(' and '),
+      payers: [for (final k in e.ledger.paid.keys) member(k)],
       iPaid: e.ledger.paid.containsKey(meId),
       myShare: Money(
         (e.ledger.paid[meId] ?? 0) - (e.ledger.owed[meId] ?? 0),
@@ -585,7 +590,7 @@ class _DemoGroup {
     );
     return GroupDetail(
       summary: summary(archived),
-      members: members,
+      members: Member.slotted(members),
       defaultCurrency: currency,
       payments: payments.reversed.toList(),
       expenses: [

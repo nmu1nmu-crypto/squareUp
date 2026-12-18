@@ -598,13 +598,15 @@ class SupabaseRepository extends SquaredRepository {
     required Map<String, ImageProvider> receipts,
   }) {
     final groupId = group['id'] as String;
+    // Oldest member first, so colour slots stay put as people join.
     final members = [
-      for (final m in memberRows)
+      for (final (i, m) in memberRows.indexed)
         Member(
           id: m['id'] as String,
           name: m['display_name'] as String,
           userId: m['user_id'] as String?,
           isMe: m['user_id'] == _uid,
+          colorSlot: i,
         ),
     ];
     final me = members.where((m) => m.isMe).firstOrNull;
@@ -636,6 +638,7 @@ class SupabaseRepository extends SquaredRepository {
             .map((p) => byId(p['member_id'] as String).name)
             .join(' and '),
         iPaid: payers.any((p) => p['member_id'] == me?.id),
+        payers: [for (final p in payers) byId(p['member_id'] as String)],
         myShare: Money(
           sumFor(payers, 'amount_minor', me?.id) -
               sumFor(splits, 'owed_minor', me?.id),
