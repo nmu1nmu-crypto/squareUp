@@ -23,6 +23,14 @@ Future<DemoRepository> start(WidgetTester tester) async {
   return repo;
 }
 
+/// Scrolls [finder] to the middle of the screen. The plain
+/// `tester.ensureVisible` moves it to the very top, where the group page's
+/// sticky bar sits over it.
+Future<void> reveal(WidgetTester tester, Finder finder) async {
+  Scrollable.ensureVisible(tester.element(finder), alignment: 0.5);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 

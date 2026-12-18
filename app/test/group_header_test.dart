@@ -5,7 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:squared/src/data/models.dart';
 import 'package:squared/src/screens/group_extras.dart';
 
-import 'free_features_test.dart' show start;
+import 'free_features_test.dart' show reveal, start;
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
@@ -52,8 +52,7 @@ void main() {
     expect(find.text('Add notes'), findsOneWidget);
 
     // Notes (the chip row scrolls sideways on narrow phones).
-    await tester.ensureVisible(find.byKey(const Key('chip-notes')));
-    await tester.pumpAndSettle();
+    await reveal(tester, find.byKey(const Key('chip-notes')));
     await tester.tap(find.byKey(const Key('chip-notes')));
     await tester.pumpAndSettle();
     await tester.enterText(
@@ -66,8 +65,7 @@ void main() {
     expect(find.text('Add notes'), findsNothing);
 
     // Balances sheet.
-    await tester.ensureVisible(find.byKey(const Key('group-balances')));
-    await tester.pumpAndSettle();
+    await reveal(tester, find.byKey(const Key('group-balances')));
     await tester.tap(find.byKey(const Key('group-balances')));
     await tester.pumpAndSettle();
     expect(find.text('Balances'), findsWidgets);
@@ -86,8 +84,7 @@ void main() {
         return null;
       },
     );
-    await tester.ensureVisible(find.byKey(const Key('group-invite')));
-    await tester.pumpAndSettle();
+    await reveal(tester, find.byKey(const Key('group-invite')));
     await tester.tap(find.byKey(const Key('group-invite')));
     await tester.pumpAndSettle();
     expect(find.text('Invite link'), findsOneWidget);

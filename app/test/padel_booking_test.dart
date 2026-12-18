@@ -132,9 +132,10 @@ void main() {
     final summary = tester
         .widget<Text>(find.byKey(const Key('booking-summary')))
         .data!;
+    // Late in the evening the end time stops at 23:59 on the same day.
     expect(
       summary,
-      matches(RegExp(r'^booked \d\d/\d\d/\d{4} \d\d:00 - \d\d:30$')),
+      matches(RegExp(r'^booked \d\d/\d\d/\d{4} \d\d:00 - (\d\d:30|23:59)$')),
     );
 
     await tester.tap(find.byKey(const Key('save')));

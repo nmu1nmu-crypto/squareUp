@@ -5,6 +5,8 @@ import 'package:squared/src/app.dart';
 import 'package:squared/src/auth/auth_service.dart';
 import 'package:squared/src/data/demo_repository.dart';
 
+import 'free_features_test.dart' show reveal;
+
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
@@ -96,8 +98,7 @@ void main() {
         -200,
         scrollable: find.byType(Scrollable).first,
       );
-      await tester.ensureVisible(find.text('Taverna dinner'));
-      await tester.pumpAndSettle();
+      await reveal(tester, find.text('Taverna dinner'));
       await tester.tap(find.text('Taverna dinner'));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('delete-expense')));
