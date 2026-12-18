@@ -64,9 +64,11 @@ const languages = <String, String>{
 class AccountScreen extends StatelessWidget {
   const AccountScreen({super.key});
 
-  static Future<(MyProfile, UserSettings)> _load(
-    SquaredRepository repo,
-  ) async => (await repo.loadProfile(), await repo.loadSettings());
+  static Future<(MyProfile, UserSettings)> _load(SquaredRepository repo) async {
+    final profile = repo.loadProfile();
+    final settings = repo.loadSettings();
+    return (await profile, await settings);
+  }
 
   @override
   Widget build(BuildContext context) {

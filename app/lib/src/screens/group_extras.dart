@@ -257,8 +257,9 @@ class _InviteLinkScreenState extends State<InviteLinkScreen> {
   Future<void> _load({bool renew = false}) async {
     final repo = AppScope.of(context).repository;
     try {
-      final group = await repo.loadGroup(widget.groupId);
+      final pending = repo.loadGroup(widget.groupId);
       final link = await repo.inviteLink(widget.groupId, renew: renew);
+      final group = await pending;
       if (!mounted) return;
       setState(() {
         _groupName = group.summary.name;

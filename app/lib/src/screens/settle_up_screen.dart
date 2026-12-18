@@ -11,8 +11,9 @@ class SettleUpScreen extends StatelessWidget {
   const SettleUpScreen({super.key});
 
   Future<List<PendingPayment>> _load(SquaredRepository repo) async {
-    final view = await repo.loadSettleView();
-    return PendingPayment.mine(await repo.loadAllGroups(), view);
+    final groups = repo.loadAllGroups();
+    final view = repo.loadSettleView();
+    return PendingPayment.mine(await groups, await view);
   }
 
   @override

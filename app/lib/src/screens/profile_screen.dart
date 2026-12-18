@@ -97,8 +97,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
         .catchError((_) {});
   }
 
-  Future<(MyProfile, UserSettings)> _load(SquaredRepository repo) async =>
-      (await repo.loadProfile(), await repo.loadSettings());
+  Future<(MyProfile, UserSettings)> _load(SquaredRepository repo) async {
+    final profile = repo.loadProfile();
+    final settings = repo.loadSettings();
+    return (await profile, await settings);
+  }
 
   Future<void> _changePhoto() async {
     final photo = await pickPhoto(context);

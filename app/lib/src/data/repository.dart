@@ -11,7 +11,72 @@ import 'settle_view.dart';
 /// DemoRepository (sample data, no network) and SupabaseRepository.
 ///
 /// Listeners are notified after any write so open screens can reload.
+///
+/// Reads can be kept for a short while with [remember], so the tabs and
+/// screens that all want the same data share one trip to the server. Any
+/// write (anything that notifies listeners) forgets everything kept.
 abstract class SquaredRepository extends ChangeNotifier {
+  /// How long a read is reused before it is fetched again.
+  static const keepFor = Duration(seconds: 30);
+
+  final _kept = <String, _Kept>{};
+
+  /// Runs [load] once and hands the same answer to everyone who asks for
+  /// [key] in the next [keepFor], including callers who ask while it is
+  /// still loading. A failed load is not kept.
+  @protected
+  Future<T> remember<T>(String key, Future<T> Function() load) {
+    final hit = _kept[key];
+    if (hit != null && hit.fresh) return hit.future as Future<T>;
+    final kept = _Kept(load());
+    _kept[key] = kept;
+    kept.future.then(
+      (value) => kept.value = value,
+      onError: (Object _) {
+        if (identical(_kept[key], kept)) _kept.remove(key);
+      },
+    );
+    return kept.future as Future<T>;
+  }
+
+  /// The answer kept for [key], if it has arrived and is still fresh.
+  @protected
+  T? peek<T>(String key) {
+    final hit = _kept[key];
+    if (hit == null || !hit.fresh) return null;
+    final value = hit.value;
+    return value is T ? value : null;
+  }
+
+  /// Drops everything kept and tells open screens to reload, for example
+  /// when the app comes back to the front.
+  void refresh() => notifyListeners();
+
+  /// Forgets everything kept without telling anyone.
+  @protected
+  void clearKept() => _kept.clear();
+
+  @override
+  void notifyListeners() {
+    _kept.clear();
+    super.notifyListeners();
+  }
+
+  /// The group if it is already loaded, so a screen can show it straight
+  /// away without a loading spinner.
+  GroupDetail? loadedGroup(String groupId) =>
+      peek<GroupDetail>('group:$groupId') ??
+      peek<List<GroupDetail>>('all-groups')
+          ?.where((g) => g.summary.id == groupId)
+          .firstOrNull;
+
+  /// The settle view if it is already loaded.
+  SettleView? get loadedSettleView => peek<SettleView>('settle-view');
+
+  /// All my groups if they are already loaded.
+  List<GroupDetail>? get loadedAllGroups =>
+      peek<List<GroupDetail>>('all-groups');
+
   /// Groups I'm in, newest first.
   Future<List<GroupSummary>> loadGroups();
   Future<GroupDetail> loadGroup(String groupId);
@@ -96,12 +161,14 @@ abstract class SquaredRepository extends ChangeNotifier {
   Future<SettleView> loadSettleView();
 
   /// Every group I'm in, with its expenses. Newest group first.
-  Future<List<GroupDetail>> loadAllGroups() async => [
-    for (final g in await loadGroups()) await loadGroup(g.id),
-  ];
+  Future<List<GroupDetail>> loadAllGroups() async =>
+      Future.wait([for (final g in await loadGroups()) loadGroup(g.id)]);
 
   /// Expenses and payments across all my groups, newest first.
-  Future<List<ActivityEntry>> loadActivity() async {
+  Future<List<ActivityEntry>> loadActivity() =>
+      remember('activity', _buildActivity);
+
+  Future<List<ActivityEntry>> _buildActivity() async {
     final out = <ActivityEntry>[];
     for (final g in await loadAllGroups()) {
       String name(Member m) => m.isMe ? 'You' : m.name;
@@ -148,6 +215,14 @@ abstract class SquaredRepository extends ChangeNotifier {
     out.sort((a, b) => b.date.compareTo(a.date));
     return out;
   }
+}
+
+class _Kept {
+  _Kept(this.future);
+  final Future<Object?> future;
+  final _at = DateTime.now();
+  Object? value;
+  bool get fresh => DateTime.now().difference(_at) < SquaredRepository.keepFor;
 }
 
 /// A suggested payment that involves me, with the group it belongs to.

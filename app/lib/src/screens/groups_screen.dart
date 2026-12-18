@@ -37,8 +37,16 @@ class _GroupsScreenState extends State<GroupsScreen> {
   final _swiped = <String, bool>{};
 
   Future<(List<GroupDetail>, SettleView)> _load(SquaredRepository repo) async {
-    final view = await repo.loadSettleView();
-    return (await repo.loadAllGroups(), view);
+    final groups = repo.loadAllGroups();
+    final view = repo.loadSettleView();
+    return (await groups, await view);
+  }
+
+  /// Already loaded by Home, so the tab opens without a spinner.
+  (List<GroupDetail>, SettleView)? _ready(SquaredRepository repo) {
+    final groups = repo.loadedAllGroups;
+    final view = repo.loadedSettleView;
+    return groups == null || view == null ? null : (groups, view);
   }
 
   @override
@@ -77,6 +85,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
         listenable: repo,
         builder: (context, _) => FutureBuilder<(List<GroupDetail>, SettleView)>(
           future: _load(repo),
+          initialData: _ready(repo),
           builder: (context, snap) {
             if (!snap.hasData) return LoadingOrError(snap);
             final (groups, view) = snap.data!;

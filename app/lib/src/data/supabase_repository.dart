@@ -15,12 +15,24 @@ import 'settle_view.dart';
 ///
 /// Row-level security on the server decides what each user can see, so these
 /// queries never need to filter by "my groups" for safety, only for speed.
+typedef _Rows = List<Map<String, dynamic>>;
+
 class SupabaseRepository extends SquaredRepository {
-  SupabaseRepository(this._db);
+  SupabaseRepository(this._db) {
+    // Signing in, out or as someone else: nothing kept so far applies.
+    _db.auth.onAuthStateChange.listen((change) {
+      if (change.event != AuthChangeEvent.tokenRefreshed) clearKept();
+    });
+  }
 
   final SupabaseClient _db;
 
   String get _uid => _db.auth.currentUser!.id;
+
+  /// Signed picture links by bucket and path, with when they stop working.
+  /// Reusing a link keeps the picture's address the same, so it comes from
+  /// the image cache instead of being downloaded again on every reload.
+  final _signed = <String, (ImageProvider, DateTime)>{};
 
   /// Signed links for private storage files, by path. Missing ones are left
   /// out so a broken file never breaks a screen.
@@ -28,19 +40,33 @@ class SupabaseRepository extends SquaredRepository {
     String bucket,
     Iterable<String?> paths,
   ) async {
-    final wanted = paths.whereType<String>().toSet().toList();
-    if (wanted.isEmpty) return {};
+    final now = DateTime.now();
+    final out = <String, ImageProvider>{};
+    final wanted = <String>[];
+    for (final path in paths.whereType<String>().toSet()) {
+      final hit = _signed['$bucket/$path'];
+      // Keep using a link while it has more than an hour left.
+      if (hit != null && hit.$2.difference(now) > const Duration(hours: 1)) {
+        out[path] = hit.$1;
+      } else {
+        wanted.add(path);
+      }
+    }
+    if (wanted.isEmpty) return out;
     try {
+      const lifetime = Duration(days: 1);
       final urls = await _db.storage
           .from(bucket)
-          .createSignedUrlsResult(wanted, 60 * 60 * 24);
-      return {
-        for (final u in urls.whereType<SignedUrlSuccess>())
-          u.path: NetworkImage(u.signedUrl),
-      };
+          .createSignedUrlsResult(wanted, lifetime.inSeconds);
+      for (final u in urls.whereType<SignedUrlSuccess>()) {
+        final image = NetworkImage(u.signedUrl);
+        _signed['$bucket/${u.path}'] = (image, now.add(lifetime));
+        out[u.path] = image;
+      }
     } catch (_) {
-      return {};
+      // Pictures are extras: show the rest without them.
     }
+    return out;
   }
 
   Future<String> _upload(String bucket, String path, Uint8List bytes) async {
@@ -102,7 +128,9 @@ class SupabaseRepository extends SquaredRepository {
   }
 
   @override
-  Future<MyProfile> loadProfile() async {
+  Future<MyProfile> loadProfile() => remember('profile', _fetchProfile);
+
+  Future<MyProfile> _fetchProfile() async {
     final p = await _db
         .from('profiles')
         .select('display_name, avatar_path, phone, time_zone, language')
@@ -207,7 +235,10 @@ class SupabaseRepository extends SquaredRepository {
   }
 
   @override
-  Future<List<BlockedPerson>> loadBlocked() async {
+  Future<List<BlockedPerson>> loadBlocked() =>
+      remember('blocked', _fetchBlocked);
+
+  Future<List<BlockedPerson>> _fetchBlocked() async {
     final rows = await _db
         .from('user_blocks')
         .select('blocked_id, blocked_name, created_at')
@@ -279,38 +310,62 @@ class SupabaseRepository extends SquaredRepository {
   }
 
   @override
-  Future<List<GroupSummary>> loadGroups() async {
-    final mine = await _db
+  Future<List<GroupSummary>> loadGroups() => remember('groups', _fetchGroups);
+
+  /// My memberships (groups I haven't left), with each group's row.
+  Future<_Rows> _memberships() => remember(
+    'memberships',
+    () => _db
         .from('group_members')
         .select(
           'id, group_id, groups(id, name, kind, image_path, created_at, '
           'start_date, end_date, description)',
         )
         .eq('user_id', _uid)
-        .isFilter('left_at', null);
+        .isFilter('left_at', null),
+  );
+
+  /// Ids of the groups I archived.
+  Future<Set<String>> _archivedIds() async => {
+    for (final r
+        in await _db
+            .from('group_archives')
+            .select('group_id')
+            .eq('user_id', _uid))
+      r['group_id'] as String,
+  };
+
+  Future<List<GroupSummary>> _fetchGroups() async {
+    final mine = await _memberships();
     if (mine.isEmpty) return [];
 
     final groupIds = [for (final r in mine) r['group_id'] as String];
-    final balanceRows = await _db
-        .from('member_balances')
-        .select('group_id, member_id, currency, balance_minor')
-        .inFilter('group_id', groupIds);
-    final members = await _db
-        .from('group_members')
-        .select('group_id')
-        .inFilter('group_id', groupIds)
-        .isFilter('left_at', null);
-    final images = await _images('group-images', [
-      for (final r in mine) (r['groups'] as Map)['image_path'] as String?,
+    // Independent reads go out together rather than one after another.
+    final results = await Future.wait<Object>([
+      _db
+          .from('member_balances')
+          .select('group_id, member_id, currency, balance_minor')
+          .inFilter('group_id', groupIds),
+      _db
+          .from('group_members')
+          .select('group_id')
+          .inFilter('group_id', groupIds)
+          .isFilter('left_at', null),
+      _images('group-images', [
+        for (final r in mine) (r['groups'] as Map)['image_path'] as String?,
+      ]),
+      _archivedIds(),
     ]);
-    final archived = {
-      for (final r
-          in await _db
-              .from('group_archives')
-              .select('group_id')
-              .eq('user_id', _uid))
-        r['group_id'] as String,
-    };
+    final balanceRows = results[0] as _Rows;
+    final members = results[1] as _Rows;
+    final images = results[2] as Map<String, ImageProvider>;
+    final archived = results[3] as Set<String>;
+    final memberCounts = <String, int>{};
+    for (final m in members) {
+      final id = m['group_id'] as String;
+      memberCounts[id] = (memberCounts[id] ?? 0) + 1;
+    }
+    final balancesByGroup = _groupBy(balanceRows);
 
     final groups = [
       for (final r in mine)
@@ -322,20 +377,25 @@ class SupabaseRepository extends SquaredRepository {
           createdAt: DateTime.parse(
             (r['groups'] as Map)['created_at'] as String,
           ),
-          memberCount: members
-              .where((m) => m['group_id'] == r['group_id'])
-              .length,
+          memberCount: memberCounts[r['group_id']] ?? 0,
           myMemberId: r['id'] as String,
           archived: archived.contains(r['group_id']),
           startDate: _date((r['groups'] as Map)['start_date']),
           endDate: _date((r['groups'] as Map)['end_date']),
           notes: (r['groups'] as Map)['description'] as String?,
-          balances: _balanceMap(
-            balanceRows.where((b) => b['group_id'] == r['group_id']),
-          ),
+          balances: _balanceMap(balancesByGroup[r['group_id']] ?? const []),
         ),
     ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     return groups;
+  }
+
+  /// Rows sorted into lists by their group_id.
+  static Map<String, List<Map<String, dynamic>>> _groupBy(_Rows rows) {
+    final out = <String, List<Map<String, dynamic>>>{};
+    for (final r in rows) {
+      (out[r['group_id'] as String] ??= []).add(r);
+    }
+    return out;
   }
 
   static DateTime? _timestamp(Object? v) =>
@@ -354,7 +414,9 @@ class SupabaseRepository extends SquaredRepository {
   }
 
   @override
-  Future<UserSettings> loadSettings() async {
+  Future<UserSettings> loadSettings() => remember('settings', _fetchSettings);
+
+  Future<UserSettings> _fetchSettings() async {
     final p = await _db
         .from('profiles')
         .select('settle_currency, settle_currency_auto')
@@ -376,7 +438,9 @@ class SupabaseRepository extends SquaredRepository {
   }
 
   @override
-  Future<ExchangeRates?> loadRates() async {
+  Future<ExchangeRates?> loadRates() => remember('rates', _fetchRates);
+
+  Future<ExchangeRates?> _fetchRates() async {
     final rows = await _db
         .from('exchange_rates')
         .select('currency, per_usd, rate_date');
@@ -394,29 +458,146 @@ class SupabaseRepository extends SquaredRepository {
   }
 
   @override
-  Future<SettleView> loadSettleView() async {
-    final settings = await loadSettings();
+  Future<SettleView> loadSettleView() => remember('settle-view', () async {
+    final settings = loadSettings();
+    final rates = loadRates();
     return SettleView(
-      currency: settings.settleCurrency,
-      rates: await loadRates(),
+      currency: (await settings).settleCurrency,
+      rates: await rates,
     );
-  }
+  });
 
   @override
-  Future<GroupDetail> loadGroup(String groupId) async {
-    final group = await _db
-        .from('groups')
-        .select(
-          'id, name, kind, image_path, default_currency, created_at, '
-          'start_date, end_date, description',
-        )
-        .eq('id', groupId)
-        .single();
-    final memberRows = await _db
-        .from('group_members')
-        .select('id, user_id, display_name')
-        .eq('group_id', groupId)
-        .order('created_at');
+  Future<GroupDetail> loadGroup(String groupId) {
+    // Already loaded with all the others (Home and Groups load them all).
+    final ready = loadedGroup(groupId);
+    if (ready != null) return Future.value(ready);
+    return remember('group:$groupId', () async {
+      final found = await _fetchDetails([groupId]);
+      if (found.isEmpty) throw StateError('This group could not be found.');
+      return found.single;
+    });
+  }
+
+  /// Every group in one batch of reads, instead of a separate set of reads
+  /// for each group.
+  @override
+  Future<List<GroupDetail>> loadAllGroups() => remember('all-groups', () async {
+    final ids = [for (final r in await _memberships()) r['group_id'] as String];
+    return (await _fetchDetails(ids))
+      ..sort((a, b) => b.summary.createdAt.compareTo(a.summary.createdAt));
+  });
+
+  static const _expenseColumns =
+      'id, description, notes, category_id, currency, amount_minor, '
+      'expense_date, created_by, deleted_at, deleted_by, deleted_note, '
+      'venue_name, venue_address, venue_lat, venue_lng, '
+      'booking_date, booking_start, booking_end, '
+      'receipts(storage_path), '
+      'expense_payers(member_id, amount_minor), '
+      'expense_splits(member_id, owed_minor)';
+
+  static String? _receiptPath(Map e) =>
+      ((e['receipts'] as List?)?.firstOrNull as Map?)?['storage_path']
+          as String?;
+
+  /// Loads the given groups with their members, expenses, payments and
+  /// balances. All the reads go out at the same time.
+  Future<List<GroupDetail>> _fetchDetails(List<String> ids) async {
+    if (ids.isEmpty) return [];
+    final results = await Future.wait<Object>([
+      _db
+          .from('groups')
+          .select(
+            'id, name, kind, image_path, default_currency, created_at, '
+            'start_date, end_date, description',
+          )
+          .inFilter('id', ids),
+      _db
+          .from('group_members')
+          .select('id, group_id, user_id, display_name')
+          .inFilter('group_id', ids)
+          .order('created_at'),
+      _db
+          .from('group_archives')
+          .select('group_id')
+          .eq('user_id', _uid)
+          .inFilter('group_id', ids),
+      // One read per group keeps each group's latest 200 expenses, as a
+      // single read across groups could cut a busy group short.
+      Future.wait([
+        for (final id in ids)
+          _db
+              .from('expenses')
+              .select(_expenseColumns)
+              .eq('group_id', id)
+              .order('expense_date', ascending: false)
+              .order('created_at', ascending: false)
+              .limit(200),
+      ]),
+      _db
+          .from('payments')
+          .select(
+            'id, group_id, from_member_id, to_member_id, currency, '
+            'amount_minor, paid_on',
+          )
+          .inFilter('group_id', ids)
+          .isFilter('deleted_at', null)
+          .order('paid_on', ascending: false),
+      _db
+          .from('member_balances')
+          .select('group_id, member_id, currency, balance_minor')
+          .inFilter('group_id', ids),
+    ]);
+    final groupRows = results[0] as _Rows;
+    final membersBy = _groupBy(results[1] as _Rows);
+    final archived = {
+      for (final r in results[2] as _Rows) r['group_id'] as String,
+    };
+    final expensesBy = {
+      for (final (i, rows) in (results[3] as List<_Rows>).indexed) ids[i]: rows,
+    };
+    final paymentsBy = _groupBy(results[4] as _Rows);
+    final balancesBy = _groupBy(results[5] as _Rows);
+
+    final pictures = await Future.wait([
+      _images('group-images', [
+        for (final g in groupRows) g['image_path'] as String?,
+      ]),
+      _images('receipts', [
+        for (final rows in expensesBy.values)
+          for (final e in rows) _receiptPath(e),
+      ]),
+    ]);
+
+    final byId = {for (final g in groupRows) g['id'] as String: g};
+    return [
+      for (final id in ids)
+        if (byId[id] case final group?)
+          _detail(
+            group,
+            memberRows: membersBy[id] ?? const [],
+            archived: archived.contains(id),
+            expenseRows: expensesBy[id] ?? const [],
+            paymentRows: paymentsBy[id] ?? const [],
+            balanceRows: balancesBy[id] ?? const [],
+            groupImages: pictures[0],
+            receipts: pictures[1],
+          ),
+    ];
+  }
+
+  GroupDetail _detail(
+    Map<String, dynamic> group, {
+    required List<Map<String, dynamic>> memberRows,
+    required bool archived,
+    required List<Map<String, dynamic>> expenseRows,
+    required List<Map<String, dynamic>> paymentRows,
+    required List<Map<String, dynamic>> balanceRows,
+    required Map<String, ImageProvider> groupImages,
+    required Map<String, ImageProvider> receipts,
+  }) {
+    final groupId = group['id'] as String;
     final members = [
       for (final m in memberRows)
         Member(
@@ -428,52 +609,7 @@ class SupabaseRepository extends SquaredRepository {
     ];
     final me = members.where((m) => m.isMe).firstOrNull;
     Member byId(String id) => members.firstWhere((m) => m.id == id);
-    final archivedRow = await _db
-        .from('group_archives')
-        .select('group_id')
-        .eq('user_id', _uid)
-        .eq('group_id', groupId)
-        .maybeSingle();
-
-    final expenseRows = await _db
-        .from('expenses')
-        .select(
-          'id, description, notes, category_id, currency, amount_minor, '
-          'expense_date, created_by, deleted_at, deleted_by, deleted_note, '
-          'venue_name, venue_address, venue_lat, venue_lng, '
-          'booking_date, booking_start, booking_end, '
-          'receipts(storage_path), '
-          'expense_payers(member_id, amount_minor), '
-          'expense_splits(member_id, owed_minor)',
-        )
-        .eq('group_id', groupId)
-        .order('expense_date', ascending: false)
-        .order('created_at', ascending: false)
-        .limit(200);
-
-    final paymentRows = await _db
-        .from('payments')
-        .select(
-          'id, from_member_id, to_member_id, currency, amount_minor, paid_on',
-        )
-        .eq('group_id', groupId)
-        .isFilter('deleted_at', null)
-        .order('paid_on', ascending: false);
-
-    final balanceRows = await _db
-        .from('member_balances')
-        .select('member_id, currency, balance_minor')
-        .eq('group_id', groupId);
     final balances = _balanceMap(balanceRows);
-    final groupImage = await _images('group-images', [
-      group['image_path'] as String?,
-    ]);
-    String? receiptPath(Map e) =>
-        ((e['receipts'] as List?)?.firstOrNull as Map?)?['storage_path']
-            as String?;
-    final receipts = await _images('receipts', [
-      for (final e in expenseRows) receiptPath(e),
-    ]);
 
     int sumFor(List rows, String key, String? memberId) => rows
         .where((r) => r['member_id'] == memberId)
@@ -508,7 +644,7 @@ class SupabaseRepository extends SquaredRepository {
         peopleCount: splits.length,
         myCost: sumFor(splits, 'owed_minor', me?.id),
         notes: e['notes'] as String?,
-        receipt: receipts[receiptPath(e)],
+        receipt: receipts[_receiptPath(e)],
         addedByMe: e['created_by'] == _uid,
         deletedAt: _timestamp(e['deleted_at']),
         deletedBy: e['deleted_at'] == null
@@ -534,12 +670,12 @@ class SupabaseRepository extends SquaredRepository {
         id: groupId,
         name: group['name'] as String,
         kind: GroupKind.parse(group['kind'] as String?),
-        image: groupImage[group['image_path']],
+        image: groupImages[group['image_path']],
         memberCount: members.length,
         createdAt: DateTime.parse(group['created_at'] as String),
         balances: balances,
         myMemberId: me?.id,
-        archived: archivedRow != null,
+        archived: archived,
         startDate: _date(group['start_date']),
         endDate: _date(group['end_date']),
         notes: group['description'] as String?,
