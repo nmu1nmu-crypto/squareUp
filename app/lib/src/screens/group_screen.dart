@@ -453,8 +453,11 @@ class _Header extends StatelessWidget {
                     icon: g.notes == null
                         ? Icons.edit_rounded
                         : Icons.sticky_note_2_outlined,
-                    label: g.notes == null ? 'Add notes' : _firstLine(g.notes!),
+                    // Fixed short label so the chip never grows off screen;
+                    // a bright outline shows notes have been added.
+                    label: g.notes == null ? 'Add notes' : 'Notes',
                     outlined: true,
+                    highlighted: g.notes != null,
                     onTap: () => editGroupNotes(context, g),
                   ),
                 ],
@@ -513,11 +516,6 @@ class _Header extends StatelessWidget {
   }
 }
 
-String _firstLine(String s) {
-  final line = s.trim().split('\n').first;
-  return line.length > 28 ? '${line.substring(0, 27)}…' : line;
-}
-
 /// Translucent chip on the cover photo.
 class _HeaderChip extends StatelessWidget {
   const _HeaderChip({
@@ -526,18 +524,26 @@ class _HeaderChip extends StatelessWidget {
     required this.label,
     required this.onTap,
     this.outlined = false,
+    this.highlighted = false,
   });
   final IconData icon;
   final String label;
   final VoidCallback onTap;
   final bool outlined;
 
+  /// Thick bright outline and a green tint, e.g. once notes are added.
+  final bool highlighted;
+
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.black.withValues(alpha: 0.42),
+      color: highlighted
+          ? const Color(0xFF064E3B).withValues(alpha: 0.72)
+          : Colors.black.withValues(alpha: 0.42),
       shape: StadiumBorder(
-        side: outlined
+        side: highlighted
+            ? const BorderSide(color: Color(0xFF6EE7B7), width: 2.5)
+            : outlined
             ? const BorderSide(color: Color(0xFF8EE0BF), width: 1.2)
             : BorderSide.none,
       ),
