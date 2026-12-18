@@ -11,6 +11,7 @@ import '../widgets/common.dart';
 import '../widgets/photo_picker.dart';
 import '../widgets/settle_row.dart';
 import 'account_screen.dart' show showMemberSheet;
+import 'group_extras.dart';
 
 class GroupScreen extends StatelessWidget {
   const GroupScreen({super.key, required this.groupId});
@@ -48,6 +49,42 @@ class _GroupView extends StatefulWidget {
 
 class _GroupViewState extends State<_GroupView> {
   bool _showAll = false;
+  final _settleKey = GlobalKey();
+
+  void _people() => showPeopleSheet(context, detail, onAddByName: _addMember);
+
+  Future<void> _dates() async {
+    final g = detail.summary;
+    final picked = await pickGroupDates(
+      context,
+      start: g.startDate,
+      end: g.endDate,
+    );
+    if (picked == null || !mounted) return;
+    await AppScope.of(context).repository
+        .setGroupDates(g.id, picked.$1, picked.$2);
+  }
+
+  Future<void> _clearDates() =>
+      AppScope.of(context).repository
+          .setGroupDates(detail.summary.id, null, null);
+
+  void _settleUp() {
+    final target = _settleKey.currentContext;
+    if (target != null) {
+      Scrollable.ensureVisible(
+        target,
+        duration: const Duration(milliseconds: 350),
+        curve: Curves.easeOutCubic,
+      );
+    } else {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text('Everyone in this group is square.')),
+        );
+    }
+  }
 
   GroupDetail get detail => widget.detail;
 
@@ -90,7 +127,50 @@ class _GroupViewState extends State<_GroupView> {
               detail: detail,
               view: view,
               onAddMember: _addMember,
+              onPeople: _people,
               onChangeCover: _changeCover,
+              onDates: _dates,
+              onClearDates: _clearDates,
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
+              child: Row(
+                children: [
+                  FilledButton.icon(
+                    key: const Key('group-invite'),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 44),
+                    ),
+                    onPressed: () => context.push('/groups/${g.id}/invite'),
+                    icon: const Icon(Icons.person_add_alt_1_rounded, size: 20),
+                    label: const Text('Invite'),
+                  ),
+                  const SizedBox(width: 8),
+                  _Pill(
+                    key: const Key('group-settle'),
+                    icon: Icons.handshake_outlined,
+                    label: 'Settle up',
+                    onTap: _settleUp,
+                  ),
+                  const SizedBox(width: 8),
+                  _Pill(
+                    key: const Key('group-balances'),
+                    icon: Icons.balance_rounded,
+                    label: 'Balances',
+                    onTap: () => showBalancesSheet(context, detail, view),
+                  ),
+                  const SizedBox(width: 8),
+                  _Pill(
+                    key: const Key('group-charts'),
+                    icon: Icons.pie_chart_outline_rounded,
+                    label: 'Charts',
+                    onTap: () => context.push('/spending?group=${g.id}'),
+                  ),
+                ],
+              ),
             ),
           ),
           SliverPadding(
@@ -119,7 +199,7 @@ class _GroupViewState extends State<_GroupView> {
                 for (final t in shown) ...[t.$2, const SizedBox(height: 10)],
                 if (suggestions.isNotEmpty) ...[
                   const SizedBox(height: 14),
-                  const SectionHeader('Settle up'),
+                  SectionHeader('Settle up', key: _settleKey),
                   const SizedBox(height: 4),
                   Text(
                     'The fewest payments that square everyone up.',
@@ -164,15 +244,21 @@ class _Header extends StatelessWidget {
     required this.detail,
     required this.view,
     required this.onAddMember,
+    required this.onPeople,
     required this.onChangeCover,
+    required this.onDates,
+    required this.onClearDates,
   });
 
   final GroupDetail detail;
   final SettleView view;
   final VoidCallback onAddMember;
+  final VoidCallback onPeople;
   final VoidCallback onChangeCover;
+  final VoidCallback onDates;
+  final VoidCallback onClearDates;
 
-  static const _coverHeight = 380.0;
+  static const _coverHeight = 410.0;
 
   @override
   Widget build(BuildContext context) {
@@ -239,17 +325,36 @@ class _Header extends StatelessWidget {
               onSelected: (v) => switch (v) {
                 'cover' => onChangeCover(),
                 'spending' => context.push('/spending?group=${g.id}'),
+                'invite' => context.push('/groups/${g.id}/invite'),
+                'dates' => onDates(),
+                'nodates' => onClearDates(),
+                'notes' => editGroupNotes(context, g),
                 _ => onAddMember(),
               },
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'member', child: Text('Add someone')),
-                PopupMenuItem(
-                  value: 'cover',
-                  child: Text('Change cover photo'),
+              itemBuilder: (_) => [
+                const PopupMenuItem(
+                  value: 'invite',
+                  child: Text('Invite link'),
+                ),
+                const PopupMenuItem(
+                  value: 'member',
+                  child: Text('Add someone by name'),
                 ),
                 PopupMenuItem(
-                  value: 'spending',
-                  child: Text('Spending charts'),
+                  value: 'dates',
+                  child: Text(
+                    g.startDate == null ? 'Add dates' : 'Change dates',
+                  ),
+                ),
+                if (g.startDate != null)
+                  const PopupMenuItem(
+                    value: 'nodates',
+                    child: Text('Remove dates'),
+                  ),
+                const PopupMenuItem(value: 'notes', child: Text('Group notes')),
+                const PopupMenuItem(
+                  value: 'cover',
+                  child: Text('Change cover photo'),
                 ),
               ],
               child: const _RoundButton(icon: Icons.more_horiz_rounded),
@@ -297,7 +402,7 @@ class _Header extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        '${detail.members.length} members • ${g.kind.label}',
+                        g.kind.label,
                         style: text.bodyLarge?.copyWith(
                           color: Colors.white,
                           shadows: const [
@@ -311,10 +416,53 @@ class _Header extends StatelessWidget {
               ],
             ),
           ),
+          // Dates, people and notes, like a trip card.
           Positioned(
             left: 0,
             right: 0,
-            top: top + 222,
+            top: top + 214,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Row(
+                children: [
+                  _HeaderChip(
+                    key: const Key('chip-dates'),
+                    icon: Icons.calendar_today_rounded,
+                    label: g.startDate == null
+                        ? 'Add dates'
+                        : dateRangeLabel(g.startDate!, g.endDate),
+                    onTap: onDates,
+                  ),
+                  const SizedBox(width: 8),
+                  _HeaderChip(
+                    key: const Key('chip-people'),
+                    icon: Icons.group_rounded,
+                    label:
+                        '${detail.members.length} '
+                        '${detail.members.length == 1 ? 'person' : 'people'}',
+                    onTap: onPeople,
+                  ),
+                  const SizedBox(width: 8),
+                  _HeaderChip(
+                    key: const Key('chip-notes'),
+                    icon: g.notes == null
+                        ? Icons.edit_rounded
+                        : Icons.sticky_note_2_outlined,
+                    label: g.notes == null
+                        ? 'Add group notes…'
+                        : _firstLine(g.notes!),
+                    outlined: true,
+                    onTap: () => editGroupNotes(context, g),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            top: top + 270,
             child: Center(
               child: _BalanceBadge(g: g, total: total),
             ),
@@ -354,7 +502,7 @@ class _Header extends StatelessWidget {
                   child: InkWell(
                     key: const Key('add-member'),
                     customBorder: const CircleBorder(),
-                    onTap: onAddMember,
+                    onTap: onPeople,
                     child: const SizedBox(
                       width: 56,
                       height: 56,
@@ -369,6 +517,86 @@ class _Header extends StatelessWidget {
       ),
     );
   }
+}
+
+String _firstLine(String s) {
+  final line = s.trim().split('\n').first;
+  return line.length > 28 ? '${line.substring(0, 27)}…' : line;
+}
+
+/// Translucent chip on the cover photo.
+class _HeaderChip extends StatelessWidget {
+  const _HeaderChip({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.outlined = false,
+  });
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool outlined;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.black.withValues(alpha: 0.42),
+      shape: StadiumBorder(
+        side: outlined
+            ? const BorderSide(color: Color(0xFF8EE0BF), width: 1.2)
+            : BorderSide.none,
+      ),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 18, color: Colors.white),
+              const SizedBox(width: 8),
+              Text(
+                label,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 15,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Outlined action pill under the cover (Settle up, Balances, Charts).
+class _Pill extends StatelessWidget {
+  const _Pill({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => OutlinedButton.icon(
+    style: OutlinedButton.styleFrom(
+      minimumSize: const Size(0, 44),
+      foregroundColor: context.sq.ink,
+      side: BorderSide(color: context.sq.line, width: 1.5),
+      backgroundColor: context.sq.card,
+    ),
+    onPressed: onTap,
+    icon: Icon(icon, size: 20),
+    label: Text(label),
+  );
 }
 
 class _BalanceBadge extends StatelessWidget {

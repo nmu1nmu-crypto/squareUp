@@ -3,6 +3,8 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 import 'package:squared_core/squared_core.dart';
 
+import '../config.dart';
+
 /// A person in a group. [userId] is null for placeholders (friends who are
 /// not on squareUp yet).
 class Member {
@@ -61,7 +63,18 @@ class GroupSummary {
     required this.balances,
     required this.myMemberId,
     this.archived = false,
+    this.startDate,
+    this.endDate,
+    this.notes,
   });
+
+  /// Optional dates the group is for, e.g. a trip. [endDate] may be null for
+  /// a single day.
+  final DateTime? startDate;
+  final DateTime? endDate;
+
+  /// Free text anyone in the group can edit (flight times, address...).
+  final String? notes;
 
   final String id;
   final String name;
@@ -276,6 +289,10 @@ class MyProfile {
   /// For emails and notifications, e.g. "en".
   final String language;
 }
+
+/// The web link that lets someone join a group.
+Uri joinUri(String token) =>
+    Uri.parse('${AppConfig.inviteBaseUrl}/join/$token');
 
 /// Someone I blocked.
 class BlockedPerson {

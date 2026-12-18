@@ -10,6 +10,7 @@ import 'screens/account_screen.dart';
 import 'screens/activity_screen.dart';
 import 'screens/add_expense_screen.dart';
 import 'screens/create_group_screen.dart';
+import 'screens/group_extras.dart';
 import 'screens/group_screen.dart';
 import 'screens/groups_screen.dart';
 import 'screens/home_screen.dart';
@@ -124,6 +125,15 @@ class _SquaredAppState extends State<SquaredApp> {
                     path: ':id',
                     builder: (_, state) =>
                         GroupScreen(groupId: state.pathParameters['id']!),
+                    routes: [
+                      GoRoute(
+                        path: 'invite',
+                        parentNavigatorKey: _rootKey,
+                        builder: (_, state) => InviteLinkScreen(
+                          groupId: state.pathParameters['id']!,
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),

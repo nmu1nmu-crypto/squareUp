@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
@@ -71,6 +72,12 @@ class DemoRepository extends SquaredRepository {
       ],
     );
     greece
+      ..startDate = DateTime(
+        now.year,
+        now.month,
+        now.day,
+      ).subtract(const Duration(days: 4))
+      ..endDate = DateTime(now.year, now.month, now.day)
       ..add(
         _id('e'),
         'Taverna dinner',
@@ -181,6 +188,39 @@ class DemoRepository extends SquaredRepository {
   }
 
   final _archived = <String>{};
+  final _inviteTokens = <String, String>{};
+
+  @override
+  Future<void> setGroupDates(
+    String groupId,
+    DateTime? start,
+    DateTime? end,
+  ) async {
+    _groups[groupId]!
+      ..startDate = start
+      ..endDate = start == null ? null : end;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> setGroupNotes(String groupId, String notes) async {
+    _groups[groupId]!.notes = notes.trim().isEmpty ? null : notes.trim();
+    notifyListeners();
+  }
+
+  @override
+  Future<Uri> inviteLink(String groupId, {bool renew = false}) async {
+    if (renew || !_inviteTokens.containsKey(groupId)) {
+      _inviteTokens[groupId] = _token();
+    }
+    return joinUri(_inviteTokens[groupId]!);
+  }
+
+  static final _rng = Random.secure();
+  static String _token() {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+    return List.generate(12, (_) => chars[_rng.nextInt(chars.length)]).join();
+  }
 
   @override
   Future<List<GroupSummary>> loadGroups() async =>
@@ -193,10 +233,14 @@ class DemoRepository extends SquaredRepository {
     required GroupKind kind,
     required String currency,
     Uint8List? photo,
+    DateTime? startDate,
+    DateTime? endDate,
   }) async {
     final g = _DemoGroup(_id('g'), name, kind, currency, DateTime.now(), [
       const Member(id: 'me', name: 'Alex', userId: 'me', isMe: true),
     ]);
+    g.startDate = startDate;
+    g.endDate = startDate == null ? null : endDate;
     if (photo != null) g.image = MemoryImage(photo);
     _groups[g.id] = g;
     notifyListeners();
@@ -400,6 +444,9 @@ class _DemoGroup {
   final String currency;
   final List<Member> members;
   ImageProvider? image;
+  DateTime? startDate;
+  DateTime? endDate;
+  String? notes;
   final expenses = <_DemoExpense>[];
   final payments = <PaymentItem>[];
 
@@ -453,6 +500,9 @@ class _DemoGroup {
     balances: balances(),
     myMemberId: meId,
     archived: archived,
+    startDate: startDate,
+    endDate: endDate,
+    notes: notes,
   );
 
   GroupDetail detail([bool archived = false]) {

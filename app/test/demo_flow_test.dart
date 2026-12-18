@@ -5,6 +5,14 @@ import 'package:squared/src/app.dart';
 import 'package:squared/src/auth/auth_service.dart';
 import 'package:squared/src/data/demo_repository.dart';
 
+/// The page's main up-down scroll view (the group screen also has sideways
+/// rows of chips and buttons).
+final _vertical = find
+    .byWidgetPredicate(
+      (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+    )
+    .first;
+
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
@@ -45,8 +53,12 @@ void main() {
     // Group screen with settle-up suggestions.
     await tester.tap(find.text('House Bills'));
     await tester.pumpAndSettle();
-    expect(find.text('3 members • Home'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('Priya pays You'), 200);
+    expect(find.text('3 people'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Priya pays You'),
+      200,
+      scrollable: _vertical,
+    );
     expect(find.text('Priya pays You'), findsOneWidget);
     expect(find.text('Sam pays You'), findsOneWidget);
     await tester.ensureVisible(find.text('Mark as paid').first);
@@ -86,7 +98,11 @@ void main() {
     await tester.tap(find.byKey(const Key('save')));
     await tester.pumpAndSettle();
 
-    await tester.scrollUntilVisible(find.text('Broadband'), -200);
+    await tester.scrollUntilVisible(
+      find.text('Broadband'),
+      -200,
+      scrollable: _vertical,
+    );
     expect(find.text('Broadband'), findsOneWidget);
     await tester.tap(find.text('Broadband'));
     await tester.pumpAndSettle();
@@ -94,17 +110,27 @@ void main() {
     expect(find.text('You lent '), findsOneWidget);
     await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('Sam pays You'), 200);
+    await tester.scrollUntilVisible(
+      find.text('Sam pays You'),
+      200,
+      scrollable: _vertical,
+    );
     expect(find.text('Sam pays You'), findsOneWidget);
 
     // Add someone to the group.
-    await tester.scrollUntilVisible(find.byKey(const Key('add-member')), -300);
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('add-member')),
+      -300,
+      scrollable: _vertical,
+    );
     await tester.tap(find.byKey(const Key('add-member')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('people-add-name')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('member-name')), 'Jo');
     await tester.tap(find.byKey(const Key('member-add')));
     await tester.pumpAndSettle();
-    expect(find.text('4 members • Home'), findsOneWidget);
+    expect(find.text('4 people'), findsOneWidget);
 
     // Activity tab shows the new expense; Profile has the settle currency.
     await tester.tap(find.text('Activity'));
@@ -131,12 +157,18 @@ void main() {
     await tester.tap(find.byKey(const Key('new-group')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('group-name')), 'Ski 2027');
+    expect(find.text('Add start and end dates'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('friend-name')),
+      200,
+      scrollable: _vertical,
+    );
     await tester.enterText(find.byKey(const Key('friend-name')), 'Mia');
     await tester.tap(find.byKey(const Key('create-group')));
     await tester.pumpAndSettle();
 
     expect(find.text('Ski 2027'), findsOneWidget);
-    expect(find.text('2 members • Trip'), findsOneWidget);
+    expect(find.text('2 people'), findsOneWidget);
     expect(find.text('All settled up'), findsOneWidget);
   });
 }
