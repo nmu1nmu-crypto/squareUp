@@ -239,6 +239,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
               group: g.summary,
               view: view,
               settled: g.isSettled,
+              archiveHint: g.isSettled && !g.summary.hidden,
               details: [
                 for (final p in pending)
                   if (p.group.summary.id == g.summary.id) p,
@@ -247,12 +248,12 @@ class _GroupsScreenState extends State<GroupsScreen> {
           ),
           const SizedBox(height: 12),
         ],
-        if (shown.any((g) => g.summary.allSquare) &&
+        if (shown.any((g) => g.summary.allSquare && !g.isSettled) &&
             _filter != GroupFilter.archived)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: Text(
-              'Tip: swipe left on a settled or empty group to archive it.',
+              'Tip: swipe left on an empty group to archive it.',
               textAlign: TextAlign.center,
               style: text.bodySmall?.copyWith(color: context.sq.mutedInk),
             ),
