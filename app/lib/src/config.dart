@@ -14,7 +14,7 @@ class AppConfig {
   /// (or the store). Free Cloudflare Pages site until squareUp has a domain.
   static const inviteBaseUrl = String.fromEnvironment(
     'INVITE_BASE_URL',
-    defaultValue: 'https://squareup.pages.dev',
+    defaultValue: 'https://squareup-split.pages.dev',
   );
 
   /// Public pages the App Store and Google Play require: the privacy policy,

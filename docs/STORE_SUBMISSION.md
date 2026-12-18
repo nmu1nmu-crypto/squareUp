@@ -5,7 +5,7 @@ What the app already does to meet store rules:
 | Rule | Where |
 | --- | --- |
 | In-app account deletion (Apple 5.1.1(v), Google Play) | Profile › Delete account (`delete_my_account()` in the database) |
-| Web page for deleting an account (Google Play) | `site/delete-account.html` → <https://squareup.pages.dev/delete-account> |
+| Web page for deleting an account (Google Play) | `site/delete-account.html` → <https://squareup-split.pages.dev/delete-account> |
 | Privacy policy, in the store listing and inside the app | `site/privacy.html`; Profile › Privacy › Privacy policy |
 | Support page | `site/support.html`; Profile › Help › Contact support |
 | Sign in with Apple, offered alongside Google (Apple 4.8) | Sign-in screen |
@@ -34,7 +34,7 @@ Store images (made from the demo data) are in the project files under
      Edit**.
    - Add GitHub secrets `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`.
    - Actions › Deploy website › Run workflow. The pages appear at
-     <https://squareup.pages.dev> (if that name is taken, Cloudflare picks a
+     <https://squareup-split.pages.dev> (if that name is taken, Cloudflare picks a
      similar one; tell Claude so the app links can be updated).
 3. **Create the review account** in Supabase: Authentication › Users › Add
    user › Create new user. Email `review@squareup.app` (any address works,
@@ -66,7 +66,7 @@ tracking**.
 - Identifiers: User ID
 - Financial Info: Other Financial Info (the expenses people record)
 
-Privacy Policy URL: `https://squareup.pages.dev/privacy`
+Privacy Policy URL: `https://squareup-split.pages.dev/privacy`
 
 **Version 1.0**
 - Screenshots: upload the six files from `squareup-store/iphone-6.9/` to the
@@ -90,8 +90,8 @@ Privacy Policy URL: `https://squareup.pages.dev/privacy`
   > Your groups are private: only the people in a group can see its expenses.
 
 - Keywords: `split,bills,expenses,group,trip,roommates,share,costs,iou,settle,travel,friends`
-- Support URL: `https://squareup.pages.dev/support`
-- Marketing URL: `https://squareup.pages.dev`
+- Support URL: `https://squareup-split.pages.dev/support`
+- Marketing URL: `https://squareup-split.pages.dev`
 - Copyright: `2026 <your name>`
 - Build: the newest TestFlight build from this PR or later (it has the
   password sign-in).
@@ -120,10 +120,10 @@ in while it runs.
 - App icon: `play-icon-512.png`; feature graphic: `play-feature-graphic.png`;
   phone screenshots: `squareup-store/android-phone/`.
 - Category: Finance. Contact email: your support email. Website:
-  `https://squareup.pages.dev`.
+  `https://squareup-split.pages.dev`.
 
 **App content** (Policy › App content)
-- Privacy policy: `https://squareup.pages.dev/privacy`
+- Privacy policy: `https://squareup-split.pages.dev/privacy`
 - App access: "All or some functionality is restricted" › add the review
   account's email and password, with the note "Tap 'Sign in with a
   password' on the first screen."
@@ -134,7 +134,7 @@ in while it runs.
 - Data safety:
   - Collects data: Yes. Shared with third parties: No. Encrypted in
     transit: Yes. Users can request deletion: Yes. Delete account URL:
-    `https://squareup.pages.dev/delete-account`.
+    `https://squareup-split.pages.dev/delete-account`.
   - Personal info: Name, Email address, User IDs, Phone number. Financial
     info: Other financial info. Photos and videos: Photos. App activity:
     Other user-generated content. For each: collected, not shared,
