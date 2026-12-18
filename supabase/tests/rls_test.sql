@@ -159,6 +159,36 @@ select test.fails($$update public.expenses set currency = 'USD' where id = (sele
 select test.fails($$delete from public.expenses where id = (select v from test.ids where k='dinner')$$,
   'expenses cannot be hard-deleted');
 
+-- Delete (soft): only the person who added the expense can delete it.
+insert into test.ids select 'taxi', public.save_expense(jsonb_build_object(
+  'group_id', (select v from test.ids where k='group'),
+  'description', 'Taxi', 'currency', 'GBP', 'amount_minor', 1000, 'split_method', 'equal',
+  'payers', jsonb_build_array(jsonb_build_object('member_id', (select v from test.ids where k='alice_m'), 'amount_minor', 1000)),
+  'splits', jsonb_build_array(
+    jsonb_build_object('member_id', (select v from test.ids where k='alice_m'), 'owed_minor', 500),
+    jsonb_build_object('member_id', (select v from test.ids where k='bob_m'),   'owed_minor', 500))));
+select test.ok((select balance_minor from public.member_balances
+  where member_id = (select v from test.ids where k='alice_m') and currency = 'GBP') = 2700, 'taxi counts while live');
+select test.as_user('00000000-0000-0000-0000-00000000000b');
+select test.fails($$update public.expenses set deleted_at = now() where id = (select v from test.ids where k='taxi')$$,
+  'only the creator can delete an expense');
+select test.as_user('00000000-0000-0000-0000-00000000000a');
+update public.expenses set deleted_at = now(), deleted_note = 'Added twice' where id = (select v from test.ids where k='taxi');
+select test.ok((select deleted_by from public.expenses where id = (select v from test.ids where k='taxi'))
+  = '00000000-0000-0000-0000-00000000000a', 'deleted_by records who deleted it');
+select test.ok((select balance_minor from public.member_balances
+  where member_id = (select v from test.ids where k='alice_m') and currency = 'GBP') = 2200, 'a deleted expense no longer counts');
+select test.ok((select count(*) from public.activity where kind = 'expense_deleted'
+  and expense_id = (select v from test.ids where k='taxi')) = 1, 'deleting is logged in activity');
+select test.fails($$update public.expenses set description = 'Cab' where id = (select v from test.ids where k='taxi')$$,
+  'a deleted expense cannot be edited');
+select test.fails($$update public.expenses set deleted_by = auth.uid() where id = (select v from test.ids where k='dinner')$$,
+  'deleted_by cannot be set by hand');
+select test.ok((select deleted_note from public.expenses where id = (select v from test.ids where k='taxi'))
+  = 'Added twice', 'the delete note is kept');
+select test.fails($$update public.expenses set deleted_note = 'x' where id = (select v from test.ids where k='dinner')$$,
+  'a live expense cannot get a delete note');
+
 -- ---------------------------------------------------------------- Settle up
 select test.as_user('00000000-0000-0000-0000-00000000000b');
 insert into public.payments (group_id, from_member_id, to_member_id, currency, amount_minor)
@@ -214,7 +244,7 @@ select test.ok((select count(*) from public.preview_invitation('not-a-real-token
 
 -- ---------------------------------------------------------------- Activity + leaving
 select test.as_user('00000000-0000-0000-0000-00000000000a');
-select test.ok((select count(*) from public.activity where kind = 'expense_added') = 2, 'feed records added expenses');
+select test.ok((select count(*) from public.activity where kind = 'expense_added') = 3, 'feed records added expenses');
 select test.ok((select count(*) from public.activity where kind = 'payment_added') = 1, 'feed records payments');
 select test.ok((select count(*) from public.activity where kind = 'placeholder_claimed') = 1, 'feed records claims');
 

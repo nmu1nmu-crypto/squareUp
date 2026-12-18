@@ -818,10 +818,111 @@ class _ExpenseCard extends StatelessWidget {
                   ),
                 ),
               ],
+              if (e.addedByMe) ...[
+                const SizedBox(height: 20),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    key: const Key('delete-expense'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: context.sq.owe,
+                    ),
+                    icon: const Icon(Icons.delete_outline_rounded),
+                    label: const Text('Delete expense'),
+                    onPressed: () => _delete(context),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
       ),
+    );
+  }
+
+  /// Only offered to the person who added the expense (the database checks
+  /// this too). The expense stays in Activity, crossed out.
+  Future<void> _delete(BuildContext sheetContext) async {
+    final repo = AppScope.of(sheetContext).repository;
+    final messenger = ScaffoldMessenger.of(sheetContext);
+    // null = cancelled; otherwise the (possibly empty) note.
+    final note = await showDialog<String>(
+      context: sheetContext,
+      builder: (context) => _DeleteExpenseDialog(e.description),
+    );
+    if (note == null || !sheetContext.mounted) return;
+    Navigator.pop(sheetContext);
+    try {
+      await repo.deleteExpense(detail.summary.id, e.id, note: note);
+      messenger.showSnackBar(
+        SnackBar(content: Text('Deleted "${e.description}"')),
+      );
+    } catch (err) {
+      messenger.showSnackBar(SnackBar(content: Text('Could not delete: $err')));
+    }
+  }
+}
+
+/// Confirms a delete and takes an optional note. Pops the note ('' if none),
+/// or null when cancelled.
+class _DeleteExpenseDialog extends StatefulWidget {
+  const _DeleteExpenseDialog(this.description);
+  final String description;
+
+  @override
+  State<_DeleteExpenseDialog> createState() => _DeleteExpenseDialogState();
+}
+
+class _DeleteExpenseDialogState extends State<_DeleteExpenseDialog> {
+  final _note = TextEditingController();
+
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text('Delete "${widget.description}"?'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            "It will no longer count towards anyone's balance. Everyone in "
+            'the group will still see it crossed out in Activity, with your '
+            'name.',
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            key: const Key('delete-expense-note'),
+            controller: _note,
+            maxLength: 500,
+            minLines: 1,
+            maxLines: 3,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(
+              labelText: 'Add a note (optional)',
+              hintText: 'e.g. Added twice by mistake',
+              counterText: '',
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        TextButton(
+          key: const Key('confirm-delete-expense'),
+          style: TextButton.styleFrom(foregroundColor: context.sq.owe),
+          onPressed: () => Navigator.pop(context, _note.text.trim()),
+          child: const Text('Delete'),
+        ),
+      ],
     );
   }
 }
