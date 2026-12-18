@@ -268,7 +268,6 @@ class _GroupsScreenState extends State<GroupsScreen> {
     if (!g.isSettled) return card;
     final unarchive = g.summary.hidden;
     final repo = AppScope.of(context).repository;
-    final messenger = ScaffoldMessenger.of(context);
     return Dismissible(
       key: ValueKey('swipe-${g.summary.id}'),
       direction: DismissDirection.endToStart,
@@ -301,21 +300,6 @@ class _GroupsScreenState extends State<GroupsScreen> {
         final id = g.summary.id;
         setState(() => _swiped[id] = unarchive);
         await repo.setGroupArchived(id, !unarchive);
-        messenger
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            SnackBar(
-              content: Text(
-                unarchive
-                    ? '${g.summary.name} is back in your groups'
-                    : '${g.summary.name} archived',
-              ),
-              action: SnackBarAction(
-                label: 'Undo',
-                onPressed: () => repo.setGroupArchived(id, unarchive),
-              ),
-            ),
-          );
       },
       child: card,
     );

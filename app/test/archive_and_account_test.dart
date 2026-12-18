@@ -36,7 +36,7 @@ void main() {
     await tester.drag(party, const Offset(-500, 0));
     await tester.pumpAndSettle();
     expect(find.text('Christmas Party'), findsNothing);
-    expect(find.text('Christmas Party archived'), findsOneWidget);
+    expect(find.text('Christmas Party archived'), findsNothing);
     expect(
       (await repo.loadGroups()).firstWhere((g) => g.id == 'g-party').archived,
       isTrue,
