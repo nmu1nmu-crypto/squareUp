@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:squared_core/squared_core.dart';
 
 import '../app_scope.dart';
+import '../data/expense_icons.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../data/settle_view.dart';
@@ -680,7 +681,7 @@ class _ExpenseCard extends StatelessWidget {
       onTap: () => _showDetails(context),
       child: Row(
         children: [
-          CategoryTile.of(c, size: 48),
+          CategoryTile(expenseIcon(c.id, e.description), c.color, size: 48),
           const SizedBox(width: 14),
           Expanded(
             child: Column(
@@ -752,7 +753,11 @@ class _ExpenseCard extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  CategoryTile.of(c, size: 52),
+                  CategoryTile(
+                    expenseIcon(c.id, e.description),
+                    c.color,
+                    size: 52,
+                  ),
                   const SizedBox(width: 14),
                   Expanded(
                     child: Column(

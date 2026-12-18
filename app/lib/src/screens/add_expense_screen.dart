@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:squared_core/squared_core.dart';
 
 import '../app_scope.dart';
+import '../data/expense_icons.dart';
 import '../data/local_prefs.dart';
 import '../data/models.dart';
 import '../theme.dart';
@@ -41,7 +42,11 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
   List<GroupSummary>? _groups;
   GroupDetail? _group;
   SplitDraft? _draft;
-  String _categoryId = 'food';
+  String _categoryId = 'general';
+
+  /// True once the person picks a category themselves; until then it
+  /// follows what they type in the description.
+  bool _categoryPicked = false;
   final _description = TextEditingController();
   final _notes = TextEditingController();
   final _amount = TextEditingController();
@@ -373,7 +378,20 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
         ),
       ],
     );
-    if (id != null) setState(() => _categoryId = id);
+    if (id != null) {
+      setState(() {
+        _categoryId = id;
+        _categoryPicked = true;
+      });
+    }
+  }
+
+  void _onDescriptionChanged(String value) {
+    setState(() {
+      if (!_categoryPicked) {
+        _categoryId = guessExpense(value)?.categoryId ?? 'general';
+      }
+    });
   }
 
   // ---------------------------------------------------------------- build
@@ -436,6 +454,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     final descriptionOk = _description.text.trim().isNotEmpty;
     final text = Theme.of(context).textTheme;
     final category = categoryById(_categoryId);
+    final icon = expenseIcon(_categoryId, _description.text);
     final payer = d.payers.length == 1 ? g.member(d.payers.single) : null;
     final everyone = d.participants.length == g.members.length;
 
@@ -541,9 +560,12 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
             style: text.bodyLarge?.copyWith(fontWeight: FontWeight.w500),
             decoration: InputDecoration(
               hintText: 'What was it for?',
-              prefixIcon: Icon(category.icon, color: category.color),
+              prefixIcon: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 200),
+                child: Icon(icon, key: ValueKey(icon), color: category.color),
+              ),
             ),
-            onChanged: (_) => setState(() {}),
+            onChanged: _onDescriptionChanged,
           ),
 
           _Label('Paid by'),
@@ -643,7 +665,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
           _Label('Category'),
           _SelectTile(
             key: const Key('category'),
-            leading: Icon(category.icon, color: category.color),
+            leading: Icon(icon, color: category.color),
             label: category.name,
             onTap: _pickCategory,
           ),
