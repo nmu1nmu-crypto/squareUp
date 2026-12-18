@@ -38,6 +38,11 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // Invite links (https://<host>/join/...) open the app. Must match the
+        // app's INVITE_HOST dart-define; CI sets both from the INVITE_HOST var.
+        manifestPlaceholders["inviteHost"] =
+            System.getenv("INVITE_HOST")?.takeIf { it.isNotBlank() }
+                ?: "squareup-split.pages.dev"
     }
 
     signingConfigs {

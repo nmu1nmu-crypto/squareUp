@@ -232,6 +232,31 @@ class DemoRepository extends SquaredRepository {
     return joinUri(_inviteTokens[groupId]!);
   }
 
+  @override
+  Future<InvitePreview?> previewInvite(String token) async {
+    for (final MapEntry(key: groupId, value: t) in _inviteTokens.entries) {
+      if (t != token) continue;
+      final g = _groups[groupId];
+      if (g == null) return null;
+      final s = g.summary(_archived.contains(groupId));
+      return InvitePreview(
+        groupId: groupId,
+        groupName: s.name,
+        memberCount: g.members.length,
+      );
+    }
+    return null;
+  }
+
+  @override
+  Future<String> acceptInvite(String token) async {
+    final preview = await previewInvite(token);
+    if (preview == null) {
+      throw StateError('This invite link is invalid or has expired');
+    }
+    return preview.groupId; // In the demo you are in every group already.
+  }
+
   static final _rng = Random.secure();
   static String _token() {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';

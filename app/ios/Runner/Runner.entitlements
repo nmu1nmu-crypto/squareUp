@@ -6,5 +6,10 @@
 	<array>
 		<string>Default</string>
 	</array>
+	<!-- Invite links open the app. CI swaps in the INVITE_HOST var if set. -->
+	<key>com.apple.developer.associated-domains</key>
+	<array>
+		<string>applinks:squareup-split.pages.dev</string>
+	</array>
 </dict>
 </plist>

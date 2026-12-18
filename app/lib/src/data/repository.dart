@@ -116,6 +116,13 @@ abstract class SquaredRepository extends ChangeNotifier {
   /// stops working and returns a new one.
   Future<Uri> inviteLink(String groupId, {bool renew = false});
 
+  /// What the invite link with [token] leads to; null if it is unknown,
+  /// revoked or expired.
+  Future<InvitePreview?> previewInvite(String token);
+
+  /// Joins the group behind the invite. Returns the group's id.
+  Future<String> acceptInvite(String token);
+
   /// Adds a friend by name (a placeholder until they join with an invite).
   Future<void> addMember(String groupId, String name);
 

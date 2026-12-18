@@ -10,12 +10,15 @@ class AppConfig {
     'SUPABASE_PUBLISHABLE_KEY',
   );
 
-  /// Web address invite links point at. A small page there opens the app
-  /// (or the store). Free Cloudflare Pages site until squareUp has a domain.
-  static const inviteBaseUrl = String.fromEnvironment(
-    'INVITE_BASE_URL',
-    defaultValue: 'https://squareup.pages.dev',
+  /// Host invite links point at: our own free Cloudflare Pages site
+  /// (web/invite, published by .github/workflows/invite-site.yml) until
+  /// squareUp has a domain. iOS (Runner.entitlements) and Android
+  /// (build.gradle.kts) must name the same host so links open the app.
+  static const inviteHost = String.fromEnvironment(
+    'INVITE_HOST',
+    defaultValue: 'squareup-split.pages.dev',
   );
+  static const inviteBaseUrl = 'https://$inviteHost';
 
   /// Where magic links and OAuth send people back to. Must also be listed in
   /// Supabase > Authentication > URL configuration > Redirect URLs.

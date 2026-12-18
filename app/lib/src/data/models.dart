@@ -395,6 +395,23 @@ class MyProfile {
 Uri joinUri(String token) =>
     Uri.parse('${AppConfig.inviteBaseUrl}/join/$token');
 
+/// What an invite link leads to, shown before joining.
+class InvitePreview {
+  const InvitePreview({
+    required this.groupId,
+    required this.groupName,
+    required this.memberCount,
+    this.placeholderName,
+  });
+
+  final String groupId;
+  final String groupName;
+  final int memberCount;
+
+  /// Set when the link was made for one person ("Join as Sarah").
+  final String? placeholderName;
+}
+
 /// Someone I blocked.
 class BlockedPerson {
   const BlockedPerson({

@@ -81,12 +81,15 @@ jobs:
         env:
           SUPABASE_URL: ${{ vars.SUPABASE_URL }}
           SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+          # Invite link host; leave unset to use squareup-split.pages.dev.
+          INVITE_HOST: ${{ vars.INVITE_HOST }}
         run: |
           flutter pub get
           flutter build appbundle --release \
             --build-number=${{ github.run_number }} \
             --dart-define=SUPABASE_URL="$SUPABASE_URL" \
-            --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY"
+            --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY" \
+            ${INVITE_HOST:+--dart-define=INVITE_HOST="$INVITE_HOST"}
 
       - uses: actions/upload-artifact@v4
         if: steps.secrets.outputs.sign == 'true'
