@@ -10,12 +10,15 @@ class AppConfig {
     'SUPABASE_PUBLISHABLE_KEY',
   );
 
-  /// Web address invite links point at. A small page there opens the app
-  /// (or the store). Free Cloudflare Pages site until squareUp has a domain.
-  static const inviteBaseUrl = String.fromEnvironment(
-    'INVITE_BASE_URL',
-    defaultValue: 'https://squareup-split.pages.dev',
+  /// Host invite links point at: our own free Cloudflare Pages site
+  /// (site/, published by .github/workflows/site-deploy.yml) until
+  /// squareUp has a domain. iOS (Runner.entitlements) and Android
+  /// (build.gradle.kts) must name the same host so links open the app.
+  static const inviteHost = String.fromEnvironment(
+    'INVITE_HOST',
+    defaultValue: 'squareup-split.pages.dev',
   );
+  static const inviteBaseUrl = 'https://$inviteHost';
 
   /// Public pages the App Store and Google Play require: the privacy policy,
   /// the terms, a support page and a web page for deleting an account. They

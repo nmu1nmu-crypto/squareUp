@@ -218,6 +218,33 @@ class SupabaseRepository extends SquaredRepository {
   }
 
   @override
+  Future<InvitePreview?> previewInvite(String token) async {
+    final rows = await _db.rpc(
+      'preview_invitation',
+      params: {'invite_token': token},
+    ) as List;
+    if (rows.isEmpty) return null;
+    final r = rows.first as Map<String, dynamic>;
+    return InvitePreview(
+      groupId: r['group_id'] as String,
+      groupName: r['group_name'] as String,
+      memberCount: (r['member_count'] as num).toInt(),
+      placeholderName: r['placeholder_name'] as String?,
+    );
+  }
+
+  @override
+  Future<String> acceptInvite(String token) async {
+    final preview = await previewInvite(token);
+    if (preview == null) {
+      throw StateError('This invite link is invalid or has expired');
+    }
+    await _db.rpc('accept_invitation', params: {'invite_token': token});
+    notifyListeners();
+    return preview.groupId;
+  }
+
+  @override
   Future<void> setGroupArchived(String groupId, bool archived) async {
     if (archived) {
       await _db.from('group_archives').upsert({

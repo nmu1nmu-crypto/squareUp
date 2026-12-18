@@ -65,6 +65,13 @@ platform :ios do
       UI.success("Enabled Sign in with Apple on #{BUNDLE_ID}")
     end
 
+    # Associated Domains: invite links (applinks:) open the app.
+    has_domains = bundle_id.get_capabilities.any? { |c| c.is_type?(CAPABILITY::Type::ASSOCIATED_DOMAINS) }
+    unless has_domains
+      bundle_id.create_capability(CAPABILITY::Type::ASSOCIATED_DOMAINS)
+      UI.success("Enabled Associated Domains on #{BUNDLE_ID}")
+    end
+
     unless Spaceship::ConnectAPI::App.find(BUNDLE_ID)
       UI.user_error!(
         "No app in App Store Connect uses #{BUNDLE_ID} yet. Create it once " \

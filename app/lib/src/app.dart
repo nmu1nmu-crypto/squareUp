@@ -15,6 +15,7 @@ import 'screens/group_screen.dart';
 import 'screens/groups_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/info_screens.dart';
+import 'screens/join_group_screen.dart';
 import 'screens/profile_screen.dart';
 import 'screens/search_screen.dart';
 import 'screens/settle_up_screen.dart';
@@ -73,12 +74,31 @@ class _SquaredAppState extends State<SquaredApp> with WidgetsBindingObserver {
     refreshListenable: widget.auth,
     redirect: (context, state) {
       final signingIn = state.matchedLocation == '/sign-in';
-      if (!widget.auth.isSignedIn) return signingIn ? null : '/sign-in';
-      if (signingIn) return '/';
+      if (!widget.auth.isSignedIn) {
+        if (signingIn) return null;
+        // Opened from an invite link: join straight after signing in.
+        if (state.matchedLocation.startsWith('/join/')) {
+          return Uri(
+            path: '/sign-in',
+            queryParameters: {'next': state.matchedLocation},
+          ).toString();
+        }
+        return '/sign-in';
+      }
+      if (signingIn) {
+        final next = state.uri.queryParameters['next'];
+        return next != null && next.startsWith('/join/') ? next : '/';
+      }
       return null;
     },
     routes: [
       GoRoute(path: '/sign-in', builder: (_, _) => const SignInScreen()),
+      GoRoute(
+        path: '/join/:token',
+        parentNavigatorKey: _rootKey,
+        builder: (_, state) =>
+            JoinGroupScreen(token: state.pathParameters['token']!),
+      ),
       GoRoute(
         path: '/add',
         parentNavigatorKey: _rootKey,

@@ -89,12 +89,18 @@ jobs:
         env:
           SUPABASE_URL: ${{ vars.SUPABASE_URL }}
           SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+          # Invite link host; leave unset to use squareup-split.pages.dev.
+          INVITE_HOST: ${{ vars.INVITE_HOST }}
         run: |
+          if [ -n "$INVITE_HOST" ]; then
+            sed -i.bak "s|applinks:[^<]*|applinks:$INVITE_HOST|" ios/Runner/Runner.entitlements && rm ios/Runner/Runner.entitlements.bak
+          fi
           flutter pub get
           flutter build ios --release --no-codesign \
             --build-number=${{ github.run_number }} \
             --dart-define=SUPABASE_URL="$SUPABASE_URL" \
-            --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY"
+            --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY" \
+            ${INVITE_HOST:+--dart-define=INVITE_HOST="$INVITE_HOST"}
 
       - name: Sign and upload to TestFlight
         working-directory: app/ios

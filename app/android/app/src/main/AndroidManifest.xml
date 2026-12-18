@@ -32,6 +32,21 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="app.squared" android:host="login-callback" />
             </intent-filter>
+            <!-- Group invite links. autoVerify checks the site's
+                 /.well-known/assetlinks.json so they open here without asking. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="${inviteHost}" android:pathPrefix="/join/" />
+            </intent-filter>
+            <!-- "Open in squareUp" on the invite page: app.squared://open/join/<token> -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="app.squared" android:host="open" />
+            </intent-filter>
         </activity>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->

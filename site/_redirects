@@ -1,0 +1,3 @@
+# Every invite (squareup-split.pages.dev/join/<token>) is served by join.html.
+# If the app is installed, iOS and Android open it straight away instead.
+/join/*  /join.html  200
