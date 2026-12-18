@@ -129,12 +129,29 @@ String? greetingName(String profileName, String? email) {
   return first[0].toUpperCase() + first.substring(1);
 }
 
-class _HomeBody extends StatelessWidget {
+class _HomeBody extends StatefulWidget {
   const _HomeBody({required this.data});
   final _HomeData data;
 
   @override
+  State<_HomeBody> createState() => _HomeBodyState();
+}
+
+class _HomeBodyState extends State<_HomeBody> {
+  /// True once the page has scrolled under the pinned header, which then
+  /// shows a hairline so it reads as a bar.
+  bool _scrolled = false;
+
+  bool _onScroll(ScrollNotification n) {
+    if (n.depth != 0 || n.metrics.axis != Axis.vertical) return false;
+    final scrolled = n.metrics.pixels > 0.5;
+    if (scrolled != _scrolled) setState(() => _scrolled = scrolled);
+    return false;
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final data = widget.data;
     final text = Theme.of(context).textTheme;
     final groups = data.groups;
     final view = data.view;
@@ -155,86 +172,119 @@ class _HomeBody extends StatelessWidget {
         Positioned(top: -60, left: -80, child: _Blob(size: 200, alpha: 0.10)),
         SafeArea(
           bottom: false,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+          child: Column(
             children: [
-              Row(
-                children: [
-                  const SquaredLogo(size: 38),
-                  const SizedBox(width: 10),
-                  const Wordmark(),
-                  const Spacer(),
-                  const NotificationBell(),
-                ],
-              ),
-              const SizedBox(height: 22),
-              // A long name shrinks to fit rather than wrapping.
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  greeting(DateTime.now(), data.firstName),
-                  style: text.headlineMedium?.copyWith(fontSize: 32),
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                "Here's your balance overview",
-                style: text.bodyLarge?.copyWith(color: context.sq.mutedInk),
-              ),
-              const SizedBox(height: 22),
-              Row(
-                children: [
-                  Expanded(
-                    child: _TotalCard(
-                      label: 'You are owed',
-                      amount: main.owedToMe,
-                      owed: true,
+              // Logo, name and bell stay pinned while the page scrolls.
+              AnimatedContainer(
+                key: const Key('home-sticky-header'),
+                duration: const Duration(milliseconds: 150),
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+                decoration: BoxDecoration(
+                  border: Border(
+                    bottom: BorderSide(
+                      color: _scrolled
+                          ? context.sq.line
+                          : context.sq.line.withValues(alpha: 0),
                     ),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _TotalCard(
-                      label: 'You owe',
-                      amount: main.iOwe,
-                      owed: false,
-                    ),
-                  ),
-                ],
+                ),
+                child: const Row(
+                  children: [
+                    SquaredLogo(size: 38),
+                    SizedBox(width: 10),
+                    Wordmark(),
+                    Spacer(),
+                    NotificationBell(),
+                  ],
+                ),
               ),
-              for (final b in extra)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Text(
-                    'Also ${b.net.format()} that could not be converted.',
-                    style: text.bodySmall?.copyWith(color: context.sq.mutedInk),
+              Expanded(
+                child: NotificationListener<ScrollNotification>(
+                  onNotification: _onScroll,
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 32),
+                    children: [
+                      // A long name shrinks to fit rather than wrapping.
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          greeting(DateTime.now(), data.firstName),
+                          style: text.headlineMedium?.copyWith(fontSize: 32),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        "Here's your balance overview",
+                        style: text.bodyLarge?.copyWith(
+                          color: context.sq.mutedInk,
+                        ),
+                      ),
+                      const SizedBox(height: 22),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _TotalCard(
+                              label: 'You are owed',
+                              amount: main.owedToMe,
+                              owed: true,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: _TotalCard(
+                              label: 'You owe',
+                              amount: main.iOwe,
+                              owed: false,
+                            ),
+                          ),
+                        ],
+                      ),
+                      for (final b in extra)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Text(
+                            'Also ${b.net.format()} that could not be converted.',
+                            style: text.bodySmall?.copyWith(
+                              color: context.sq.mutedInk,
+                            ),
+                          ),
+                        ),
+                      if (converted)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8, left: 2),
+                          child: Text(
+                            ratesNote(view),
+                            style: text.bodySmall?.copyWith(
+                              color: context.sq.mutedInk,
+                            ),
+                          ),
+                        ),
+                      const SizedBox(height: 26),
+                      SectionHeader(
+                        'Your Groups',
+                        onAction: () => context.go('/groups'),
+                      ),
+                      const SizedBox(height: 12),
+                      if (groups.isEmpty)
+                        _EmptyGroups()
+                      else
+                        for (final g in groups.take(4)) ...[
+                          GroupCard(
+                            group: g.summary,
+                            view: view,
+                            settled: g.isSettled,
+                          ),
+                          const SizedBox(height: 12),
+                        ],
+                      if (data.pendingPayments > 0) ...[
+                        const SizedBox(height: 4),
+                        _SettleBanner(count: data.pendingPayments),
+                      ],
+                    ],
                   ),
                 ),
-              if (converted)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8, left: 2),
-                  child: Text(
-                    ratesNote(view),
-                    style: text.bodySmall?.copyWith(color: context.sq.mutedInk),
-                  ),
-                ),
-              const SizedBox(height: 26),
-              SectionHeader(
-                'Your Groups',
-                onAction: () => context.go('/groups'),
               ),
-              const SizedBox(height: 12),
-              if (groups.isEmpty)
-                _EmptyGroups()
-              else
-                for (final g in groups.take(4)) ...[
-                  GroupCard(group: g.summary, view: view, settled: g.isSettled),
-                  const SizedBox(height: 12),
-                ],
-              if (data.pendingPayments > 0) ...[
-                const SizedBox(height: 4),
-                _SettleBanner(count: data.pendingPayments),
-              ],
             ],
           ),
         ),
