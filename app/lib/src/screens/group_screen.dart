@@ -5,6 +5,7 @@ import 'package:squared_core/squared_core.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../app_scope.dart';
+import '../calendar/booking_calendar.dart';
 import '../data/expense_icons.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
@@ -890,7 +891,7 @@ class _ExpenseCard extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final c = categoryById(e.categoryId);
     final people = e.peopleCount == 1 ? '1 person' : '${e.peopleCount} people';
-    return SoftCard(
+    final card = SoftCard(
       padding: const EdgeInsets.all(14),
       onTap: () => _showDetails(context),
       child: Row(
@@ -915,6 +916,19 @@ class _ExpenseCard extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
+                    if (e.booking != null)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 6),
+                        child: Tooltip(
+                          message: 'Swipe left to add to calendar',
+                          child: Icon(
+                            Icons.event_available_rounded,
+                            key: Key('calendar-icon-${e.id}'),
+                            size: 16,
+                            color: context.sq.green,
+                          ),
+                        ),
+                      ),
                     if (e.receipt != null)
                       Padding(
                         padding: EdgeInsets.only(left: 6),
@@ -978,6 +992,39 @@ class _ExpenseCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+    if (e.booking == null) return card;
+    // Swipe left adds the booking to the calendar; the row springs back.
+    return Dismissible(
+      key: Key('calendar-swipe-${e.id}'),
+      direction: DismissDirection.endToStart,
+      confirmDismiss: (_) async {
+        await addBookingToCalendar(context, e, groupName: detail.summary.name);
+        return false;
+      },
+      background: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 24),
+        decoration: BoxDecoration(
+          color: context.sq.green,
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.event_available_rounded, color: Colors.white),
+            SizedBox(width: 8),
+            Text(
+              'Add to calendar',
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+      child: card,
     );
   }
 
@@ -1089,8 +1136,25 @@ class _ExpenseCard extends StatelessWidget {
                           color: context.sq.mutedInk,
                         ),
                         const SizedBox(width: 8),
-                        Text(b.label, style: text.bodyMedium),
+                        Expanded(child: Text(b.label, style: text.bodyMedium)),
                       ],
+                    ),
+                  ),
+                if (e.booking != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.tonalIcon(
+                        key: const Key('add-to-calendar'),
+                        icon: const Icon(Icons.event_available_rounded),
+                        label: const Text('Add to calendar'),
+                        onPressed: () => addBookingToCalendar(
+                          context,
+                          e,
+                          groupName: detail.summary.name,
+                        ),
+                      ),
                     ),
                   ),
               ],
