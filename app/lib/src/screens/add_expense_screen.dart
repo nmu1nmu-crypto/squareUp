@@ -260,31 +260,38 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
 
   // ---------------------------------------------------------------- pickers
 
-  Future<T?> _sheet<T>(
-    String title,
-    List<Widget> Function(BuildContext) rows,
-  ) => showModalBottomSheet<T>(
-    context: context,
-    isScrollControlled: true,
-    builder: (context) => SafeArea(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(context).height * 0.7,
-        ),
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-              child: Text(title, style: Theme.of(context).textTheme.titleLarge),
-            ),
-            ...rows(context),
-            const SizedBox(height: 12),
-          ],
+  /// Puts the keyboard away before a picker opens, so the picker is not
+  /// hidden behind it (and the keyboard does not pop back when it closes).
+  void _hideKeyboard() => FocusManager.instance.primaryFocus?.unfocus();
+
+  Future<T?> _sheet<T>(String title, List<Widget> Function(BuildContext) rows) {
+    _hideKeyboard();
+    return showModalBottomSheet<T>(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(context).height * 0.7,
+          ),
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                child: Text(
+                  title,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+              ...rows(context),
+              const SizedBox(height: 12),
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 
   Future<void> _pickGroup() async {
     final id = await _sheet<String>(
@@ -364,6 +371,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
   Future<void> _pickParticipants() async {
     final g = _group!;
     final d = _draft!;
+    _hideKeyboard();
     await showModalBottomSheet<void>(
       context: context,
       builder: (context) => StatefulBuilder(
@@ -507,6 +515,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
   Future<void> _pickBookingDate() async {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
+    _hideKeyboard();
     final d = await showDatePicker(
       context: context,
       initialDate: _bookDate ?? today,
@@ -527,6 +536,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
   }
 
   Future<void> _pickBookingTimes() async {
+    _hideKeyboard();
     final start = await showTimePicker(
       context: context,
       initialTime:
