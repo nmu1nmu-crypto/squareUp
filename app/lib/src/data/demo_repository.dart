@@ -233,6 +233,30 @@ class DemoRepository extends SquaredRepository {
     return joinUri(_inviteTokens[groupId]!);
   }
 
+  final Map<String, String> _inboxTokens = {};
+
+  @override
+  Future<BookingInbox> bookingInbox(
+    String groupId, {
+    bool renew = false,
+  }) async {
+    if (renew || !_inboxTokens.containsKey(groupId)) {
+      _inboxTokens[groupId] = _token().toLowerCase().substring(0, 10);
+    }
+    final now = DateTime.now();
+    return BookingInbox(
+      address: 'demo+${_inboxTokens[groupId]}@inbound.postmarkapp.com',
+      imports: [
+        EmailImport(
+          receivedAt: now.subtract(const Duration(days: 1)),
+          status: 'added',
+          fromName: 'Chigwell Padelstars',
+          subject: 'Court booking confirmed',
+        ),
+      ],
+    );
+  }
+
   @override
   Future<InvitePreview?> previewInvite(String token) async {
     for (final MapEntry(key: groupId, value: t) in _inviteTokens.entries) {

@@ -37,3 +37,6 @@ secret = "env(SUPABASE_AUTH_EXTERNAL_APPLE_SECRET)"
 # Called by the database (pg_net), which checks its own shared secret.
 [functions.send-push]
 verify_jwt = false
+
+[functions.email-inbound]
+verify_jwt = false

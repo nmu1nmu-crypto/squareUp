@@ -112,3 +112,41 @@ select vault.create_secret(encode(gen_random_bytes(32), 'hex'), 'push_webhook_se
 Until step 4 nothing is sent and nothing breaks. TestFlight and App Store
 builds use Apple's production push service; for an Xcode debug build set
 `APNS_SANDBOX=true`.
+
+## Booking emails
+
+Group menu → Booking emails gives each person a private address per group,
+like `<hash>+k7m2q9xw4p@inbound.postmarkapp.com`. Booking confirmations sent
+there (by hand, or by a Gmail filter) become expenses paid by that person,
+split equally between everyone in the group, with the venue, date, times and
+booking reference filled in. The same reference is never added twice.
+
+How it fits together:
+
+- Postmark (free Developer plan, 100 emails a month, no domain needed)
+  receives the email and posts it as JSON to the `email-inbound` Edge
+  Function. The part after the `+` arrives as `MailboxHash`.
+- `functions/email-inbound/parse.ts` reads the email (tests:
+  `deno test supabase/functions/email-inbound/parse_test.ts`).
+- `public.import_booking_email()` adds the expense as the address owner, so
+  the activity entry and push notifications look as if they added it in the app.
+- Gmail's forwarding confirmation email is recognised and its code is shown
+  on the Booking emails screen, because nobody can open that mailbox.
+
+Setup (once):
+
+1. Run migration `20261219000015_booking_emails.sql`.
+2. Create a Postmark account and a server. In its Default Inbound Stream,
+   copy the inbound address (`<hash>@inbound.postmarkapp.com`).
+3. Store it and a webhook secret in Vault (SQL editor):
+
+   ```sql
+   select vault.create_secret('<hash>@inbound.postmarkapp.com', 'inbound_email_address');
+   select vault.create_secret(encode(extensions.gen_random_bytes(24), 'hex'), 'inbound_webhook_secret');
+   select 'https://<project-ref>.supabase.co/functions/v1/email-inbound?key=' || decrypted_secret
+     from vault.decrypted_secrets where name = 'inbound_webhook_secret';
+   ```
+
+4. Deploy the function (`supabase functions deploy email-inbound`;
+   `verify_jwt = false` is in config.toml) and paste the URL from step 3 into
+   the inbound stream's Webhook URL in Postmark.
