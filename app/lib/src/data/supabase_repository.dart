@@ -248,10 +248,12 @@ class SupabaseRepository extends SquaredRepository {
   @override
   Future<void> setGroupArchived(String groupId, bool archived) async {
     if (archived) {
+      // Insert, or leave an existing row alone. A plain upsert would try to
+      // update the row, which row security doesn't allow.
       await _db.from('group_archives').upsert({
         'user_id': _uid,
         'group_id': groupId,
-      });
+      }, ignoreDuplicates: true);
     } else {
       await _db
           .from('group_archives')
@@ -268,7 +270,7 @@ class SupabaseRepository extends SquaredRepository {
       for (final id in groupIds) {'user_id': _uid, 'group_id': id},
     ];
     if (rows.isEmpty) return;
-    await _db.from('group_archives').upsert(rows);
+    await _db.from('group_archives').upsert(rows, ignoreDuplicates: true);
     notifyListeners();
   }
 
