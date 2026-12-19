@@ -125,6 +125,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     ];
     setState(() {
       _group = detail;
+      if (!_categoryPicked) _categoryId = _guessCategory(_description.text);
       _recentVenue = recent;
       _lastTimes = switch (lastBooking?.booking) {
         final b? => (b.start, b.end),
@@ -453,10 +454,16 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     }
   }
 
+  /// Category from the description, else the group's type.
+  String _guessCategory(String description) =>
+      guessExpense(description)?.categoryId ??
+      _group?.summary.kind.defaultCategoryId ??
+      'general';
+
   void _onDescriptionChanged(String value) {
     setState(() {
       if (!_categoryPicked) {
-        _categoryId = guessExpense(value)?.categoryId ?? 'general';
+        _categoryId = _guessCategory(value);
       }
       _fillVenue();
     });

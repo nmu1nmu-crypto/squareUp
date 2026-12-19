@@ -98,7 +98,8 @@ const _memberColors = <(Color, Color)>[
 enum GroupKind {
   trip('Trip', Icons.flight_takeoff_rounded),
   home('Home', Icons.home_rounded),
-  couple('Couple', Icons.favorite_rounded),
+  // Stored as 'couple' in groups.kind; shown as Dinner.
+  couple('Dinner', Icons.restaurant_rounded),
   friends('Friends', Icons.celebration_rounded),
   sport('Sport', Icons.sports_golf_rounded),
   padel('Padel', Icons.sports_tennis_rounded),
@@ -111,6 +112,17 @@ enum GroupKind {
   /// Bundled stock photo used as the cover until the group picks its own.
   /// Sources and licences: app/assets/covers/CREDITS.md.
   String get coverAsset => 'assets/covers/$name.jpg';
+
+  /// Category a new expense in this kind of group starts with, until the
+  /// description suggests another one or the person picks one.
+  String get defaultCategoryId => switch (this) {
+    trip => 'travel',
+    home => 'utilities',
+    couple => 'food',
+    sport => 'sport',
+    padel => 'padel',
+    friends || other => 'general',
+  };
 
   static GroupKind parse(String? name) => GroupKind.values.firstWhere(
     (k) => k.name == name,
