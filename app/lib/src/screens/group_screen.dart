@@ -184,7 +184,7 @@ class _GroupViewState extends State<_GroupView> {
     final text = Theme.of(context).textTheme;
     final view = widget.view;
     final g = detail.summary;
-    final suggestions = view.suggestions(detail.balances);
+    final suggestions = view.transfers(detail);
     _hasDebts = suggestions.isNotEmpty;
 
     // Expenses and payments in one timeline, newest first.
@@ -440,7 +440,7 @@ class _Header extends StatelessWidget {
                 _BalanceBadge(
                   g: g,
                   total: total,
-                  othersOwe: view.suggestions(detail.balances).isNotEmpty,
+                  othersOwe: view.transfers(detail).isNotEmpty,
                 ),
               ],
             ),

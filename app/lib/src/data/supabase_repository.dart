@@ -1,6 +1,9 @@
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
+
+import 'local_prefs.dart';
+
 import 'package:squared_core/squared_core.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -607,6 +610,7 @@ class SupabaseRepository extends SquaredRepository {
     return SettleView(
       currency: (await settings).settleCurrency,
       rates: await rates,
+      simplify: await LocalPrefs.simplifyDebts(),
     );
   });
 
@@ -793,6 +797,14 @@ class SupabaseRepository extends SquaredRepository {
             .join(' and '),
         iPaid: payers.any((p) => p['member_id'] == me?.id),
         payers: [for (final p in payers) byId(p['member_id'] as String)],
+        paidMinor: {
+          for (final p in payers)
+            p['member_id'] as String: (p['amount_minor'] as num).toInt(),
+        },
+        owedMinor: {
+          for (final s in splits)
+            s['member_id'] as String: (s['owed_minor'] as num).toInt(),
+        },
         myShare: Money(
           sumFor(payers, 'amount_minor', me?.id) -
               sumFor(splits, 'owed_minor', me?.id),

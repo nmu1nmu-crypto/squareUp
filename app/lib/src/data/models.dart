@@ -297,7 +297,15 @@ class ExpenseItem {
     this.deletedNote,
     this.venue,
     this.booking,
+    this.paidMinor = const {},
+    this.owedMinor = const {},
   }) : myCost = myCost ?? 0;
+
+  /// Who paid how much, by member id, in minor units of [amount].
+  final Map<String, int> paidMinor;
+
+  /// Each member's share, by member id, in minor units of [amount].
+  final Map<String, int> owedMinor;
 
   final String id;
   final String description;
@@ -389,6 +397,10 @@ class GroupDetail {
 
   Member member(String id) => members.firstWhere((m) => m.id == id);
   Member? get me => members.where((m) => m.isMe).firstOrNull;
+
+  /// Who owes whom straight from the bills, per currency (not simplified).
+  Map<String, List<Transfer<String>>> get directDebts =>
+      _groupDirectDebts(this);
 
   /// Something was spent and everyone is back to zero. Only these groups can
   /// be archived. A brand-new empty group is not "settled".
@@ -774,3 +786,26 @@ class ExpenseSplit {
   /// Basis points (percentage) or shares per member, as typed.
   final Map<String, int> inputs;
 }
+
+Map<String, List<Transfer<String>>> _groupDirectDebts(GroupDetail g) =>
+    directDebts(
+      expenses: [
+        for (final e in g.expenses)
+          if (e.paidMinor.isNotEmpty && e.owedMinor.isNotEmpty)
+            LedgerExpense(
+              currency: e.amount.currency,
+              paid: e.paidMinor,
+              owed: e.owedMinor,
+            ),
+      ],
+      payments: [
+        for (final p in g.payments)
+          if (p.amount.minor > 0 && p.from.id != p.to.id)
+            LedgerPayment(
+              from: p.from.id,
+              to: p.to.id,
+              amount: p.amount.minor,
+              currency: p.amount.currency,
+            ),
+      ],
+    );

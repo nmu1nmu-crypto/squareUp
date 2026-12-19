@@ -54,6 +54,13 @@ abstract class SquaredRepository extends ChangeNotifier {
   /// when the app comes back to the front.
   void refresh() => notifyListeners();
 
+  /// Settle up shows the fewest payments (on) or each person-to-person debt
+  /// (off). Kept on this phone.
+  Future<void> setSimplifyDebts(bool on) async {
+    await LocalPrefs.setSimplifyDebts(on);
+    notifyListeners();
+  }
+
   /// Forgets everything kept without telling anyone.
   @protected
   void clearKept() => _kept.clear();
@@ -404,7 +411,7 @@ class PendingPayment {
 
   /// Every suggested payment in [g], mine or not.
   static List<PendingPayment> inGroup(GroupDetail g, SettleView view) => [
-    for (final (t, currency) in view.suggestions(g.balances))
+    for (final (t, currency) in view.transfers(g))
       PendingPayment(
         g,
         g.member(t.from),
@@ -417,7 +424,7 @@ class PendingPayment {
   static List<PendingPayment> mine(List<GroupDetail> groups, SettleView view) =>
       [
         for (final g in groups)
-          for (final (t, currency) in view.suggestions(g.balances))
+          for (final (t, currency) in view.transfers(g))
             if (g.member(t.from).isMe || g.member(t.to).isMe)
               PendingPayment(
                 g,

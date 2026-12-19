@@ -2,6 +2,9 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
+
+import 'local_prefs.dart';
+
 import 'package:squared_core/squared_core.dart';
 
 import 'booking.dart';
@@ -535,6 +538,7 @@ class DemoRepository extends SquaredRepository {
     currency: _settings.settleCurrency,
     rates: sampleRates,
     sampleRates: true,
+    simplify: await LocalPrefs.simplifyDebts(),
   );
 
   @override
@@ -824,6 +828,8 @@ class _DemoGroup {
       date: e.date,
       paidBy: e.ledger.paid.keys.map((k) => member(k).name).join(' and '),
       payers: [for (final k in e.ledger.paid.keys) member(k)],
+      paidMinor: e.ledger.paid,
+      owedMinor: e.ledger.owed,
       iPaid: e.ledger.paid.containsKey(meId),
       myShare: Money(
         (e.ledger.paid[meId] ?? 0) - (e.ledger.owed[meId] ?? 0),

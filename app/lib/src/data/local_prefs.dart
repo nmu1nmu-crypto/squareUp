@@ -75,6 +75,16 @@ class LocalPrefs {
   static Future<void> setLastVenue(Venue v) async =>
       (await _prefs())?.setString(_venueKey, jsonEncode(v.toJson()));
 
+  static const _simplifyKey = 'simplify_debts';
+
+  /// Settle up shows the fewest payments (on) or each person-to-person debt
+  /// from the bills (off).
+  static Future<bool> simplifyDebts() async =>
+      (await _prefs())?.getBool(_simplifyKey) ?? true;
+
+  static Future<void> setSimplifyDebts(bool on) async =>
+      (await _prefs())?.setBool(_simplifyKey, on);
+
   static const _acrossKey = 'settle_across_groups';
 
   /// Settle up nets what I and each person owe across groups into one
