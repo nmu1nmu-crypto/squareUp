@@ -256,7 +256,7 @@ class _HomeBodyState extends State<_HomeBody> {
                       Row(
                         children: [
                           Expanded(
-                            child: _TotalCard(
+                            child: TotalCard(
                               label: 'You are owed',
                               amount: main.owedToMe,
                               owed: true,
@@ -264,7 +264,7 @@ class _HomeBodyState extends State<_HomeBody> {
                           ),
                           const SizedBox(width: 12),
                           Expanded(
-                            child: _TotalCard(
+                            child: TotalCard(
                               label: 'You owe',
                               amount: main.iOwe,
                               owed: false,
@@ -341,8 +341,12 @@ class _Blob extends StatelessWidget {
   );
 }
 
-class _TotalCard extends StatelessWidget {
-  const _TotalCard({
+/// One of the two balance cards on Home. At zero it turns neutral and drops
+/// its arrow, so a clear balance does not look like money moving.
+class TotalCard extends StatelessWidget {
+  /// Creates a balance card.
+  const TotalCard({
+    super.key,
     required this.label,
     required this.amount,
     required this.owed,
@@ -355,12 +359,24 @@ class _TotalCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final accent = owed ? context.sq.green : context.sq.roseAccent;
+    // Nothing owed either way: a calm neutral card with no arrow.
+    final zero = amount.isZero;
     return Container(
+      key: Key(zero ? 'total-card-zero' : 'total-card'),
       padding: const EdgeInsets.fromLTRB(16, 16, 12, 18),
       decoration: BoxDecoration(
-        color: owed ? context.sq.mint : context.sq.rose,
+        color: zero
+            ? context.sq.card
+            : (owed ? context.sq.mint : context.sq.rose),
         borderRadius: BorderRadius.circular(20),
       ),
+      // Drawn on top so the outline does not nudge the content.
+      foregroundDecoration: zero
+          ? BoxDecoration(
+              border: Border.all(color: context.sq.line),
+              borderRadius: BorderRadius.circular(20),
+            )
+          : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -374,21 +390,25 @@ class _TotalCard extends StatelessWidget {
                   ),
                 ),
               ),
-              Container(
-                width: 28,
-                height: 28,
-                decoration: BoxDecoration(
-                  color: accent,
-                  shape: BoxShape.circle,
+              if (zero)
+                // Keeps the same height as a card with its arrow badge.
+                const SizedBox(height: 28)
+              else
+                Container(
+                  width: 28,
+                  height: 28,
+                  decoration: BoxDecoration(
+                    color: accent,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    owed
+                        ? Icons.arrow_upward_rounded
+                        : Icons.arrow_downward_rounded,
+                    color: Colors.white,
+                    size: 18,
+                  ),
                 ),
-                child: Icon(
-                  owed
-                      ? Icons.arrow_upward_rounded
-                      : Icons.arrow_downward_rounded,
-                  color: Colors.white,
-                  size: 18,
-                ),
-              ),
             ],
           ),
           const SizedBox(height: 8),
