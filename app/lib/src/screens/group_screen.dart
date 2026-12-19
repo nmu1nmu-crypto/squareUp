@@ -108,26 +108,44 @@ class _GroupViewState extends State<_GroupView> {
       AppScope.of(context).repository
           .setGroupDates(detail.summary.id, null, null);
 
-  void _settleUp() {
-    final target = _settleKey.currentContext?.findRenderObject();
-    if (target != null && _scroll.hasClients) {
-      // Land just below the sticky bar, not hidden under it.
-      final reveal = RenderAbstractViewport.of(target)
-          .getOffsetToReveal(target, 0)
-          .offset;
-      final bar = _StickyBar.height(context) + 8;
-      _scroll.animateTo(
-        (reveal - bar).clamp(0.0, _scroll.position.maxScrollExtent),
-        duration: const Duration(milliseconds: 350),
-        curve: Curves.easeOutCubic,
-      );
-    } else {
+  /// Whether anyone in the group still owes anyone (set on each build).
+  bool _hasDebts = false;
+
+  Future<void> _settleUp() async {
+    if (!_hasDebts) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
           const SnackBar(content: Text('Everyone in this group is square.')),
         );
+      return;
     }
+    if (!_scroll.hasClients) return;
+    // The list builds lazily, so on a long page the section (at the end)
+    // may not exist yet: step down a screen at a time until it does.
+    for (var i = 0; i < 40 && _settleKey.currentContext == null; i++) {
+      final p = _scroll.position;
+      if (p.pixels >= p.maxScrollExtent) break;
+      _scroll.jumpTo(
+        (p.pixels + p.viewportDimension).clamp(0.0, p.maxScrollExtent),
+      );
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
+    }
+    final target = _settleKey.currentContext?.findRenderObject();
+    if (target == null) return;
+    // Land just below the sticky bar, not hidden under it.
+    final reveal = RenderAbstractViewport.of(target)
+        .getOffsetToReveal(target, 0)
+        .offset;
+    final bar = _StickyBar.height(context) + 8;
+    final to = (reveal - bar).clamp(0.0, _scroll.position.maxScrollExtent);
+    if ((to - _scroll.offset).abs() < 1) return;
+    _scroll.animateTo(
+      to,
+      duration: const Duration(milliseconds: 350),
+      curve: Curves.easeOutCubic,
+    );
   }
 
   GroupDetail get detail => widget.detail;
@@ -155,6 +173,7 @@ class _GroupViewState extends State<_GroupView> {
     final view = widget.view;
     final g = detail.summary;
     final suggestions = view.suggestions(detail.balances);
+    _hasDebts = suggestions.isNotEmpty;
 
     // Expenses and payments in one timeline, newest first.
     final timeline = <(DateTime, Widget)>[
@@ -409,7 +428,11 @@ class _Header extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 8),
-                _BalanceBadge(g: g, total: total),
+                _BalanceBadge(
+                  g: g,
+                  total: total,
+                  othersOwe: view.suggestions(detail.balances).isNotEmpty,
+                ),
               ],
             ),
           ),
@@ -766,9 +789,16 @@ class _StickyBar extends StatelessWidget {
 }
 
 class _BalanceBadge extends StatelessWidget {
-  const _BalanceBadge({required this.g, required this.total});
+  const _BalanceBadge({
+    required this.g,
+    required this.total,
+    required this.othersOwe,
+  });
   final GroupSummary g;
   final Money? total;
+
+  /// Someone in the group still owes, even if I'm square.
+  final bool othersOwe;
 
   @override
   Widget build(BuildContext context) {
@@ -785,7 +815,17 @@ class _BalanceBadge extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (settled)
+          if (settled && othersOwe) ...[
+            Text(
+              "You're settled",
+              key: const Key('badge-you-settled'),
+              style: text.titleSmall?.copyWith(color: Colors.white),
+            ),
+            Text(
+              'Others still owe',
+              style: text.bodySmall?.copyWith(color: Colors.white),
+            ),
+          ] else if (settled)
             Text(
               'All settled up',
               style: text.titleSmall?.copyWith(color: Colors.white),

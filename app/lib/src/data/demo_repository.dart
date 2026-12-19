@@ -564,7 +564,11 @@ class DemoRepository extends SquaredRepository {
     ],
     'tom': [const PayoutMethod.handle(PayoutKind.paypal, 'tomwilson')],
     'james': [const PayoutMethod.handle(PayoutKind.revolut, 'jamesr')],
-    'me': [const PayoutMethod.handle(PayoutKind.monzo, 'alexsmith')],
+    'me': [
+      const PayoutMethod.handle(PayoutKind.monzo, 'alexsmith'),
+      const PayoutMethod.handle(PayoutKind.revolut, 'alexs'),
+      const PayoutMethod.handle(PayoutKind.paypal, 'alexsmith'),
+    ],
   };
 
   @override

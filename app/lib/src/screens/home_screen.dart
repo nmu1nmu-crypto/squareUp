@@ -9,6 +9,7 @@ import '../data/repository.dart';
 import '../data/settle_view.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/app_shell.dart';
 import '../widgets/notification_bell.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -142,6 +143,35 @@ class _HomeBodyState extends State<_HomeBody> {
   /// shows a hairline so it reads as a bar.
   bool _scrolled = false;
 
+  final _scroll = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    AppShell.homeTapped.addListener(_toTop);
+  }
+
+  @override
+  void dispose() {
+    AppShell.homeTapped.removeListener(_toTop);
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  /// Tapping Home in the tab bar brings the page back to the top.
+  void _toTop() {
+    if (!_scroll.hasClients || _scroll.offset <= 0) return;
+    if (AppShell.homeTapped.animate) {
+      _scroll.animateTo(
+        0,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOutCubic,
+      );
+    } else {
+      _scroll.jumpTo(0);
+    }
+  }
+
   bool _onScroll(ScrollNotification n) {
     if (n.depth != 0 || n.metrics.axis != Axis.vertical) return false;
     final scrolled = n.metrics.pixels > 0.5;
@@ -202,6 +232,8 @@ class _HomeBodyState extends State<_HomeBody> {
                 child: NotificationListener<ScrollNotification>(
                   onNotification: _onScroll,
                   child: ListView(
+                    key: const Key('home-list'),
+                    controller: _scroll,
                     padding: const EdgeInsets.fromLTRB(20, 14, 20, 32),
                     children: [
                       // A long name shrinks to fit rather than wrapping.
