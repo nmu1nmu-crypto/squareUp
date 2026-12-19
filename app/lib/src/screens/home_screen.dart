@@ -145,6 +145,33 @@ class _HomeBodyState extends State<_HomeBody> {
 
   final _scroll = ScrollController();
 
+  /// Settled groups swiped away to archive. Keeps the card out until the
+  /// reload no longer lists it, as a swipe needs it gone straight away.
+  final _swiped = <String>{};
+
+  @override
+  void didUpdateWidget(_HomeBody old) {
+    super.didUpdateWidget(old);
+    // Once the reload leaves an archived group out, forget the swipe, so
+    // the group shows again if it is unarchived later.
+    final listed = {for (final g in widget.data.groups) g.summary.id};
+    _swiped.removeWhere((id) => !listed.contains(id));
+  }
+
+  Future<void> _archive(GroupDetail g) async {
+    final id = g.summary.id;
+    setState(() => _swiped.add(id));
+    try {
+      await AppScope.of(context).repository.setGroupArchived(id, true);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _swiped.remove(id));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Couldn't archive ${g.summary.name}.")),
+      );
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -156,6 +183,22 @@ class _HomeBodyState extends State<_HomeBody> {
     AppShell.homeTapped.removeListener(_toTop);
     _scroll.dispose();
     super.dispose();
+  }
+
+  /// Fully settled groups slide left to archive, with a note saying so.
+  Widget _homeCard(GroupDetail g, SettleView view) {
+    final card = GroupCard(
+      group: g.summary,
+      view: view,
+      settled: g.isSettled,
+      archiveHint: g.isSettled,
+    );
+    if (!g.isSettled) return card;
+    return ArchiveSwipe(
+      key: ValueKey('home-swipe-${g.summary.id}'),
+      onDismissed: () => _archive(g),
+      child: card,
+    );
   }
 
   /// Tapping Home in the tab bar brings the page back to the top.
@@ -301,12 +344,11 @@ class _HomeBodyState extends State<_HomeBody> {
                       if (groups.isEmpty)
                         _EmptyGroups()
                       else
-                        for (final g in groups.take(4)) ...[
-                          GroupCard(
-                            group: g.summary,
-                            view: view,
-                            settled: g.isSettled,
-                          ),
+                        for (final g
+                            in groups
+                                .where((g) => !_swiped.contains(g.summary.id))
+                                .take(4)) ...[
+                          _homeCard(g, view),
                           const SizedBox(height: 12),
                         ],
                       if (data.pendingPayments > 0) ...[
@@ -409,6 +451,57 @@ class _TotalCard extends StatelessWidget {
 }
 
 /// Group row with its cover thumbnail, member count and my balance.
+/// Slide a group card left to archive it (or, in the Archived view, to
+/// bring it back). The parent must drop the card as soon as
+/// [onDismissed] runs.
+class ArchiveSwipe extends StatelessWidget {
+  const ArchiveSwipe({
+    required super.key,
+    required this.onDismissed,
+    required this.child,
+    this.unarchive = false,
+  });
+
+  final VoidCallback onDismissed;
+  final Widget child;
+  final bool unarchive;
+
+  @override
+  Widget build(BuildContext context) {
+    return Dismissible(
+      key: key!,
+      direction: DismissDirection.endToStart,
+      background: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 24),
+        decoration: BoxDecoration(
+          color: context.sq.green,
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              unarchive ? Icons.unarchive_rounded : Icons.archive_rounded,
+              color: Colors.white,
+            ),
+            const SizedBox(height: 2),
+            Text(
+              unarchive ? 'Unarchive' : 'Archive',
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+      onDismissed: (_) => onDismissed(),
+      child: child,
+    );
+  }
+}
+
 class GroupCard extends StatelessWidget {
   const GroupCard({
     super.key,

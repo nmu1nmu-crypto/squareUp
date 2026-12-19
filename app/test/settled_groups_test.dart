@@ -38,6 +38,7 @@ Future<void> showButton(WidgetTester tester) async {
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+  homeArchiveTests();
 
   testWidgets('Profile archives every settled group and hides it everywhere', (
     tester,
@@ -290,5 +291,82 @@ void main() {
       (await repo.settledGroups()).any((s) => s.summary.id == id),
       isFalse,
     );
+  });
+}
+
+void homeArchiveTests() {
+  testWidgets('Home: swipe a settled group left to archive, then unarchive', (
+    tester,
+  ) async {
+    final repo = await start(tester);
+    final party = find.text('Christmas Party');
+
+    // Home lists newest groups first, up to four; make room by checking the
+    // party card shows with its hint.
+    await tester.scrollUntilVisible(party, 200);
+    await tester.pumpAndSettle();
+    final card = find.ancestor(of: party, matching: find.byType(Dismissible));
+    expect(card, findsOneWidget);
+    expect(
+      find.descendant(
+        of: card,
+        matching: find.text('Swipe left to archive this group'),
+      ),
+      findsOneWidget,
+    );
+    // Groups that still owe can't be swiped on Home.
+    expect(
+      find.ancestor(
+        of: find.text('Golf Weekend'),
+        matching: find.byType(Dismissible),
+      ),
+      findsNothing,
+    );
+
+    await tester.drag(party, const Offset(-500, 0));
+    await tester.pumpAndSettle();
+    expect(party, findsNothing);
+    expect(
+      (await repo.loadGroups()).firstWhere((g) => g.id == 'g-party').archived,
+      isTrue,
+    );
+
+    // The group and its expenses are gone from every list.
+    final activity = await repo.loadActivity();
+    expect(activity.any((a) => a.groupId == 'g-party'), isFalse);
+    expect(activity.any((a) => a.title == 'Party food'), isFalse);
+    await tester.tap(find.text('Groups').last);
+    await tester.pumpAndSettle();
+    expect(party, findsNothing);
+    await tester.tap(find.text('Activity').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Party food'), findsNothing);
+
+    // Unarchive from Groups → Archived groups brings both back.
+    await tester.tap(find.text('Groups').last);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('group-filter')),
+      -200,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('group-filter')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Archived groups'));
+    await tester.pumpAndSettle();
+    await tester.drag(party, const Offset(-500, 0));
+    await tester.pumpAndSettle();
+    expect(
+      (await repo.loadGroups()).firstWhere((g) => g.id == 'g-party').archived,
+      isFalse,
+    );
+    expect(
+      (await repo.loadActivity()).any((a) => a.title == 'Party food'),
+      isTrue,
+    );
+    await tester.tap(find.text('Home').last);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(party, 200);
+    expect(party, findsOneWidget);
   });
 }
