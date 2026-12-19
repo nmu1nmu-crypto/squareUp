@@ -179,4 +179,45 @@ void main() {
       (from: 'b', to: 'a', amount: Money(500, 'GBP')),
     ]);
   });
+
+  for (final simplify in [true, false]) {
+    test('the settle-up notice explains the amount '
+        '(${simplify ? 'simplified' : 'bill by bill'})', () async {
+      await LocalPrefs.setSimplifyDebts(simplify);
+      final repo = DemoRepository();
+      final view = await repo.loadSettleView();
+      final golf = (await repo.loadAllGroups()).firstWhere(
+        (g) => g.summary.name == 'Golf Weekend',
+      );
+      final p = PendingPayment.inGroup(
+        golf,
+        view,
+      ).firstWhere((p) => p.from.isMe);
+      final n = SettleNotice.build(
+        from: p.from,
+        to: p.to,
+        paid: p.amount,
+        legs: [p],
+        view: view,
+      );
+      final json = n.toJson();
+      final leg = (json['legs']! as List).single as Map<String, Object?>;
+      final how = (leg['how']! as List).cast<String>();
+      expect(json['simplified'], simplify);
+      expect((json['amount']! as Map)['text'], p.amount.format());
+      expect(leg['group_name'], 'Golf Weekend');
+      if (simplify) {
+        expect(
+          how.any((l) => l.startsWith('James: paid £88.00, share £22.00')),
+          isTrue,
+          reason: '$how',
+        );
+      } else {
+        expect(how.any((l) => l.contains('owes £')), isTrue, reason: '$how');
+      }
+      // James is on squareUp in the demo: he is told; I am not.
+      expect(n.notify(me: p.from.userId), contains(p.to.userId));
+      expect(n.notify(me: p.from.userId), isNot(contains(p.from.userId)));
+    });
+  }
 }

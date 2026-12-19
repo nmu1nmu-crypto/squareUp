@@ -113,6 +113,37 @@ Until step 4 nothing is sent and nothing breaks. TestFlight and App Store
 builds use Apple's production push service; for an Xcode debug build set
 `APNS_SANDBOX=true`.
 
+## Settle-up notices and end-of-trip reminders
+
+**Settle-ups.** Recording a settle-up in the app calls `record_settlement()`
+(migration `20261219000017_settle_notices.sql`): all its payments (one per
+group when settling across groups) are saved together, linked to one
+`settlements` row holding a breakdown the app wrote (each person's paid /
+share / net when simplified, or the bills behind a person-to-person debt).
+Everyone it touches gets that breakdown by push and email: the person on the
+other side and, when simplified, anyone who came out square because the
+payment went around them. They don't also get the plain "X recorded a
+payment" push.
+
+**Reminders.** pg_cron runs `queue_settle_reminders()` hourly. The day after a
+group's end date (from 9am in each person's time zone, up to 3 days late if a
+run was missed), everyone still owing or owed in it gets one push and email:
+"You owe Ann €46.67" or "Ben owes you €46.67, we've sent them a reminder
+too". Groups without an end date are never reminded. Sent reminders are kept
+in `settle_reminders`, so nobody gets two.
+
+Both go through `send-push` (`{"settlement_id"}` / `{"reminders": true}`);
+wording lives in `functions/send-push/notices.ts`
+(`deno test supabase/functions/send-push/notices_test.ts`). The
+"Settle-ups and new members" switch covers both; "Email me too"
+(`profiles.notify_email`) turns the emails off.
+
+Email setup (once): create a free [Resend](https://resend.com) account
+(3,000 emails a month), add and verify a domain you own, then add Edge
+Function secrets `RESEND_API_KEY` and `EMAIL_FROM` (for example
+`squareUp <hello@your-domain>`). Without them pushes still go out and
+emails are skipped.
+
 ## Booking emails
 
 Group menu → Booking emails gives each person a private address per group,
