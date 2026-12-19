@@ -49,7 +49,10 @@ class _SpendingScreenState extends State<SpendingScreen> {
     final repo = AppScope.of(context).repository;
     final pending = repo.loadSettleView();
     final groups = widget.groupId == null
-        ? await repo.loadAllGroups()
+        ? [
+            for (final g in await repo.loadAllGroups())
+              if (!g.summary.hidden) g,
+          ]
         : [await repo.loadGroup(widget.groupId!)];
     final view = await pending;
     if (mounted) setState(() => _data = (groups, view));

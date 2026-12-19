@@ -1,0 +1,270 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:squared/src/data/demo_repository.dart';
+import 'package:squared/src/data/models.dart';
+import 'package:squared_core/squared_core.dart';
+
+import 'free_features_test.dart' show start;
+
+/// A settled group with nobody else on squareUp in it: I paid for myself.
+Future<String> soloSettledGroup(DemoRepository repo) async {
+  final id = await repo.createGroup(
+    name: 'Solo Trip',
+    kind: GroupKind.other,
+    currency: 'GBP',
+  );
+  final me = (await repo.loadGroup(id)).me!.id;
+  await repo.addExpense(
+    NewExpense(
+      groupId: id,
+      description: 'Museum tickets',
+      currency: 'GBP',
+      amountMinor: 1500,
+      method: SplitMethod.equal,
+      categoryId: 'general',
+      paid: {me: 1500},
+      owed: {me: 1500},
+    ),
+  );
+  return id;
+}
+
+Future<void> showButton(WidgetTester tester) async {
+  await tester.scrollUntilVisible(find.byKey(const Key('settled-apply')), 200);
+  await tester.ensureVisible(find.byKey(const Key('settled-apply')));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets('Profile archives every settled group and hides it everywhere', (
+    tester,
+  ) async {
+    final repo = await start(tester);
+    expect(
+      (await repo.loadActivity()).any((a) => a.groupId == 'g-party'),
+      isTrue,
+    );
+
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('settled-groups')),
+      200,
+    );
+    await tester.tap(find.byKey(const Key('settled-groups')));
+    await tester.pumpAndSettle();
+
+    // Only the settled group is listed; groups that still owe money aren't.
+    expect(find.byKey(const Key('settled-g-party')), findsOneWidget);
+    expect(find.text('Golf Weekend'), findsNothing);
+    expect(find.text('Archive 1 group'), findsOneWidget);
+
+    await showButton(tester);
+    await tester.tap(find.byKey(const Key('settled-apply')));
+    await tester.pumpAndSettle();
+    expect(find.text('1 group archived'), findsOneWidget);
+    expect(find.text('All your settled groups are archived.'), findsOneWidget);
+    expect(find.byKey(const Key('archived-g-party')), findsOneWidget);
+
+    // Hidden from Activity (and so Search), the bell and Spending's groups.
+    expect(
+      (await repo.loadActivity()).any((a) => a.groupId == 'g-party'),
+      isFalse,
+    );
+    expect(
+      (await repo.loadNotifications()).any((n) => n.groupId == 'g-party'),
+      isFalse,
+    );
+    final party = (await repo.loadGroups()).firstWhere(
+      (g) => g.id == 'g-party',
+    );
+    expect(party.archived && party.hidden, isTrue);
+
+    // Gone from Home, and the Groups tab only shows it under Archived.
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Home').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Christmas Party'), findsNothing);
+    await tester.tap(find.text('Groups').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Christmas Party'), findsNothing);
+  });
+
+  testWidgets('delete permanently removes my own settled groups only', (
+    tester,
+  ) async {
+    final repo = await start(tester);
+    final solo = await soloSettledGroup(repo);
+
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('settled-groups')),
+      200,
+    );
+    await tester.tap(find.byKey(const Key('settled-groups')));
+    await tester.pumpAndSettle();
+    expect(find.text('Solo Trip'), findsOneWidget);
+    await showButton(tester);
+    expect(find.text('Archive 2 groups'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('settled-mode-delete')));
+    await tester.pumpAndSettle();
+    await showButton(tester);
+    expect(find.text('Delete 2 groups'), findsOneWidget);
+    // Christmas Party has Priya in it, who is on squareUp.
+    expect(find.byKey(const Key('settled-shared-note')), findsOneWidget);
+
+    await showButton(tester);
+    await tester.tap(find.byKey(const Key('settled-apply')));
+    await tester.pumpAndSettle();
+    // Nothing happens until it's confirmed.
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect((await repo.loadGroups()).any((g) => g.id == solo), isTrue);
+
+    await showButton(tester);
+    await tester.tap(find.byKey(const Key('settled-apply')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirm-delete-settled')));
+    await tester.pumpAndSettle();
+    expect(find.text('1 group deleted, 1 group archived'), findsOneWidget);
+
+    final groups = await repo.loadGroups();
+    expect(groups.any((g) => g.id == solo), isFalse);
+    expect(groups.firstWhere((g) => g.id == 'g-party').archived, isTrue);
+    expect(
+      (await repo.loadActivity()).any((a) => a.title == 'Museum tickets'),
+      isFalse,
+    );
+  });
+
+  testWidgets('a new expense brings an archived group back', (tester) async {
+    final repo = await start(tester);
+    final solo = await soloSettledGroup(repo);
+    await repo.clearSettledGroups(delete: false);
+    expect((await repo.loadActivity()).any((a) => a.groupId == solo), isFalse);
+
+    final me = (await repo.loadGroup(solo)).me!.id;
+    await repo.addMember(solo, 'Sam');
+    final sam = (await repo.loadGroup(solo)).members
+        .firstWhere((m) => m.name == 'Sam');
+    await repo.addExpense(
+      NewExpense(
+        groupId: solo,
+        description: 'Lunch',
+        currency: 'GBP',
+        amountMinor: 2000,
+        method: SplitMethod.equal,
+        categoryId: 'food',
+        paid: {me: 2000},
+        owed: {me: 1000, sam.id: 1000},
+      ),
+    );
+    expect((await repo.loadActivity()).any((a) => a.groupId == solo), isTrue);
+  });
+
+  testWidgets('Preferences brings back selected or all archived groups', (
+    tester,
+  ) async {
+    final repo = await start(tester);
+    final solo = await soloSettledGroup(repo);
+    await repo.clearSettledGroups(delete: false);
+
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('settled-groups')),
+      200,
+    );
+    await tester.tap(find.byKey(const Key('settled-groups')));
+    await tester.pumpAndSettle();
+
+    // Pick just the solo trip.
+    final row = find.byKey(Key('archived-$solo'));
+    await tester.scrollUntilVisible(row, 200);
+    await tester.ensureVisible(row);
+    await tester.pumpAndSettle();
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('unarchive-selected')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('unarchive-selected')));
+    await tester.pumpAndSettle();
+    expect(find.text('1 group is back, with its expenses'), findsOneWidget);
+    expect(
+      (await repo.loadActivity()).any((a) => a.title == 'Museum tickets'),
+      isTrue,
+    );
+    expect(
+      (await repo.loadActivity()).any((a) => a.groupId == 'g-party'),
+      isFalse,
+    );
+
+    // Let the snack bar go so it doesn't cover the buttons.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('unarchive-all')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('unarchive-all')));
+    await tester.pumpAndSettle();
+    expect(
+      (await repo.loadActivity()).any((a) => a.groupId == 'g-party'),
+      isTrue,
+    );
+    expect(find.byKey(const Key('no-archived-groups')), findsOneWidget);
+  });
+
+  testWidgets("I'm square but others still owe: shows what's outstanding", (
+    tester,
+  ) async {
+    final repo = await start(tester);
+    final id = await repo.createGroup(
+      name: 'Lads Trip',
+      kind: GroupKind.friends,
+      currency: 'GBP',
+    );
+    await repo.addMember(id, 'Manoj');
+    await repo.addMember(id, 'Sabu');
+    final g = await repo.loadGroup(id);
+    final manoj = g.members.firstWhere((m) => m.name == 'Manoj').id;
+    final sabu = g.members.firstWhere((m) => m.name == 'Sabu').id;
+    await repo.addExpense(
+      NewExpense(
+        groupId: id,
+        description: 'Taxi',
+        currency: 'GBP',
+        amountMinor: 3000,
+        method: SplitMethod.equal,
+        categoryId: 'transport',
+        paid: {manoj: 3000},
+        owed: {manoj: 1500, sabu: 1500},
+      ),
+    );
+    await tester.tap(find.text('Groups').last);
+    await tester.pumpAndSettle();
+    final card = find.text('Lads Trip');
+    await tester.scrollUntilVisible(card, 200);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('you-settled-pill')), findsOneWidget);
+    expect(find.byKey(const Key('still-outstanding')), findsOneWidget);
+    expect(
+      find.text('Sabu owes Manoj £15.00', findRichText: true),
+      findsOneWidget,
+    );
+    // Not everyone has paid, so it can't be archived yet.
+    expect(
+      find.ancestor(of: card, matching: find.byType(Dismissible)),
+      findsNothing,
+    );
+    expect(
+      (await repo.settledGroups()).any((s) => s.summary.id == id),
+      isFalse,
+    );
+  });
+}

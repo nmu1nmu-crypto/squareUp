@@ -452,7 +452,9 @@ class GroupCard extends StatelessWidget {
                   ],
                 ),
               ),
-              if (total != null)
+              if (g.iAmSquare)
+                const _YouSettledPill()
+              else if (total != null)
                 BalancePill(total)
               else
                 Column(
@@ -464,6 +466,18 @@ class GroupCard extends StatelessWidget {
               Icon(Icons.chevron_right_rounded, color: context.sq.ink),
             ],
           ),
+          if (g.iAmSquare && details.isNotEmpty)
+            Padding(
+              key: const Key('still-outstanding'),
+              padding: const EdgeInsets.only(left: 90, top: 8),
+              child: Text(
+                'Still outstanding',
+                style: text.labelMedium?.copyWith(
+                  color: context.sq.mutedInk,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
           for (final p in details)
             Padding(
               padding: const EdgeInsets.only(left: 90, top: 6),
@@ -498,6 +512,38 @@ class GroupCard extends StatelessWidget {
   }
 }
 
+/// I've paid my part, but others in the group still owe each other.
+class _YouSettledPill extends StatelessWidget {
+  const _YouSettledPill();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const Key('you-settled-pill'),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      decoration: BoxDecoration(
+        border: Border.all(color: context.sq.green, width: 1.5),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.check_rounded, size: 14, color: context.sq.greenDark),
+          const SizedBox(width: 3),
+          Text(
+            "you're settled",
+            style: TextStyle(
+              fontWeight: FontWeight.w700,
+              fontSize: 12,
+              color: context.sq.greenDark,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _OwesLine extends StatelessWidget {
   const _OwesLine(this.p);
   final PendingPayment p;
@@ -507,18 +553,25 @@ class _OwesLine extends StatelessWidget {
     final style = Theme.of(context).textTheme.bodySmall
         ?.copyWith(color: context.sq.mutedInk);
     final iPay = p.from.isMe;
+    final mine = iPay || p.to.isMe;
     return Text.rich(
       TextSpan(
         style: style,
         children: [
           TextSpan(
-            text: iPay ? 'You owe ${p.to.name} ' : '${p.from.name} owes you ',
+            text: iPay
+                ? 'You owe ${p.to.name} '
+                : (p.to.isMe
+                      ? '${p.from.name} owes you '
+                      : '${p.from.name} owes ${p.to.name} '),
           ),
           TextSpan(
             text: p.amount.format(),
             style: TextStyle(
               fontWeight: FontWeight.w700,
-              color: iPay ? context.sq.owe : context.sq.greenDark,
+              color: !mine
+                  ? context.sq.ink
+                  : (iPay ? context.sq.owe : context.sq.greenDark),
             ),
           ),
         ],

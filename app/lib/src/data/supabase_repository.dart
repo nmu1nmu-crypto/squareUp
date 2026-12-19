@@ -262,6 +262,65 @@ class SupabaseRepository extends SquaredRepository {
   }
 
   @override
+  Future<void> archiveGroups(Iterable<String> groupIds) async {
+    final rows = [
+      for (final id in groupIds) {'user_id': _uid, 'group_id': id},
+    ];
+    if (rows.isEmpty) return;
+    await _db.from('group_archives').upsert(rows);
+    notifyListeners();
+  }
+
+  @override
+  Future<void> unarchiveGroups(Iterable<String> groupIds) async {
+    final ids = groupIds.toList();
+    if (ids.isEmpty) return;
+    await _db
+        .from('group_archives')
+        .delete()
+        .eq('user_id', _uid)
+        .inFilter('group_id', ids);
+    notifyListeners();
+  }
+
+  @override
+  Future<void> deleteGroup(String groupId) async {
+    // Photos first: once the group is gone, nobody can reach its files.
+    await _removeGroupFiles(groupId);
+    // Row security only lets the owner delete; anyone else deletes nothing.
+    final gone = await _db
+        .from('groups')
+        .delete()
+        .eq('id', groupId)
+        .select('id');
+    if ((gone as List).isEmpty) {
+      throw StateError('Only the group\'s owner can delete it.');
+    }
+    notifyListeners();
+  }
+
+  /// Removes the group's cover photos and receipts. Best effort: a leftover
+  /// file must not stop the group being deleted.
+  Future<void> _removeGroupFiles(String groupId) async {
+    Future<List<String>> files(String bucket, String folder) async {
+      final out = <String>[];
+      for (final f in await _db.storage.from(bucket).list(path: folder)) {
+        final path = '$folder/${f.name}';
+        // Folders come back without an id.
+        f.id == null ? out.addAll(await files(bucket, path)) : out.add(path);
+      }
+      return out;
+    }
+
+    for (final bucket in ['group-images', 'receipts']) {
+      try {
+        final paths = await files(bucket, groupId);
+        if (paths.isNotEmpty) await _db.storage.from(bucket).remove(paths);
+      } catch (_) {}
+    }
+  }
+
+  @override
   Future<List<BlockedPerson>> loadBlocked() =>
       remember('blocked', _fetchBlocked);
 
@@ -876,7 +935,7 @@ class SupabaseRepository extends SquaredRepository {
     final byId = {for (final g in groups) g.summary.id: g};
     return [
       for (final r in results[0])
-        if (byId[r['group_id']] case final g?)
+        if (byId[r['group_id']] case final g? when !g.summary.hidden)
           notificationFromRow(r, g, readAt[g.summary.id]),
     ];
   }

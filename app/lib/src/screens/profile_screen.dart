@@ -304,6 +304,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       onTap: () => pickSettleCurrency(context, s),
                     ),
                     ListTile(
+                      key: const Key('settled-groups'),
+                      leading: const _RowIcon(Icons.inventory_2_outlined),
+                      title: const Text('Settled groups'),
+                      subtitle: const Text(
+                        'Archive or delete groups that are all square',
+                      ),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => context.push('/settled-groups'),
+                    ),
+                    ListTile(
                       leading: const _RowIcon(Icons.bar_chart_rounded),
                       title: const Text('Spending charts'),
                       trailing: const Icon(Icons.chevron_right_rounded),

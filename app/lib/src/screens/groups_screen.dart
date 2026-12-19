@@ -240,10 +240,13 @@ class _GroupsScreenState extends State<GroupsScreen> {
               view: view,
               settled: g.isSettled,
               archiveHint: g.isSettled && !g.summary.hidden,
-              details: [
-                for (final p in pending)
-                  if (p.group.summary.id == g.summary.id) p,
-              ],
+              // I'm square but others still owe: show what's outstanding.
+              details: g.summary.iAmSquare
+                  ? PendingPayment.inGroup(g, view)
+                  : [
+                      for (final p in pending)
+                        if (p.group.summary.id == g.summary.id) p,
+                    ],
             ),
           ),
           const SizedBox(height: 12),

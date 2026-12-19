@@ -25,6 +25,8 @@ Future<void> _tapRate(WidgetTester tester) async {
   await tester.tap(find.text('Profile'));
   await tester.pumpAndSettle();
   await tester.scrollUntilVisible(find.byKey(const Key('rate-app')), 200);
+  await tester.ensureVisible(find.byKey(const Key('rate-app')));
+  await tester.pumpAndSettle();
   await tester.tap(find.byKey(const Key('rate-app')));
   await tester.pumpAndSettle();
 }
