@@ -6,6 +6,7 @@ import 'package:squared_core/squared_core.dart';
 
 import 'booking.dart';
 import 'models.dart';
+import 'payout.dart';
 import 'repository.dart';
 import 'settle_view.dart';
 
@@ -517,6 +518,7 @@ class DemoRepository extends SquaredRepository {
     required String fromMemberId,
     required String toMemberId,
     required Money amount,
+    PaymentMethod? method,
   }) async {
     _groups[groupId]!.payments.add(
       PaymentItem(
@@ -527,6 +529,44 @@ class DemoRepository extends SquaredRepository {
         date: DateTime.now(),
       ),
     );
+    notifyListeners();
+  }
+
+  // Sample friends' payout details so Settle up has something to show.
+  final _payouts = <String, List<PayoutMethod>>{
+    'priya': [
+      const PayoutMethod.handle(PayoutKind.monzo, 'priyashah'),
+      const PayoutMethod.bank(
+        accountName: 'Priya Shah',
+        sortCode: '040004',
+        accountNumber: '12345678',
+      ),
+    ],
+    'tom': [const PayoutMethod.handle(PayoutKind.paypal, 'tomwilson')],
+    'james': [const PayoutMethod.handle(PayoutKind.revolut, 'jamesr')],
+    'me': [const PayoutMethod.handle(PayoutKind.monzo, 'alexsmith')],
+  };
+
+  @override
+  Future<List<PayoutMethod>> loadPayoutMethods(String userId) async => [
+    ...?_payouts[userId],
+  ];
+
+  @override
+  Future<List<PayoutMethod>> loadMyPayoutMethods() => loadPayoutMethods('me');
+
+  @override
+  Future<void> savePayoutMethod(PayoutMethod method) async {
+    final mine = _payouts.putIfAbsent('me', () => []);
+    mine.removeWhere((m) => m.kind == method.kind);
+    mine.add(method);
+    mine.sort((a, b) => a.kind.index.compareTo(b.kind.index));
+    notifyListeners();
+  }
+
+  @override
+  Future<void> removePayoutMethod(PayoutKind kind) async {
+    _payouts['me']?.removeWhere((m) => m.kind == kind);
     notifyListeners();
   }
 }

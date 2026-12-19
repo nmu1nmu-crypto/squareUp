@@ -5,7 +5,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'free_features_test.dart' show start;
 
 /// The group page keeps the group's name pinned at the top once the cover
-/// scrolls away.
+/// scrolls away. Uses Greece Trip: House Bills' page is now too short to
+/// scroll past the cover on this screen size.
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
@@ -15,7 +16,7 @@ void main() {
     await start(tester);
     await tester.tap(find.text('Groups').last);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('House Bills'));
+    await tester.tap(find.text('Greece Trip'));
     await tester.pumpAndSettle();
 
     final bar = find.byKey(const Key('group-sticky-bar'));
@@ -31,7 +32,7 @@ void main() {
 
     expect(bar, findsOneWidget);
     expect(
-      find.descendant(of: bar, matching: find.text('House Bills')),
+      find.descendant(of: bar, matching: find.text('Greece Trip')),
       findsOneWidget,
     );
     expect(tester.getRect(bar).top, 0);
@@ -45,7 +46,7 @@ void main() {
     expect(find.text('Golf Weekend'), findsOneWidget);
 
     // Scrolling back to the top hides it again.
-    await tester.tap(find.text('House Bills'));
+    await tester.tap(find.text('Greece Trip'));
     await tester.pumpAndSettle();
     await tester.drag(list, const Offset(0, -400));
     await tester.pumpAndSettle();

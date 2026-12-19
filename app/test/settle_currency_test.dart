@@ -78,7 +78,7 @@ void main() {
     );
     await tester.drag(find.byType(CustomScrollView), const Offset(0, -400));
     await tester.pumpAndSettle();
-    final rows = find.text('Mark as paid');
+    final rows = find.widgetWithText(FilledButton, 'Settle up');
     expect(rows, findsWidgets);
     expect(tester.widgetList(rows).length, lessThanOrEqualTo(3));
   });
