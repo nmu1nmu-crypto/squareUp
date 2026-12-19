@@ -113,6 +113,17 @@ enum GroupKind {
   /// Sources and licences: app/assets/covers/CREDITS.md.
   String get coverAsset => 'assets/covers/$name.jpg';
 
+  /// Category a new expense in this kind of group starts with, until the
+  /// description suggests another one or the person picks one.
+  String get defaultCategoryId => switch (this) {
+    trip => 'travel',
+    home => 'utilities',
+    couple => 'food',
+    sport => 'sport',
+    padel => 'padel',
+    friends || other => 'general',
+  };
+
   static GroupKind parse(String? name) => GroupKind.values.firstWhere(
     (k) => k.name == name,
     orElse: () => GroupKind.other,
