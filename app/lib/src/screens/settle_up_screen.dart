@@ -25,6 +25,9 @@ class SettleUpScreen extends StatefulWidget {
 class _SettleUpScreenState extends State<SettleUpScreen> {
   /// The group to show, or null for all groups.
   String? _groupId;
+
+  /// 'owe' (only what I pay), 'owed' (only what I get), or null for both.
+  String? _direction;
   bool _searching = false;
   final _query = TextEditingController();
   bool _across = false;
@@ -128,19 +131,26 @@ class _SettleUpScreenState extends State<SettleUpScreen> {
             final across = _across && canCombine;
 
             final q = _query.text.trim().toLowerCase();
+            bool wanted(bool iPay, {bool even = false}) => switch (_direction) {
+              'owe' => iPay && !even,
+              'owed' => !iPay && !even,
+              _ => true,
+            };
             final rows = <Widget>[
               if (across)
                 for (final c in combined)
-                  if (_matches(q, [
-                    c.other.name,
-                    for (final l in c.legs) l.group.summary.name,
-                  ]))
+                  if (wanted(c.from.isMe, even: c.isEven) &&
+                      _matches(q, [
+                        c.other.name,
+                        for (final l in c.legs) l.group.summary.name,
+                      ]))
                     _CombinedRow(c),
               for (final p in across ? single : inGroup)
-                if (_matches(q, [
-                  p.from.isMe ? p.to.name : p.from.name,
-                  p.group.summary.name,
-                ]))
+                if (wanted(p.from.isMe) &&
+                    _matches(q, [
+                      p.from.isMe ? p.to.name : p.from.name,
+                      p.group.summary.name,
+                    ]))
                   SettleRow(
                     groupId: p.group.summary.id,
                     groupName: p.group.summary.name,
@@ -153,14 +163,26 @@ class _SettleUpScreenState extends State<SettleUpScreen> {
             return ListView(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
               children: [
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: GroupFilter(
-                    key: const Key('settle-group-filter'),
-                    groups: groups,
-                    selected: selected,
-                    onChanged: (id) => setState(() => _groupId = id),
-                  ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    GroupFilter(
+                      key: const Key('settle-group-filter'),
+                      groups: groups,
+                      selected: selected,
+                      onChanged: (id) => setState(() => _groupId = id),
+                    ),
+                    GroupFilter(
+                      key: const Key('settle-direction-filter'),
+                      groups: const {'owe': 'You owe', 'owed': 'Owed to you'},
+                      selected: _direction,
+                      allLabel: 'Everyone',
+                      tooltip: 'Show what you owe or are owed',
+                      icon: Icons.person_rounded,
+                      onChanged: (d) => setState(() => _direction = d),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 12),
                 _AcrossToggle(
@@ -174,7 +196,11 @@ class _SettleUpScreenState extends State<SettleUpScreen> {
                   Padding(
                     padding: const EdgeInsets.only(top: 24),
                     child: Text(
-                      'No payments match "${_query.text.trim()}".',
+                      q.isNotEmpty
+                          ? 'No payments match "${_query.text.trim()}".'
+                          : _direction == 'owe'
+                          ? "You don't owe anyone. Nice."
+                          : 'Nobody owes you right now.',
                       textAlign: TextAlign.center,
                       style: text.bodyMedium?.copyWith(
                         color: context.sq.mutedInk,

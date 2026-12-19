@@ -113,4 +113,29 @@ void main() {
       isNull,
     );
   });
+
+  testWidgets('"You owe" shows only what I pay', (tester) async {
+    await start(tester);
+    await openSettleUp(tester);
+
+    await tester.tap(find.byKey(const Key('settle-direction-filter')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.widgetWithText(CheckedPopupMenuItem<String>, 'You owe'),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('You pay James'), findsOneWidget);
+    expect(find.text('James pays You'), findsNothing);
+    expect(find.text('Priya pays You'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('settle-direction-filter')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.widgetWithText(CheckedPopupMenuItem<String>, 'Owed to you'),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('You pay James'), findsNothing);
+    expect(find.text('James pays You'), findsOneWidget);
+    expect(find.text('Priya pays You'), findsOneWidget);
+  });
 }

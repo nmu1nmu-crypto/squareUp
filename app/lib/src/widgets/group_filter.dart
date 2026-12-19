@@ -10,9 +10,16 @@ class GroupFilter extends StatelessWidget {
     required this.groups,
     required this.selected,
     required this.onChanged,
+    this.allLabel = 'All groups',
+    this.tooltip = 'Filter by group',
+    this.icon = Icons.filter_list_rounded,
   });
 
+  /// The choices, id to label. Null [selected] means [allLabel].
   final Map<String, String> groups;
+  final String allLabel;
+  final String tooltip;
+  final IconData icon;
   final String? selected;
   final ValueChanged<String?> onChanged;
 
@@ -22,10 +29,10 @@ class GroupFilter extends StatelessWidget {
   Widget build(BuildContext context) {
     final sq = context.sq;
     final active = selected != null;
-    final label = active ? groups[selected]! : 'All groups';
+    final label = active ? groups[selected]! : allLabel;
     final ink = active ? sq.greenDark : sq.ink;
     return PopupMenuButton<String>(
-      tooltip: 'Filter by group',
+      tooltip: tooltip,
       position: PopupMenuPosition.under,
       offset: const Offset(0, 6),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -35,7 +42,7 @@ class GroupFilter extends StatelessWidget {
         CheckedPopupMenuItem(
           value: _all,
           checked: !active,
-          child: const Text('All groups'),
+          child: Text(allLabel),
         ),
         const PopupMenuDivider(),
         for (final e in groups.entries)
@@ -55,7 +62,7 @@ class GroupFilter extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.filter_list_rounded, size: 18, color: ink),
+            Icon(icon, size: 18, color: ink),
             const SizedBox(width: 6),
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 220),
