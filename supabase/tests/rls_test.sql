@@ -561,6 +561,21 @@ alter function net.http_post_off(text, jsonb, jsonb, jsonb, int) rename to http_
 select test.ok((select count(*) from public.expenses where description = 'Ice') = 1,
   'an expense still saves when the push call fails');
 
+-- Archiving a group that is already archived (the app sends "on conflict
+-- do nothing") must not fail; a plain upsert would need an update policy.
+select test.as_user('00000000-0000-0000-0000-00000000000a');
+insert into public.group_archives (user_id, group_id)
+  values ('00000000-0000-0000-0000-00000000000a', (select v from test.ids where k='group'))
+  on conflict do nothing;
+insert into public.group_archives (user_id, group_id)
+  values ('00000000-0000-0000-0000-00000000000a', (select v from test.ids where k='group'))
+  on conflict do nothing;
+select test.ok((select count(*) from public.group_archives
+                where group_id = (select v from test.ids where k='group')) = 1,
+  'archiving twice keeps one archive row');
+delete from public.group_archives where group_id = (select v from test.ids where k='group');
+reset role;
+
 -- Profile → Settled groups → Delete permanently: only the owner can delete a
 -- group, and its expenses and payments go with it.
 select test.as_user('00000000-0000-0000-0000-00000000000c');

@@ -8,7 +8,7 @@ import '../data/repository.dart';
 import '../data/settle_view.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
-import 'home_screen.dart' show GroupCard;
+import 'home_screen.dart' show ArchiveSwipe, GroupCard;
 
 enum GroupFilter {
   all('All groups'),
@@ -283,38 +283,26 @@ class _GroupsScreenState extends State<GroupsScreen> {
     if (!g.summary.allSquare) return card;
     final unarchive = g.summary.hidden;
     final repo = AppScope.of(context).repository;
-    return Dismissible(
+    return ArchiveSwipe(
       key: ValueKey('swipe-${g.summary.id}'),
-      direction: DismissDirection.endToStart,
-      background: Container(
-        alignment: Alignment.centerRight,
-        padding: const EdgeInsets.only(right: 24),
-        decoration: BoxDecoration(
-          color: context.sq.green,
-          borderRadius: BorderRadius.circular(18),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              unarchive ? Icons.unarchive_rounded : Icons.archive_rounded,
-              color: Colors.white,
-            ),
-            const SizedBox(height: 2),
-            Text(
-              unarchive ? 'Unarchive' : 'Archive',
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ),
-      ),
-      onDismissed: (_) async {
+      unarchive: unarchive,
+      onDismissed: () async {
         final id = g.summary.id;
         setState(() => _swiped[id] = unarchive);
-        await repo.setGroupArchived(id, !unarchive);
+        try {
+          await repo.setGroupArchived(id, !unarchive);
+        } catch (_) {
+          if (!mounted) return;
+          setState(() => _swiped.remove(id));
+          ScaffoldMessenger.of(this.context).showSnackBar(
+            SnackBar(
+              content: Text(
+                "Couldn't ${unarchive ? 'unarchive' : 'archive'} "
+                '${g.summary.name}.',
+              ),
+            ),
+          );
+        }
       },
       child: card,
     );
