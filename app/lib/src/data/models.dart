@@ -515,6 +515,7 @@ const categories = <Category>[
   ),
   Category('travel', 'Travel', Icons.flight_rounded, Color(0xFF6D63F0)),
   Category('sport', 'Sport', Icons.sports_golf_rounded, Color(0xFF16A34A)),
+  Category('padel', 'Padel', Icons.sports_tennis_rounded, Color(0xFF65A30D)),
   Category('gifts', 'Gifts', Icons.card_giftcard_rounded, Color(0xFFE11D48)),
   Category('other', 'Other', Icons.more_horiz_rounded, Color(0xFF6B7280)),
 ];
@@ -661,4 +662,29 @@ class EmailImport {
   final String? subject;
   final String? detail;
   final String? expenseId;
+}
+
+/// Who an expense is split between and how, for editing the split.
+class ExpenseSplit {
+  const ExpenseSplit({
+    required this.expenseId,
+    required this.description,
+    required this.amount,
+    required this.method,
+    required this.paid,
+    required this.owed,
+    this.inputs = const {},
+  });
+
+  final String expenseId;
+  final String description;
+  final Money amount;
+  final SplitMethod method;
+
+  /// Member id → amount paid / owed, minor units.
+  final Map<String, int> paid;
+  final Map<String, int> owed;
+
+  /// Basis points (percentage) or shares per member, as typed.
+  final Map<String, int> inputs;
 }

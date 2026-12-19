@@ -533,8 +533,46 @@ class DemoRepository extends SquaredRepository {
         createdBy: g.meId,
         venue: e.venue,
         booking: e.booking,
+        method: e.method,
+        inputs: e.inputs,
       ),
     );
+    notifyListeners();
+  }
+
+  @override
+  Future<ExpenseSplit> loadExpenseSplit(
+    String groupId,
+    String expenseId,
+  ) async {
+    final e = _groups[groupId]!.expenses.firstWhere((e) => e.id == expenseId);
+    return ExpenseSplit(
+      expenseId: e.id,
+      description: e.description,
+      amount: e.amount,
+      method: e.method,
+      paid: {...e.ledger.paid},
+      owed: {...e.ledger.owed},
+      inputs: {...e.inputs},
+    );
+  }
+
+  @override
+  Future<void> updateExpenseSplit(
+    String groupId,
+    String expenseId, {
+    required SplitMethod method,
+    required Map<String, int> owed,
+    Map<String, int> inputs = const {},
+  }) async {
+    final e = _groups[groupId]!.expenses.firstWhere((e) => e.id == expenseId);
+    e.ledger = LedgerExpense(
+      currency: e.ledger.currency,
+      paid: e.ledger.paid,
+      owed: owed,
+    );
+    e.method = method;
+    e.inputs = {...inputs};
     notifyListeners();
   }
 
@@ -632,7 +670,11 @@ class _DemoExpense {
     String? createdBy,
     this.venue,
     this.booking,
+    this.method = SplitMethod.equal,
+    this.inputs = const {},
   }) : createdBy = createdBy ?? ledger.paid.keys.first;
+  SplitMethod method;
+  Map<String, int> inputs;
   final String? notes;
   final Venue? venue;
   final BookingSlot? booking;
@@ -641,7 +683,7 @@ class _DemoExpense {
   final String description;
   final String categoryId;
   final Money amount;
-  final LedgerExpense<String> ledger;
+  LedgerExpense<String> ledger;
   final DateTime date;
 
   /// Member id of who added it (sample data: the first payer).

@@ -25,8 +25,8 @@ class _Rule {
 // wins ("uber eats" over "uber").
 const _rules = <_Rule>[
   // ---------------------------------------------------------------- sport
+  _Rule('padel', Icons.sports_tennis_rounded, ['padel']),
   _Rule('sport', Icons.sports_tennis_rounded, [
-    'padel',
     'tennis',
     'squash',
     'badminton',

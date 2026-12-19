@@ -10,10 +10,10 @@ void main() {
     expect(g.icon, icon, reason: text);
   }
 
-  test('padel booking is sport with a racket, not food', () {
+  test('padel booking is Padel with a racket, not food', () {
     expectGuess(
       'Paid for padel court booking',
-      'sport',
+      'padel',
       Icons.sports_tennis_rounded,
     );
   });
@@ -35,7 +35,7 @@ void main() {
 
   test('the first thing mentioned wins', () {
     expectGuess('Drinks after padel', 'food', Icons.local_bar_rounded);
-    expectGuess('Padel then drinks', 'sport', Icons.sports_tennis_rounded);
+    expectGuess('Padel then drinks', 'padel', Icons.sports_tennis_rounded);
   });
 
   test('whole words only', () {
@@ -45,7 +45,8 @@ void main() {
   });
 
   test('saved expenses keep their category when the guess disagrees', () {
-    expect(expenseIcon('sport', 'Padel court'), Icons.sports_tennis_rounded);
+    expect(expenseIcon('padel', 'Padel court'), Icons.sports_tennis_rounded);
+    expect(expenseIcon('sport', 'Tennis court'), Icons.sports_tennis_rounded);
     // Picked Food by hand for a padel description: show the Food icon.
     expect(expenseIcon('food', 'Padel court'), Icons.restaurant_rounded);
   });

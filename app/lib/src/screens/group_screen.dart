@@ -982,6 +982,7 @@ class _ExpenseCard extends StatelessWidget {
   }
 
   void _showDetails(BuildContext context) {
+    final outerContext = context;
     final text = Theme.of(context).textTheme;
     final c = categoryById(e.categoryId);
     showModalBottomSheet<void>(
@@ -1113,8 +1114,23 @@ class _ExpenseCard extends StatelessWidget {
                   ),
                 ),
               ],
+              const SizedBox(height: 20),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  key: const Key('edit-split'),
+                  icon: const Icon(Icons.group_outlined),
+                  label: const Text('Edit split'),
+                  onPressed: () {
+                    Navigator.pop(context);
+                    GoRouter.of(outerContext).push(
+                      '/groups/${detail.summary.id}/expenses/${e.id}/split',
+                    );
+                  },
+                ),
+              ),
               if (e.addedByMe) ...[
-                const SizedBox(height: 20),
+                const SizedBox(height: 10),
                 SizedBox(
                   width: double.infinity,
                   child: OutlinedButton.icon(

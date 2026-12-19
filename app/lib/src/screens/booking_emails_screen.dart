@@ -132,13 +132,13 @@ class _BookingEmailsScreenState extends State<BookingEmailsScreen> {
     final sq = context.sq;
     final address = inbox.address;
     final muted = text.bodyMedium?.copyWith(color: sq.mutedInk);
-    // Gmail's code is only useful for a while after it arrives.
-    final code =
-        inbox.gmailCode != null &&
-            inbox.gmailCodeAt != null &&
-            DateTime.now().difference(inbox.gmailCodeAt!).inDays < 7
-        ? inbox.gmailCode
-        : null;
+    // Gmail's confirmation is only useful for a while after it arrives.
+    // Gmail now often sends just a link, with no code.
+    final fresh =
+        inbox.gmailCodeAt != null &&
+        DateTime.now().difference(inbox.gmailCodeAt!).inDays < 7;
+    final code = fresh ? inbox.gmailCode : null;
+    final link = fresh ? inbox.gmailLink : null;
 
     return [
       SoftCard(
@@ -190,45 +190,53 @@ class _BookingEmailsScreenState extends State<BookingEmailsScreen> {
           style: muted,
         ),
       ),
-      if (code != null) ...[
+      if (code != null || link != null) ...[
         SoftCard(
           key: const Key('gmail-code-card'),
           color: sq.mint,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Gmail confirmation code', style: text.titleMedium),
+              Text(
+                code != null
+                    ? 'Gmail confirmation code'
+                    : 'Gmail wants you to confirm',
+                style: text.titleMedium,
+              ),
               const SizedBox(height: 6),
-              Row(
-                children: [
-                  Expanded(
-                    child: SelectableText(
-                      code,
-                      key: const Key('gmail-code'),
-                      style: text.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 1.5,
-                        color: sq.greenDark,
+              if (code != null)
+                Row(
+                  children: [
+                    Expanded(
+                      child: SelectableText(
+                        code,
+                        key: const Key('gmail-code'),
+                        style: text.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 1.5,
+                          color: sq.greenDark,
+                        ),
                       ),
                     ),
-                  ),
-                  IconButton(
-                    tooltip: 'Copy code',
-                    icon: const Icon(Icons.copy_rounded),
-                    onPressed: () => _copy(code, 'Code'),
-                  ),
-                ],
-              ),
+                    IconButton(
+                      tooltip: 'Copy code',
+                      icon: const Icon(Icons.copy_rounded),
+                      onPressed: () => _copy(code, 'Code'),
+                    ),
+                  ],
+                ),
               Text(
-                'Enter it in Gmail next to the forwarding address'
-                '${inbox.gmailLink != null ? ', or confirm with the link' : ''}.',
+                code == null
+                    ? 'Tap below to let Gmail forward to this address.'
+                    : 'Enter it in Gmail next to the forwarding address'
+                          '${link != null ? ', or confirm with the link' : ''}.',
                 style: muted,
               ),
-              if (inbox.gmailLink != null) ...[
+              if (link != null) ...[
                 const SizedBox(height: 10),
                 FilledButton.icon(
                   key: const Key('gmail-confirm-link'),
-                  onPressed: () => _open(Uri.parse(inbox.gmailLink!)),
+                  onPressed: () => _open(Uri.parse(link)),
                   icon: const Icon(Icons.verified_rounded),
                   label: const Text('Confirm in Gmail'),
                 ),
@@ -256,9 +264,9 @@ class _BookingEmailsScreenState extends State<BookingEmailsScreen> {
             _Step(
               n: 2,
               text:
-                  'Gmail emails a confirmation code to that address. Pull '
-                  'down to refresh this page and the code appears above. '
-                  'Enter it in Gmail. You can leave "Disable forwarding" '
+                  'Gmail emails a confirmation to that address. Pull down '
+                  'to refresh this page and a Confirm button (or code) '
+                  'appears above. You can leave "Disable forwarding" '
                   'selected: the filter does the forwarding.',
             ),
             _Step(
