@@ -1,14 +1,47 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:squared_core/squared_core.dart';
 
 import '../app_scope.dart';
+import '../data/local_prefs.dart';
+import '../data/models.dart';
 import '../data/repository.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/group_filter.dart';
 import '../widgets/settle_row.dart';
+import '../widgets/settle_sheet.dart';
 
-/// Every suggested payment I'm part of, across all groups.
-class SettleUpScreen extends StatelessWidget {
+/// Every suggested payment I'm part of, across all groups. Laid out like
+/// Activity: search in the bar, a group filter pill, then the list. "Settle
+/// across groups" nets what I and each person owe in different groups into
+/// one payment.
+class SettleUpScreen extends StatefulWidget {
   const SettleUpScreen({super.key});
+
+  @override
+  State<SettleUpScreen> createState() => _SettleUpScreenState();
+}
+
+class _SettleUpScreenState extends State<SettleUpScreen> {
+  /// The group to show, or null for all groups.
+  String? _groupId;
+  bool _searching = false;
+  final _query = TextEditingController();
+  bool _across = false;
+
+  @override
+  void initState() {
+    super.initState();
+    LocalPrefs.settleAcrossGroups().then((on) {
+      if (mounted && on) setState(() => _across = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _query.dispose();
+    super.dispose();
+  }
 
   Future<List<PendingPayment>> _load(SquaredRepository repo) async {
     final groups = repo.loadAllGroups();
@@ -16,50 +49,309 @@ class SettleUpScreen extends StatelessWidget {
     return PendingPayment.mine(await groups, await view);
   }
 
+  void _setAcross(bool on) {
+    setState(() => _across = on);
+    LocalPrefs.setSettleAcrossGroups(on);
+  }
+
+  bool _matches(String q, Iterable<String> words) =>
+      q.isEmpty || words.any((w) => w.toLowerCase().contains(q));
+
   @override
   Widget build(BuildContext context) {
     final repo = AppScope.of(context).repository;
     final text = Theme.of(context).textTheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Settle up')),
+      appBar: AppBar(
+        title: _searching
+            ? TextField(
+                key: const Key('settle-search-field'),
+                controller: _query,
+                autofocus: true,
+                textInputAction: TextInputAction.search,
+                decoration: const InputDecoration(
+                  hintText: 'Search people or groups',
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  filled: false,
+                ),
+                onChanged: (_) => setState(() {}),
+              )
+            : const Text('Settle up'),
+        centerTitle: false,
+        titleTextStyle: _searching ? null : text.headlineMedium,
+        toolbarHeight: 68,
+        actions: [
+          IconButton(
+            key: const Key('settle-search'),
+            tooltip: _searching ? 'Close search' : 'Search',
+            icon: Icon(_searching ? Icons.close_rounded : Icons.search_rounded),
+            onPressed: () => setState(() {
+              _searching = !_searching;
+              if (!_searching) _query.clear();
+            }),
+          ),
+          const SizedBox(width: 8),
+        ],
+      ),
       body: ListenableBuilder(
         listenable: repo,
         builder: (context, _) => FutureBuilder<List<PendingPayment>>(
           future: _load(repo),
           builder: (context, snap) {
             if (!snap.hasData) return LoadingOrError(snap);
-            final items = snap.data!;
-            return ListView(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
-              children: [
-                Text(
-                  items.isEmpty
-                      ? "You're all squared up. 🎉"
-                      : 'The fewest payments that square everyone up. Tap '
-                            'Settle up to pay by link, or record cash.',
-                  style: text.bodyMedium?.copyWith(color: context.sq.mutedInk),
+            final all = snap.data!;
+            if (all.isEmpty) {
+              return Center(
+                child: Text(
+                  "You're all squared up.",
+                  style: text.bodyLarge?.copyWith(color: context.sq.mutedInk),
                 ),
-                const SizedBox(height: 16),
-                if (items.isNotEmpty)
+              );
+            }
+
+            final groups = <String, String>{
+              for (final p in all) p.group.summary.id: p.group.summary.name,
+            };
+            final selected = groups.containsKey(_groupId) ? _groupId : null;
+            final inGroup = selected == null
+                ? all
+                : [
+                    for (final p in all)
+                      if (p.group.summary.id == selected) p,
+                  ];
+
+            // Netting only makes sense across every group.
+            final (combined, single) = CombinedPayment.combine(all);
+            final canCombine = selected == null && combined.isNotEmpty;
+            final across = _across && canCombine;
+
+            final q = _query.text.trim().toLowerCase();
+            final rows = <Widget>[
+              if (across)
+                for (final c in combined)
+                  if (_matches(q, [
+                    c.other.name,
+                    for (final l in c.legs) l.group.summary.name,
+                  ]))
+                    _CombinedRow(c),
+              for (final p in across ? single : inGroup)
+                if (_matches(q, [
+                  p.from.isMe ? p.to.name : p.from.name,
+                  p.group.summary.name,
+                ]))
+                  SettleRow(
+                    groupId: p.group.summary.id,
+                    groupName: p.group.summary.name,
+                    from: p.from,
+                    to: p.to,
+                    amount: p.amount,
+                  ),
+            ];
+
+            return ListView(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
+              children: [
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: GroupFilter(
+                    key: const Key('settle-group-filter'),
+                    groups: groups,
+                    selected: selected,
+                    onChanged: (id) => setState(() => _groupId = id),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                _AcrossToggle(
+                  on: across,
+                  people: combined.length,
+                  groupPicked: selected != null,
+                  onChanged: canCombine ? _setAcross : null,
+                ),
+                const SizedBox(height: 12),
+                if (rows.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 24),
+                    child: Text(
+                      'No payments match "${_query.text.trim()}".',
+                      textAlign: TextAlign.center,
+                      style: text.bodyMedium?.copyWith(
+                        color: context.sq.mutedInk,
+                      ),
+                    ),
+                  )
+                else
                   SoftCard(
                     padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: Column(
-                      children: [
-                        for (final p in items)
-                          SettleRow(
-                            groupId: p.group.summary.id,
-                            groupName: p.group.summary.name,
-                            from: p.from,
-                            to: p.to,
-                            amount: p.amount,
-                          ),
-                      ],
-                    ),
+                    child: Column(children: rows),
                   ),
               ],
             );
           },
         ),
+      ),
+    );
+  }
+}
+
+/// "Settle across groups" switch, with a line saying what it will do.
+class _AcrossToggle extends StatelessWidget {
+  const _AcrossToggle({
+    required this.on,
+    required this.people,
+    required this.groupPicked,
+    required this.onChanged,
+  });
+
+  final bool on;
+  final int people;
+  final bool groupPicked;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final sq = context.sq;
+    final note = groupPicked
+        ? 'Choose All groups to combine payments.'
+        : people == 0
+        ? 'Nobody you settle with is in more than one of your groups right '
+              'now.'
+        : on
+        ? 'One payment per person, with what you owe each other offset. '
+              'Recording it squares every group.'
+        : 'Combine what you and ${people == 1 ? '1 person' : '$people people'} '
+              'owe each other in different groups into one payment.';
+    return SoftCard(
+      padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
+      onTap: onChanged == null ? null : () => onChanged!(!on),
+      child: Row(
+        children: [
+          Icon(
+            Icons.merge_type_rounded,
+            color: onChanged == null ? sq.mutedInk : sq.greenDark,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Settle across groups', style: text.titleSmall),
+                const SizedBox(height: 2),
+                Text(
+                  note,
+                  key: const Key('settle-across-note'),
+                  style: text.bodySmall?.copyWith(color: sq.mutedInk),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Switch(
+            key: const Key('settle-across'),
+            value: on,
+            onChanged: onChanged,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// "Sue pays You £30.00 · 2 groups   [Settle up]", with each group's part
+/// underneath.
+class _CombinedRow extends StatelessWidget {
+  const _CombinedRow(this.c);
+  final CombinedPayment c;
+
+  String get _groupNames {
+    final names = [for (final l in c.legs) l.group.summary.name];
+    if (names.length == 2) return '${names[0]} and ${names[1]}';
+    return '${names.take(names.length - 1).join(', ')} and ${names.last}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final sq = context.sq;
+    String name(Member m) => m.isMe ? 'You' : m.name;
+    final title = c.isEven
+        ? 'You and ${c.other.name} are even'
+        : '${name(c.from)} ${c.from.isMe ? 'pay' : 'pays'} ${name(c.to)}';
+    final color = c.isEven
+        ? sq.mutedInk
+        : c.from.isMe
+        ? sq.owe
+        : sq.greenDark;
+    return Padding(
+      key: Key('settle-combined-${c.other.userId}'),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 70,
+            height: 41,
+            child: Stack(
+              children: [
+                MemberAvatar(c.from, radius: 18, ring: true),
+                Positioned(
+                  left: 29,
+                  child: MemberAvatar(c.to, radius: 18, ring: true),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: text.titleSmall),
+                Text(
+                  '${c.isEven ? Money.zero(c.amount.currency).format() : c.amount.format()}'
+                  ' · ${c.legs.length} groups',
+                  style: text.bodySmall?.copyWith(
+                    color: color,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                for (final l in c.legs)
+                  Text(
+                    '${l.group.summary.name}: '
+                    '${l.from.isMe ? 'you owe' : 'owes you'} '
+                    '${l.amount.format()}',
+                    style: text.labelSmall?.copyWith(color: sq.mutedInk),
+                  ),
+              ],
+            ),
+          ),
+          FilledButton.tonal(
+            key: Key('settle-combined-button-${c.other.userId}'),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(0, 38),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              backgroundColor: sq.mint,
+              foregroundColor: sq.greenDark,
+              textStyle: text.labelLarge?.copyWith(
+                fontWeight: FontWeight.w600,
+                fontSize: 14,
+              ),
+            ),
+            onPressed: () => showSettleSheet(
+              context,
+              groupId: c.legs.first.group.summary.id,
+              from: c.from,
+              to: c.to,
+              amount: c.amount,
+              groupName: _groupNames,
+              legs: c.legs,
+            ),
+            child: const Text('Settle up'),
+          ),
+        ],
       ),
     );
   }

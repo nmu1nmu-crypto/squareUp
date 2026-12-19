@@ -75,6 +75,16 @@ class LocalPrefs {
   static Future<void> setLastVenue(Venue v) async =>
       (await _prefs())?.setString(_venueKey, jsonEncode(v.toJson()));
 
+  static const _acrossKey = 'settle_across_groups';
+
+  /// Settle up nets what I and each person owe across groups into one
+  /// payment. Off until turned on.
+  static Future<bool> settleAcrossGroups() async =>
+      (await _prefs())?.getBool(_acrossKey) ?? false;
+
+  static Future<void> setSettleAcrossGroups(bool on) async =>
+      (await _prefs())?.setBool(_acrossKey, on);
+
   static const _pinnedKey = 'pinned_groups';
 
   /// Groups pinned to the top of Home and Groups, in the order shown.
