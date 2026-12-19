@@ -515,6 +515,7 @@ const categories = <Category>[
   ),
   Category('travel', 'Travel', Icons.flight_rounded, Color(0xFF6D63F0)),
   Category('sport', 'Sport', Icons.sports_golf_rounded, Color(0xFF16A34A)),
+  Category('padel', 'Padel', Icons.sports_tennis_rounded, Color(0xFF65A30D)),
   Category('gifts', 'Gifts', Icons.card_giftcard_rounded, Color(0xFFE11D48)),
   Category('other', 'Other', Icons.more_horiz_rounded, Color(0xFF6B7280)),
 ];

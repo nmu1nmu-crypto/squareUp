@@ -336,7 +336,7 @@ export function parseEmail(e: Email): Parsed {
     kind: "booking",
     description: description.slice(0, 140),
     notes: noteBits.join("\n"),
-    category_id: sport ? "sport" : "general",
+    category_id: sport === "padel" ? "padel" : sport ? "sport" : "general",
     currency: total.currency,
     amount_minor: total.minor,
     // The day it was booked and paid (when the email came), like an expense

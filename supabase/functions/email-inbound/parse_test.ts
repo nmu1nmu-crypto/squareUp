@@ -47,7 +47,7 @@ Deno.test("Padelstars booking, auto-forwarded by a Gmail filter", () => {
     kind: "booking",
     description: "Padel booking – Court 2",
     notes: "Added from a forwarded email from Chigwell Padelstars.\nReference: RZoC2K1UXkfmNXHu81L1",
-    category_id: "sport",
+    category_id: "padel",
     currency: "GBP",
     amount_minor: 9120,
     expense_date: "2026-12-18",
