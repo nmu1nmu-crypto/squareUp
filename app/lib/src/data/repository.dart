@@ -408,6 +408,72 @@ class PendingPayment {
       ];
 }
 
+/// What I owe or am owed by one person, netted across groups ("settle
+/// across groups"). Each [legs] entry is still recorded in its own group, so
+/// every group's ledger squares up, while only the [amount] difference
+/// actually changes hands.
+class CombinedPayment {
+  CombinedPayment(this.from, this.to, this.amount, this.legs);
+
+  /// Who pays the net amount. When [amount] is zero the two are even and
+  /// [from] is the other person.
+  final Member from;
+  final Member to;
+  final Money amount;
+
+  /// One suggested payment per group, in either direction.
+  final List<PendingPayment> legs;
+
+  /// The person on the other side (not me).
+  Member get other => from.isMe ? to : from;
+
+  bool get isEven => amount.minor == 0;
+
+  /// My [payments] with each person who is in two or more of them, netted
+  /// into one. People not on the app yet (placeholders) can't be matched
+  /// across groups, so they keep separate payments, as do mixed currencies.
+  /// Returns the combined payments and the payments left as they were, both
+  /// in the original order.
+  static (List<CombinedPayment>, List<PendingPayment>) combine(
+    List<PendingPayment> payments,
+  ) {
+    final byUser = <String, List<PendingPayment>>{};
+    for (final p in payments) {
+      final other = p.from.isMe ? p.to : p.from;
+      if (!(p.from.isMe || p.to.isMe) || other.userId == null) continue;
+      (byUser[other.userId!] ??= []).add(p);
+    }
+    final combined = <CombinedPayment>[];
+    final used = <PendingPayment>{};
+    for (final legs in byUser.values) {
+      final groups = {for (final l in legs) l.group.summary.id};
+      final currencies = {for (final l in legs) l.amount.currency};
+      if (groups.length < 2 || currencies.length != 1) continue;
+      var net = 0; // What they owe me, in minor units.
+      for (final l in legs) {
+        net += l.to.isMe ? l.amount.minor : -l.amount.minor;
+      }
+      final first = legs.first;
+      final me = first.from.isMe ? first.from : first.to;
+      final them = first.from.isMe ? first.to : first.from;
+      final amount = Money(net.abs(), currencies.single);
+      combined.add(
+        net < 0
+            ? CombinedPayment(me, them, amount, legs)
+            : CombinedPayment(them, me, amount, legs),
+      );
+      used.addAll(legs);
+    }
+    return (
+      combined,
+      [
+        for (final p in payments)
+          if (!used.contains(p)) p,
+      ],
+    );
+  }
+}
+
 /// Totals across all groups for the Home header.
 class OverallBalance {
   OverallBalance(this.owedToMe, this.iOwe);

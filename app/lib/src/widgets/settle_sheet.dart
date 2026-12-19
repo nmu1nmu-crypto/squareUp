@@ -10,6 +10,7 @@ import '../app_scope.dart';
 import '../data/local_prefs.dart';
 import '../data/models.dart';
 import '../data/payout.dart';
+import '../data/repository.dart';
 import '../screens/get_paid_screen.dart';
 import '../theme.dart';
 import 'common.dart';
@@ -31,6 +32,7 @@ Future<void> showSettleSheet(
   required Member to,
   required Money amount,
   String? groupName,
+  List<PendingPayment>? legs,
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -43,6 +45,7 @@ Future<void> showSettleSheet(
       to: to,
       amount: amount,
       groupName: groupName,
+      legs: legs,
     ),
   );
 }
@@ -57,6 +60,7 @@ class SettleSheet extends StatefulWidget {
     required this.to,
     required this.amount,
     this.groupName,
+    this.legs,
   });
 
   final String groupId;
@@ -64,6 +68,11 @@ class SettleSheet extends StatefulWidget {
   final Member to;
   final Money amount;
   final String? groupName;
+
+  /// Settling across groups: the per-group payments behind [amount] (the
+  /// net). Recording saves each one in its own group, in full, so every
+  /// group squares up. Part payments aren't offered here.
+  final List<PendingPayment>? legs;
 
   @override
   State<SettleSheet> createState() => _SettleSheetState();
@@ -88,8 +97,9 @@ class _SettleSheetState extends State<SettleSheet> {
   bool get _iPay => widget.from.isMe;
   bool get _iGetPaid => widget.to.isMe;
   String _name(Member m) => m.isMe ? 'You' : m.name;
-  String get _reference =>
-      widget.groupName == null ? 'squareUp' : 'squareUp ${widget.groupName}';
+  String get _reference => widget.groupName == null || _combined
+      ? 'squareUp'
+      : 'squareUp ${widget.groupName}';
 
   @override
   void didChangeDependencies() {
@@ -150,29 +160,62 @@ class _SettleSheetState extends State<SettleSheet> {
     });
   }
 
+  bool get _combined => (widget.legs?.length ?? 0) > 1;
+
   Future<void> _record(Money amount, PaymentMethod? method) async {
     setState(() => _saving = true);
+    final repo = AppScope.of(context).repository;
+    var done = 0;
     try {
-      await AppScope.of(context).repository.recordPayment(
-        groupId: widget.groupId,
-        fromMemberId: widget.from.id,
-        toMemberId: widget.to.id,
-        amount: amount,
-        method: method,
-      );
+      if (_combined) {
+        // One payment per group, each in full: every ledger squares up even
+        // though only the net amount changed hands.
+        for (final l in widget.legs!) {
+          await repo.recordPayment(
+            groupId: l.group.summary.id,
+            fromMemberId: l.from.id,
+            toMemberId: l.to.id,
+            amount: l.amount,
+            method: method,
+          );
+          done++;
+        }
+      } else {
+        await repo.recordPayment(
+          groupId: widget.groupId,
+          fromMemberId: widget.from.id,
+          toMemberId: widget.to.id,
+          amount: amount,
+          method: method,
+        );
+      }
       if (!mounted) return;
       Navigator.pop(context);
       _toast(
-        'Recorded: ${_name(widget.from)} paid ${amount.format()}'
-        '${method == null ? '' : ' by ${method.label.toLowerCase()}'}',
+        _combined && amount.minor == 0
+            ? 'Recorded: you and $_otherName are square in '
+                  '${widget.legs!.length} groups'
+            : _combined
+            ? 'Recorded: ${_name(widget.from)} paid ${amount.format()}, '
+                  'squaring ${widget.legs!.length} groups'
+            : 'Recorded: ${_name(widget.from)} paid ${amount.format()}'
+                  '${method == null ? '' : ' by ${method.label.toLowerCase()}'}',
       );
     } catch (e) {
       if (mounted) {
         setState(() => _saving = false);
-        _toast('Could not record the payment. Try again.');
+        _toast(
+          done > 0
+              ? 'Saved $done of ${widget.legs!.length} groups. '
+                    'Try again for the rest.'
+              : 'Could not record the payment. Try again.',
+        );
+        if (done > 0) Navigator.pop(context);
       }
     }
   }
+
+  String get _otherName => widget.from.isMe ? widget.to.name : widget.from.name;
 
   Future<void> _request(PayoutMethod? m) async {
     final link = m?.link(widget.amount, reference: _reference);
@@ -214,26 +257,62 @@ class _SettleSheetState extends State<SettleSheet> {
                   amount: widget.amount,
                   groupName: widget.groupName,
                 ),
+                if (_combined) ...[
+                  const SizedBox(height: 14),
+                  _Legs(widget.legs!),
+                ],
                 const SizedBox(height: 20),
-                switch (_step) {
-                  _Step.choose => _chooser(),
-                  _Step.bank => _bankStep(),
-                  _Step.confirm => _confirmStep(),
-                  _Step.record => _RecordForm(
-                    amount: widget.amount,
-                    received: _iGetPaid,
-                    saving: _saving,
-                    onBack: (widget.from.isMe || widget.to.isMe)
-                        ? () => setState(() => _step = _Step.choose)
-                        : null,
-                    onRecord: _record,
-                  ),
-                },
+                if (_combined && widget.amount.minor == 0)
+                  _evenStep()
+                else
+                  switch (_step) {
+                    _Step.choose => _chooser(),
+                    _Step.bank => _bankStep(),
+                    _Step.confirm => _confirmStep(),
+                    _Step.record => _RecordForm(
+                      amount: widget.amount,
+                      received: _iGetPaid,
+                      saving: _saving,
+                      fixedAmount: _combined,
+                      onBack: (widget.from.isMe || widget.to.isMe)
+                          ? () => setState(() => _step = _Step.choose)
+                          : null,
+                      onRecord: _record,
+                    ),
+                  },
               ],
             ),
           ),
         ),
       ),
+    );
+  }
+
+  // -------------------------------------------------------------------- even
+
+  /// Across groups the two cancel out: nothing to pay, just square up.
+  Widget _evenStep() {
+    final text = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'What you owe $_otherName and what $_otherName owes you cancel '
+          'out. Nobody needs to pay.',
+          textAlign: TextAlign.center,
+          style: text.bodyMedium?.copyWith(color: context.sq.mutedInk),
+        ),
+        const SizedBox(height: 16),
+        FilledButton(
+          key: const Key('settle-even'),
+          onPressed: _saving
+              ? null
+              : () => _record(widget.amount, PaymentMethod.other),
+          child: _saving
+              ? const _Spinner()
+              : Text('Square up ${widget.legs!.length} groups'),
+        ),
+      ],
     );
   }
 
@@ -751,6 +830,68 @@ class _CopyRow extends StatelessWidget {
 
 /// Cash, bank transfer or other, with the amount editable for part
 /// payments.
+/// The per-group payments behind a payment settled across groups:
+/// "Christmas Meal   Sue pays you £50.00".
+class _Legs extends StatelessWidget {
+  const _Legs(this.legs);
+  final List<PendingPayment> legs;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final sq = context.sq;
+    return DecoratedBox(
+      key: const Key('settle-legs'),
+      decoration: BoxDecoration(
+        border: Border.all(color: sq.line),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        child: Column(
+          children: [
+            for (final l in legs)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        l.group.summary.name,
+                        overflow: TextOverflow.ellipsis,
+                        style: text.bodyMedium,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      l.from.isMe
+                          ? 'You owe ${l.amount.format()}'
+                          : 'Owes you ${l.amount.format()}',
+                      style: text.bodyMedium?.copyWith(
+                        color: l.from.isMe ? sq.owe : sq.greenDark,
+                        fontWeight: FontWeight.w600,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            Divider(height: 8, color: sq.line),
+            Padding(
+              padding: const EdgeInsets.only(top: 4, bottom: 6),
+              child: Text(
+                'Recording it squares each group, so only the difference '
+                'is paid.',
+                style: text.bodySmall?.copyWith(color: sq.mutedInk),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _RecordForm extends StatefulWidget {
   const _RecordForm({
     required this.amount,
@@ -758,10 +899,14 @@ class _RecordForm extends StatefulWidget {
     required this.saving,
     required this.onRecord,
     this.onBack,
+    this.fixedAmount = false,
   });
   final Money amount;
   final bool received;
   final bool saving;
+
+  /// Settling across groups: the amount can't be changed.
+  final bool fixedAmount;
   final VoidCallback? onBack;
   final Future<void> Function(Money amount, PaymentMethod method) onRecord;
 
@@ -831,6 +976,7 @@ class _RecordFormState extends State<_RecordForm> {
         TextField(
           key: const Key('record-amount'),
           controller: _amount,
+          readOnly: widget.fixedAmount,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           decoration: InputDecoration(
             prefixText: _symbol(widget.amount.currency),

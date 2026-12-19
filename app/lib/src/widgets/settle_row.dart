@@ -78,7 +78,7 @@ class SettleRow extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 14),
               backgroundColor: context.sq.mint,
               foregroundColor: context.sq.greenDark,
-              textStyle: const TextStyle(
+              textStyle: text.labelLarge?.copyWith(
                 fontWeight: FontWeight.w600,
                 fontSize: 14,
               ),
