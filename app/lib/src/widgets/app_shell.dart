@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../layout.dart';
 import '../theme.dart';
 
 /// Bottom tab bar: Home, Groups, (+), Activity, Profile.
@@ -46,77 +47,130 @@ class AppShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final wide = Layout.isWide(context);
+    // The shell keeps its place in the tree in both layouts, so folding or
+    // unfolding an iPhone Duo keeps every tab's pages and scroll position.
     return Scaffold(
-      body: shell,
-      bottomNavigationBar: DecoratedBox(
-        decoration: BoxDecoration(
-          color: context.sq.card,
-          border: Border(top: BorderSide(color: context.sq.line)),
-        ),
-        child: SafeArea(
-          top: false,
-          child: SizedBox(
-            height: 68,
-            child: Row(
-              children: [
-                _Tab(
-                  'Home',
-                  Icons.home_rounded,
-                  homeTab,
-                  shell.currentIndex,
-                  _go,
-                ),
-                _Tab(
-                  'Groups',
-                  Icons.group_rounded,
-                  groupsTab,
-                  shell.currentIndex,
-                  _go,
-                ),
-                Expanded(
-                  child: Center(
-                    child: Semantics(
-                      button: true,
-                      label: 'Add expense',
-                      child: Material(
-                        color: context.sq.green,
-                        shape: const CircleBorder(),
-                        elevation: 6,
-                        shadowColor: context.sq.green.withValues(alpha: 0.5),
-                        child: InkWell(
-                          key: const Key('nav-add'),
-                          customBorder: const CircleBorder(),
-                          onTap: () => context.push(_addLocation(context)),
-                          child: const SizedBox(
-                            width: 56,
-                            height: 56,
-                            child: Icon(
-                              Icons.add_rounded,
-                              color: Colors.white,
-                              size: 32,
-                            ),
+      body: Row(
+        children: [
+          if (wide)
+            _SideBar(
+              key: const ValueKey('side-bar'),
+              current: shell.currentIndex,
+              onTab: _go,
+              onAdd: () => context.push(_addLocation(context)),
+            ),
+          Expanded(key: const ValueKey('shell'), child: shell),
+        ],
+      ),
+      bottomNavigationBar: wide
+          ? null
+          : DecoratedBox(
+              decoration: BoxDecoration(
+                color: context.sq.card,
+                border: Border(top: BorderSide(color: context.sq.line)),
+              ),
+              child: SafeArea(
+                top: false,
+                child: SizedBox(
+                  height: 68,
+                  child: Row(
+                    children: [
+                      for (final t in _tabs.take(2))
+                        _Tab(t, shell.currentIndex, _go),
+                      Expanded(
+                        child: Center(
+                          child: _AddButton(
+                            onTap: () => context.push(_addLocation(context)),
                           ),
                         ),
                       ),
-                    ),
+                      for (final t in _tabs.skip(2))
+                        _Tab(t, shell.currentIndex, _go),
+                    ],
                   ),
                 ),
-                _Tab(
-                  'Activity',
-                  Icons.pie_chart_rounded,
-                  2,
-                  shell.currentIndex,
-                  _go,
-                ),
-                _Tab(
-                  'Profile',
-                  Icons.person_rounded,
-                  3,
-                  shell.currentIndex,
-                  _go,
-                ),
-              ],
+              ),
             ),
+    );
+  }
+}
+
+typedef _TabInfo = ({String label, IconData icon, int index});
+
+const _tabs = <_TabInfo>[
+  (label: 'Home', icon: Icons.home_rounded, index: AppShell.homeTab),
+  (label: 'Groups', icon: Icons.group_rounded, index: AppShell.groupsTab),
+  (label: 'Activity', icon: Icons.pie_chart_rounded, index: 2),
+  (label: 'Profile', icon: Icons.person_rounded, index: 3),
+];
+
+/// The green + that adds an expense.
+class _AddButton extends StatelessWidget {
+  const _AddButton({required this.onTap});
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: 'Add expense',
+      child: Material(
+        color: context.sq.green,
+        shape: const CircleBorder(),
+        elevation: 6,
+        shadowColor: context.sq.green.withValues(alpha: 0.5),
+        child: InkWell(
+          key: const Key('nav-add'),
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: const SizedBox(
+            width: 56,
+            height: 56,
+            child: Icon(Icons.add_rounded, color: Colors.white, size: 32),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The tab bar on the left, for wide screens such as an unfolded iPhone Duo
+/// on its side: + at the top, then the four tabs.
+class _SideBar extends StatelessWidget {
+  const _SideBar({
+    super.key,
+    required this.current,
+    required this.onTab,
+    required this.onAdd,
+  });
+
+  final int current;
+  final ValueChanged<int> onTab;
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: context.sq.card,
+        border: Border(right: BorderSide(color: context.sq.line)),
+      ),
+      child: SafeArea(
+        right: false,
+        child: SizedBox(
+          width: 88,
+          child: Column(
+            children: [
+              const SizedBox(height: 16),
+              _AddButton(onTap: onAdd),
+              const SizedBox(height: 20),
+              for (final t in _tabs)
+                SizedBox(
+                  height: 72,
+                  child: _Tab(t, current, onTab, expand: false),
+                ),
+            ],
           ),
         ),
       ),
@@ -125,37 +179,37 @@ class AppShell extends StatelessWidget {
 }
 
 class _Tab extends StatelessWidget {
-  const _Tab(this.label, this.icon, this.index, this.current, this.onTap);
-  final String label;
-  final IconData icon;
-  final int index;
+  const _Tab(this.tab, this.current, this.onTap, {this.expand = true});
+  final _TabInfo tab;
+
+  /// In the bottom bar each tab takes an equal share of the width.
+  final bool expand;
   final int current;
   final ValueChanged<int> onTap;
 
   @override
   Widget build(BuildContext context) {
-    final active = index == current;
+    final active = tab.index == current;
     final color = active ? context.sq.green : context.sq.tabInactive;
-    return Expanded(
-      child: InkWell(
-        onTap: () => onTap(index),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, color: color, size: 26),
-            const SizedBox(height: 3),
-            Text(
-              label,
-              style: TextStyle(
-                color: color,
-                fontSize: 12,
-                fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-              ),
+    final item = InkWell(
+      onTap: () => onTap(tab.index),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(tab.icon, color: color, size: 26),
+          const SizedBox(height: 3),
+          Text(
+            tab.label,
+            style: TextStyle(
+              color: color,
+              fontSize: 12,
+              fontWeight: active ? FontWeight.w700 : FontWeight.w500,
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
+    return expand ? Expanded(child: item) : item;
   }
 }
 

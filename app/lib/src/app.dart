@@ -15,7 +15,7 @@ import 'screens/create_group_screen.dart';
 import 'screens/get_paid_screen.dart';
 import 'screens/group_extras.dart';
 import 'screens/group_screen.dart';
-import 'screens/groups_screen.dart';
+import 'screens/groups_split.dart';
 import 'screens/home_screen.dart';
 import 'screens/info_screens.dart';
 import 'screens/notifications_screen.dart';
@@ -207,36 +207,43 @@ class _SquaredAppState extends State<SquaredApp> with WidgetsBindingObserver {
           ),
           StatefulShellBranch(
             routes: [
-              GoRoute(
-                path: '/groups',
-                builder: (_, _) => const GroupsScreen(),
+              // Wide screens show the list beside the open group.
+              ShellRoute(
+                builder: (_, state, child) =>
+                    GroupsSplit(openId: _openGroupId(state.uri), child: child),
                 routes: [
                   GoRoute(
-                    path: ':id',
-                    builder: (_, state) =>
-                        GroupScreen(groupId: state.pathParameters['id']!),
+                    path: '/groups',
+                    builder: (_, _) => const GroupsHome(),
                     routes: [
                       GoRoute(
-                        path: 'invite',
-                        parentNavigatorKey: _rootKey,
-                        builder: (_, state) => InviteLinkScreen(
-                          groupId: state.pathParameters['id']!,
-                        ),
-                      ),
-                      GoRoute(
-                        path: 'emails',
-                        parentNavigatorKey: _rootKey,
-                        builder: (_, state) => BookingEmailsScreen(
-                          groupId: state.pathParameters['id']!,
-                        ),
-                      ),
-                      GoRoute(
-                        path: 'expenses/:eid/split',
-                        parentNavigatorKey: _rootKey,
-                        builder: (_, state) => EditSplitScreen(
-                          groupId: state.pathParameters['id']!,
-                          expenseId: state.pathParameters['eid']!,
-                        ),
+                        path: ':id',
+                        builder: (_, state) =>
+                            GroupScreen(groupId: state.pathParameters['id']!),
+                        routes: [
+                          GoRoute(
+                            path: 'invite',
+                            parentNavigatorKey: _rootKey,
+                            builder: (_, state) => InviteLinkScreen(
+                              groupId: state.pathParameters['id']!,
+                            ),
+                          ),
+                          GoRoute(
+                            path: 'emails',
+                            parentNavigatorKey: _rootKey,
+                            builder: (_, state) => BookingEmailsScreen(
+                              groupId: state.pathParameters['id']!,
+                            ),
+                          ),
+                          GoRoute(
+                            path: 'expenses/:eid/split',
+                            parentNavigatorKey: _rootKey,
+                            builder: (_, state) => EditSplitScreen(
+                              groupId: state.pathParameters['id']!,
+                              expenseId: state.pathParameters['eid']!,
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -264,6 +271,12 @@ class _SquaredAppState extends State<SquaredApp> with WidgetsBindingObserver {
       ),
     ],
   );
+
+  /// The group id in a /groups/:id/... location.
+  static String? _openGroupId(Uri uri) {
+    final p = uri.pathSegments;
+    return p.length >= 2 && p[0] == 'groups' ? p[1] : null;
+  }
 
   final _light = buildTheme(Brightness.light);
   final _dark = buildTheme(Brightness.dark);

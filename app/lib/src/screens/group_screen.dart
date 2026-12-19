@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,6 +12,7 @@ import '../data/expense_icons.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../data/settle_view.dart';
+import '../layout.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/sport_cover_sheet.dart';
@@ -314,7 +317,17 @@ class _Header extends StatelessWidget {
   final VoidCallback onBalances;
 
   // 25% shorter than the first version so expenses show sooner.
-  static const _coverHeight = 308.0;
+  static const _fullCoverHeight = 308.0;
+
+  /// On short screens (the iPhone Duo's cover screen, or its inner screen
+  /// on its side) the photo takes at most 40% of the height, so expenses
+  /// still show. It never gets so short that the chips meet the avatars.
+  static double _coverHeight(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final top = MediaQuery.paddingOf(context).top;
+    final least = top + 220;
+    return (size.height * 0.4).clamp(least, math.max(least, _fullCoverHeight));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -325,7 +338,7 @@ class _Header extends StatelessWidget {
     final shownMembers = detail.members.take(5).toList();
 
     return SizedBox(
-      height: _coverHeight + 36,
+      height: _coverHeight(context) + 36,
       child: Stack(
         clipBehavior: Clip.none,
         children: [
@@ -364,11 +377,15 @@ class _Header extends StatelessWidget {
           Positioned(
             top: top + 8,
             left: 16,
-            child: _RoundButton(
-              icon: Icons.chevron_left_rounded,
-              tooltip: 'Back',
-              onTap: () => context.canPop() ? context.pop() : context.go('/'),
-            ),
+            // Next to the group list there is nothing to go back to.
+            child: SplitPane.of(context)
+                ? const SizedBox.shrink()
+                : _RoundButton(
+                    icon: Icons.chevron_left_rounded,
+                    tooltip: 'Back',
+                    onTap: () =>
+                        context.canPop() ? context.pop() : context.go('/'),
+                  ),
           ),
           Positioned(
             top: top + 8,
@@ -723,13 +740,16 @@ class _StickyBar extends StatelessWidget {
                   padding: EdgeInsets.fromLTRB(16, top + 9, 16, 9),
                   child: Row(
                     children: [
-                      _RoundButton(
-                        icon: Icons.chevron_left_rounded,
-                        tooltip: 'Back',
-                        onTap: () =>
-                            context.canPop() ? context.pop() : context.go('/'),
-                      ),
-                      const SizedBox(width: 12),
+                      if (!SplitPane.of(context)) ...[
+                        _RoundButton(
+                          icon: Icons.chevron_left_rounded,
+                          tooltip: 'Back',
+                          onTap: () => context.canPop()
+                              ? context.pop()
+                              : context.go('/'),
+                        ),
+                        const SizedBox(width: 12),
+                      ],
                       ClipOval(
                         child: SizedBox(
                           width: 34,

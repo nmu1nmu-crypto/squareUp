@@ -7,6 +7,7 @@ import '../auth/sign_in_screen.dart' show SquaredLogo;
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../data/settle_view.dart';
+import '../layout.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/app_shell.dart';
@@ -699,6 +700,8 @@ class GroupCard extends StatelessWidget {
     return SoftCard(
       padding: const EdgeInsets.all(12),
       color: settled ? context.sq.settledCard : null,
+      // Two-pane layout: the group open on the right is outlined.
+      outline: OpenGroup.of(context) == g.id ? context.sq.green : null,
       onTap: () => context.go('/groups/${g.id}'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
