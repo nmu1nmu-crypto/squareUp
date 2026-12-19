@@ -739,3 +739,103 @@ select test.ok((select count(*) from public.email_imports) = 4, 'you can see wha
 select test.as_user('00000000-0000-0000-0000-00000000000c');
 select test.ok((select count(*) from public.email_imports) = 0, 'other people cannot');
 reset role;
+
+-- ---------------------------------------------------------------- Settle-up notices
+-- In "Pay test": Alice settles with Carol. Carol is told, with the
+-- breakdown; Dan (not in it) and Bob (left) are dropped.
+reset role;
+update vault.decrypted_secrets set decrypted_secret = 'https://example.supabase.co/functions/v1/send-push'
+  where name = 'push_function_url';
+delete from net.sent;
+select test.as_user('00000000-0000-0000-0000-00000000000a');
+insert into test.ids select 'settlement', public.record_settlement(
+  jsonb_build_array(jsonb_build_object(
+    'group_id', (select v from test.ids where k='pay_group'),
+    'from_member_id', (select v from test.ids where k='pay_alice'),
+    'to_member_id', (select v from test.ids where k='pay_carol'),
+    'currency', 'GBP', 'amount_minor', 1234)),
+  '{"version":1,"amount":{"minor":1234,"currency":"GBP","text":"£12.34"}}',
+  array['00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-00000000000c',
+        '00000000-0000-0000-0000-00000000000d', '00000000-0000-0000-0000-00000000000b']::uuid[],
+  'cash');
+select test.ok((select count(*) from public.payments
+  where settlement_id = (select v from test.ids where k='settlement')
+    and amount_minor = 1234 and method = 'cash' and created_by = auth.uid()) = 1,
+  'a settle-up saves its payments, linked to it');
+select test.ok((select notify from public.settlements where id = (select v from test.ids where k='settlement'))
+  = array['00000000-0000-0000-0000-00000000000c']::uuid[],
+  'only people still in the group are told, never the person who recorded it');
+select test.fails($$select public.record_settlement(
+  jsonb_build_array(jsonb_build_object(
+    'group_id', (select v from test.ids where k='lonely_group'),
+    'from_member_id', (select v from test.ids where k='alice_m'),
+    'to_member_id', (select v from test.ids where k='alice_m'),
+    'currency', 'GBP', 'amount_minor', 100)), '{}', '{}')$$,
+  'you cannot record a settle-up in someone else''s group');
+select test.fails($$insert into public.settlements (details) values ('{}')$$,
+  'settle-ups are only made through record_settlement');
+reset role;
+select test.ok((select count(*) from net.sent where body ? 'settlement_id') = 1
+  and (select body ->> 'settlement_id' from net.sent where body ? 'settlement_id')
+      = (select v::text from test.ids where k='settlement'),
+  'saving a settle-up asks send-push to send the breakdown');
+select test.ok((select count(*) from public.settlement_targets((select v from test.ids where k='settlement'))) = 1
+  and (select email from public.settlement_targets((select v from test.ids where k='settlement'))
+       where user_id = '00000000-0000-0000-0000-00000000000c') = 'carol@example.com'
+  and (select ios_tokens from public.settlement_targets((select v from test.ids where k='settlement'))
+       where user_id = '00000000-0000-0000-0000-00000000000c') = array['token-carol-1234567890'],
+  'settlement targets carry each person''s email and phones');
+update public.profiles set notify_email = false where id = '00000000-0000-0000-0000-00000000000c';
+select test.ok(not (select wants_email from public.settlement_targets((select v from test.ids where k='settlement'))
+  where user_id = '00000000-0000-0000-0000-00000000000c'), 'the email switch stops emails');
+update public.profiles set notify_email = true where id = '00000000-0000-0000-0000-00000000000c';
+
+-- Carol gets the full breakdown, so not the plain "Bob recorded a payment".
+select set_config('test.pay_activity', (select a.id::text from public.activity a
+  join public.payments p on p.id = a.payment_id
+  where p.settlement_id = (select v from test.ids where k='settlement')), false);
+select test.ok((select count(*) from public.push_targets(current_setting('test.pay_activity')::bigint)) = 0,
+  'people told about a settle-up don''t also get the plain payment push');
+
+select test.as_user('00000000-0000-0000-0000-00000000000c');
+select test.ok((select count(*) from public.settlements) = 1, 'the person told can read the breakdown');
+select test.as_user('00000000-0000-0000-0000-00000000000d');
+select test.ok((select count(*) from public.settlements) = 0, 'nobody else can');
+select test.fails($$select * from public.settlement_targets(gen_random_uuid())$$,
+  'app users cannot read settle-up targets');
+select test.fails($$select * from public.due_settle_reminders()$$, 'or reminder lists');
+reset role;
+
+-- ---------------------------------------------------------------- End-of-trip reminders
+-- "Pay test" ended yesterday where everyone lives: Alice and Carol still
+-- have balances there; Bob has left; Dan isn't in it.
+update public.groups set start_date = current_date - 5, end_date = current_date - 1
+  where id = (select v from test.ids where k='pay_group');
+update public.profiles set time_zone = 'UTC'
+  where id in ('00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-00000000000b',
+               '00000000-0000-0000-0000-00000000000c');
+select test.ok((select count(*) from public.due_settle_reminders()
+  where group_id = (select v from test.ids where k='pay_group')) = case when extract(hour from now() at time zone 'UTC') >= 9 then 2 else 0 end,
+  'the day after a trip ends (from 9am), people with balances are due a reminder');
+select test.ok(not exists (select 1 from public.due_settle_reminders()
+  where user_id in ('00000000-0000-0000-0000-00000000000b', '00000000-0000-0000-0000-00000000000d')),
+  'people who left or were never in it are not reminded');
+select test.ok((select sum(balance_minor) from public.settle_reminder_group((select v from test.ids where k='pay_group'))) = 0
+  and (select balance_minor from public.settle_reminder_group((select v from test.ids where k='pay_group'))
+       where user_id = '00000000-0000-0000-0000-00000000000c') < 0
+  and (select email from public.settle_reminder_group((select v from test.ids where k='pay_group'))
+       where user_id = '00000000-0000-0000-0000-00000000000c') = 'carol@example.com',
+  'the reminder knows each balance, name and email');
+insert into public.settle_reminders (group_id, user_id)
+select group_id, user_id from public.due_settle_reminders();
+select test.ok(not exists (select 1 from public.due_settle_reminders()
+  where group_id = (select v from test.ids where k='pay_group')), 'each person is reminded once');
+update public.groups set end_date = current_date
+  where id = (select v from test.ids where k='pay_group');
+delete from public.settle_reminders;
+select test.ok(not exists (select 1 from public.due_settle_reminders()
+  where group_id = (select v from test.ids where k='pay_group')), 'not before the trip has ended');
+update public.groups set start_date = null, end_date = null
+  where id = (select v from test.ids where k='pay_group');
+select test.ok(not exists (select 1 from public.due_settle_reminders()
+  where group_id = (select v from test.ids where k='pay_group')), 'groups without dates are never reminded');

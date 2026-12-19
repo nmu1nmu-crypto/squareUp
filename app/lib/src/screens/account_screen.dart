@@ -788,12 +788,26 @@ class _NotifySwitches extends StatelessWidget {
               key: const Key('notify-payments'),
               title: const Text('Settle-ups and new members'),
               subtitle: const Text(
-                'When someone records a payment or joins a group',
+                'When someone records a payment or joins a group, and a '
+                'reminder the day after a trip with dates ends',
               ),
               value: s?.payments ?? true,
               onChanged: s == null
                   ? null
                   : (v) => repo.setNotifySettings(payments: v),
+            ),
+            const Divider(indent: 16),
+            SwitchListTile(
+              key: const Key('notify-email'),
+              title: const Text('Email me too'),
+              subtitle: const Text(
+                'How each settle-up with you was worked out, and settle '
+                'reminders',
+              ),
+              value: (s?.email ?? true) && (s?.payments ?? true),
+              onChanged: s == null || !s.payments
+                  ? null
+                  : (v) => repo.setNotifySettings(email: v),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),

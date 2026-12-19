@@ -1094,6 +1094,45 @@ class SupabaseRepository extends SquaredRepository {
     notifyListeners();
   }
 
+  @override
+  Future<void> recordSettlement({
+    required List<SettlementPayment> payments,
+    required SettleNotice notice,
+    PaymentMethod? method,
+  }) async {
+    try {
+      // All the payments in one go, plus the breakdown the server sends to
+      // everyone it touches (migration 20261219000017).
+      await _db.rpc<void>(
+        'record_settlement',
+        params: {
+          'p_payments': [
+            for (final p in payments)
+              {
+                'group_id': p.groupId,
+                'from_member_id': p.fromMemberId,
+                'to_member_id': p.toMemberId,
+                'currency': p.amount.currency,
+                'amount_minor': p.amount.minor,
+              },
+          ],
+          'p_details': notice.toJson(),
+          'p_notify': notice.notify(me: _uid).toList(),
+          'p_method': method?.name,
+        },
+      );
+      notifyListeners();
+    } on PostgrestException catch (e) {
+      // Not on the server yet: save the payments the old way.
+      if (e.code != 'PGRST202') rethrow;
+      await super.recordSettlement(
+        payments: payments,
+        notice: notice,
+        method: method,
+      );
+    }
+  }
+
   // ---------------------------------------------------------------- payouts
 
   @override
@@ -1222,22 +1261,38 @@ class SupabaseRepository extends SquaredRepository {
   @override
   Future<NotifySettings> loadNotifySettings() =>
       remember('notify-settings', () async {
-        final p = await _db
-            .from('profiles')
-            .select('notify_expenses, notify_payments')
-            .eq('id', _uid)
-            .single();
+        Map<String, dynamic> p;
+        try {
+          p = await _db
+              .from('profiles')
+              .select('notify_expenses, notify_payments, notify_email')
+              .eq('id', _uid)
+              .single();
+        } on PostgrestException {
+          // notify_email arrives with migration 20261219000017.
+          p = await _db
+              .from('profiles')
+              .select('notify_expenses, notify_payments')
+              .eq('id', _uid)
+              .single();
+        }
         return NotifySettings(
           expenses: p['notify_expenses'] as bool,
           payments: p['notify_payments'] as bool,
+          email: p['notify_email'] as bool? ?? true,
         );
       });
 
   @override
-  Future<void> setNotifySettings({bool? expenses, bool? payments}) async {
+  Future<void> setNotifySettings({
+    bool? expenses,
+    bool? payments,
+    bool? email,
+  }) async {
     final changes = {
       'notify_expenses': ?expenses,
       'notify_payments': ?payments,
+      'notify_email': ?email,
       // One switch covers settle-ups and people joining.
       'notify_members': ?payments,
     };

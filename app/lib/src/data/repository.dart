@@ -349,7 +349,7 @@ abstract class SquaredRepository extends ChangeNotifier {
 
   /// Which pushes I want.
   Future<NotifySettings> loadNotifySettings();
-  Future<void> setNotifySettings({bool? expenses, bool? payments});
+  Future<void> setNotifySettings({bool? expenses, bool? payments, bool? email});
 
   /// Remembers this phone so the server can send it pushes.
   /// [platform] is 'ios' or 'android'.

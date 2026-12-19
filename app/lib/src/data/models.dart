@@ -711,9 +711,16 @@ class AppNotification {
 
 /// Which pushes I want. Kept on my profile so the server can check it.
 class NotifySettings {
-  const NotifySettings({this.expenses = true, this.payments = true});
+  const NotifySettings({
+    this.expenses = true,
+    this.payments = true,
+    this.email = true,
+  });
   final bool expenses;
   final bool payments;
+
+  /// Settle-up breakdowns and settle reminders by email too.
+  final bool email;
 }
 
 /// My private forwarding address for a group: booking emails sent to it are
