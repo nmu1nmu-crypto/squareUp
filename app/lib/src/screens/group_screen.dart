@@ -888,6 +888,16 @@ class _ExpenseCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (e.booking == null) return _build(context, false);
+    calendarAdded.ensureLoaded();
+    return ValueListenableBuilder(
+      valueListenable: calendarAdded,
+      builder: (context, _, _) => _build(context, calendarAdded.canAdd(e)),
+    );
+  }
+
+  /// [canAdd]: a booking not yet added to the calendar on this phone.
+  Widget _build(BuildContext context, bool canAdd) {
     final text = Theme.of(context).textTheme;
     final c = categoryById(e.categoryId);
     final people = e.peopleCount == 1 ? '1 person' : '${e.peopleCount} people';
@@ -916,7 +926,7 @@ class _ExpenseCard extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    if (e.booking != null)
+                    if (canAdd)
                       Padding(
                         padding: const EdgeInsets.only(left: 6),
                         child: Tooltip(
@@ -993,7 +1003,7 @@ class _ExpenseCard extends StatelessWidget {
         ],
       ),
     );
-    if (e.booking == null) return card;
+    if (!canAdd) return card;
     // Swipe left adds the booking to the calendar; the row springs back.
     return Dismissible(
       key: Key('calendar-swipe-${e.id}'),
@@ -1141,18 +1151,24 @@ class _ExpenseCard extends StatelessWidget {
                     ),
                   ),
                 if (e.booking != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: SizedBox(
-                      width: double.infinity,
-                      child: FilledButton.tonalIcon(
-                        key: const Key('add-to-calendar'),
-                        icon: const Icon(Icons.event_available_rounded),
-                        label: const Text('Add to calendar'),
-                        onPressed: () => addBookingToCalendar(
-                          context,
-                          e,
-                          groupName: detail.summary.name,
+                  ValueListenableBuilder(
+                    valueListenable: calendarAdded,
+                    builder: (context, _, child) => calendarAdded.canAdd(e)
+                        ? child!
+                        : const SizedBox.shrink(),
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.tonalIcon(
+                          key: const Key('add-to-calendar'),
+                          icon: const Icon(Icons.event_available_rounded),
+                          label: const Text('Add to calendar'),
+                          onPressed: () => addBookingToCalendar(
+                            context,
+                            e,
+                            groupName: detail.summary.name,
+                          ),
                         ),
                       ),
                     ),

@@ -16,11 +16,14 @@ void main() {
     tester,
   ) async {
     final added = <Event>[];
+    var save = false; // the first time, the person cancels Apple's sheet
     calendarAdd = (event) async {
       added.add(event);
-      return true;
+      return save;
     };
+    calendarAdded.reset();
     addTearDown(() => calendarAdd = Add2Calendar.addEvent2Cal);
+    addTearDown(calendarAdded.reset);
 
     final repo = await start(tester);
     await repo.addExpense(
@@ -70,19 +73,31 @@ void main() {
     expect(event.location, 'Padelstars, Chigwell, IG7 5AB');
     expect(event.description, contains('Greece Trip · £91.20'));
     expect(event.description, contains('RZoC2K1'));
+    // Cancelled: nothing changes, it can still be added.
     expect(row, findsOneWidget);
-    expect(
-      find.text('Added "Padel booking – Court 2" to your calendar'),
-      findsOneWidget,
-    );
-    await tester.pump(const Duration(seconds: 5));
-    await tester.pumpAndSettle();
+    expect(find.byKey(Key('calendar-icon-${padel.id}')), findsOneWidget);
 
-    // The same from the expense details.
+    // Added from the expense details: the button, the icon and the swipe go.
+    save = true;
     await tester.tap(find.text('Padel booking – Court 2'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('add-to-calendar')));
     await tester.pumpAndSettle();
     expect(added, hasLength(2));
+    expect(find.byKey(const Key('add-to-calendar')), findsNothing);
+    expect(
+      find.text('Added "Padel booking – Court 2" to your calendar'),
+      findsOneWidget,
+    );
+    await tester.tapAt(const Offset(200, 100)); // close the sheet
+    await tester.pumpAndSettle();
+    expect(find.byKey(Key('calendar-icon-${padel.id}')), findsNothing);
+    expect(row, findsNothing);
+    expect(
+      (await SharedPreferences.getInstance()).getStringList(
+        'calendar_added_expenses',
+      ),
+      [padel.id],
+    );
   });
 }
