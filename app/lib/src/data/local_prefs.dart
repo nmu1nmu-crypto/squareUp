@@ -93,16 +93,31 @@ class DefaultSplit {
     required this.method,
     required this.participants,
     this.inputs = const {},
+    this.members,
   });
 
   final SplitMethod method;
   final List<String> participants;
   final Map<String, String> inputs;
 
+  /// Everyone in the group when the split was saved, so people who join
+  /// later can be told apart from people left out on purpose. Null for
+  /// splits saved before this was kept.
+  final List<String>? members;
+
+  /// Of [groupMembers], the ones who joined after this split was saved.
+  List<String> newcomers(List<String> groupMembers) => members == null
+      ? const []
+      : [
+          for (final m in groupMembers)
+            if (!members!.contains(m)) m,
+        ];
+
   Map<String, dynamic> toJson() => {
     'method': method.name,
     'participants': participants,
     'inputs': inputs,
+    if (members != null) 'members': members,
   };
 
   factory DefaultSplit.fromJson(Map<String, dynamic> j) => DefaultSplit(
@@ -111,6 +126,10 @@ class DefaultSplit {
     inputs: {
       for (final e in (j['inputs'] as Map? ?? {}).entries)
         e.key as String: e.value as String,
+    },
+    members: switch (j['members']) {
+      final List m => [for (final x in m) x as String],
+      _ => null,
     },
   );
 }

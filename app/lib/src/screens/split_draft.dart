@@ -66,7 +66,16 @@ class SplitDraft {
       paid = amounts;
     }
 
-    // Who owes what.
+    // Who owes what. A blank % or share must not count as a number: a
+    // blank % read as -0.01% made "25, 25, 25, 25, blank" report 99.99%.
+    if ((method == SplitMethod.percentage &&
+            participants.any((p) => _basisPoints(inputs[p]) == null)) ||
+        (method == SplitMethod.shares &&
+            participants.any(
+              (p) => (int.tryParse(inputs[p]?.trim() ?? '') ?? -1) < 0,
+            ))) {
+      return const SplitResult.error('Fill in a value for everyone');
+    }
     try {
       final owed = switch (method) {
         SplitMethod.equal => splitEqual(total, participants),

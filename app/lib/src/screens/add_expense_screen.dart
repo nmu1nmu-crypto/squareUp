@@ -57,6 +57,11 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
   /// Save this split as the group's default.
   bool _remember = false;
 
+  /// People who joined the group after its remembered split was saved.
+  /// They are added to the split; with percentages their share still has
+  /// to be typed in, so the screen points them out.
+  List<String> _newcomers = const [];
+
   // Padel court bookings (Padel groups, description says "booking").
   Venue? _venue;
 
@@ -110,9 +115,13 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
         await LocalPrefs.lastVenue();
     if (!mounted) return;
     final active = detail.members.map((m) => m.id).toList();
+    // Someone who joined after the split was saved was not left out on
+    // purpose, so they take part too.
+    final newcomers = saved?.newcomers(active) ?? const <String>[];
     final savedPeople = [
       for (final m in active)
-        if (saved?.participants.contains(m) ?? false) m,
+        if ((saved?.participants.contains(m) ?? false) || newcomers.contains(m))
+          m,
     ];
     setState(() {
       _group = detail;
@@ -124,6 +133,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
       if (!_venueCleared) _venue = null;
       _fillVenue();
       _remember = saved != null;
+      _newcomers = newcomers;
       _draft = SplitDraft(
         currency: detail.defaultCurrency,
         participants: savedPeople.isNotEmpty ? savedPeople : active,
@@ -175,6 +185,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                 method: d.method,
                 participants: d.participants,
                 inputs: d.method == SplitMethod.percentage ? {...d.inputs} : {},
+                members: [for (final m in g.members) m.id],
               )
             : null,
       );
@@ -187,6 +198,23 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  /// Asks for the share of people who joined since the remembered split was
+  /// saved, while it is split in a way that needs a value per person.
+  String? _newcomerNote(SplitDraft d, GroupDetail g) {
+    if (d.method == SplitMethod.equal) return null;
+    final names = [
+      for (final id in _newcomers)
+        if (d.participants.contains(id) && (d.inputs[id] ?? '').trim().isEmpty)
+          g.member(id).name,
+    ];
+    if (names.isEmpty) return null;
+    final who = names.length == 1
+        ? names.single
+        : '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}';
+    return '$who joined since this split was saved. '
+        'Add their share and check everyone still adds up.';
   }
 
   /// Exact amounts belong to one bill, so only equal and % splits can be
@@ -917,6 +945,15 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                 : '${d.participants.length} of ${g.members.length} members',
             onTap: _pickParticipants,
           ),
+          if (_newcomerNote(d, g) case final note?)
+            Padding(
+              padding: const EdgeInsets.only(top: 8, left: 4),
+              child: Text(
+                note,
+                key: const Key('newcomer-note'),
+                style: text.bodyMedium?.copyWith(color: context.sq.owe),
+              ),
+            ),
 
           _Label('Split method'),
           _MethodToggle(
@@ -924,6 +961,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
             onChanged: (m) => setState(() {
               d.method = m;
               d.inputs.clear();
+              _newcomers = const [];
             }),
           ),
           Align(
