@@ -12,6 +12,7 @@ import '../data/repository.dart';
 import '../data/settle_view.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/sport_cover_sheet.dart';
 import '../widgets/photo_picker.dart';
 import '../widgets/settle_row.dart';
 import 'account_screen.dart' show showMemberSheet;
@@ -162,6 +163,16 @@ class _GroupViewState extends State<_GroupView> {
   }
 
   Future<void> _changeCover() async {
+    final g = detail.summary;
+    if (g.kind.isSport) {
+      final choice = await showSportCoverSheet(context, current: g.sport);
+      if (choice == null || !mounted) return;
+      if (choice is SportCover) {
+        await AppScope.of(context).repository.setGroupSport(g.id, choice.sport);
+        return;
+      }
+    }
+    if (!mounted) return;
     final photo = await pickPhoto(context);
     if (photo == null || !mounted) return;
     await AppScope.of(context).repository
@@ -318,10 +329,7 @@ class _Header extends StatelessWidget {
       child: Stack(
         clipBehavior: Clip.none,
         children: [
-          Positioned.fill(
-            bottom: 36,
-            child: GroupCover(kind: g.kind, image: g.image),
-          ),
+          Positioned.fill(bottom: 36, child: GroupCover.of(g)),
           // Darken the lower part so white text stays readable.
           Positioned.fill(
             bottom: 36,
@@ -393,9 +401,9 @@ class _Header extends StatelessWidget {
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        GroupCover(kind: g.kind, image: g.image),
+                        GroupCover.of(g),
                         if (g.image == null)
-                          Icon(g.kind.icon, color: Colors.white, size: 30),
+                          Icon(g.typeIcon, color: Colors.white, size: 30),
                       ],
                     ),
                   ),
@@ -417,7 +425,7 @@ class _Header extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        g.kind.label,
+                        g.typeLabel,
                         style: text.bodyLarge?.copyWith(
                           color: Colors.white,
                           shadows: const [
@@ -661,7 +669,12 @@ class _MoreMenu extends StatelessWidget {
         if (g.kind != GroupKind.padel && g.startDate != null)
           const PopupMenuItem(value: 'nodates', child: Text('Remove dates')),
         const PopupMenuItem(value: 'notes', child: Text('Group notes')),
-        const PopupMenuItem(value: 'cover', child: Text('Change cover photo')),
+        PopupMenuItem(
+          value: 'cover',
+          child: Text(
+            g.kind.isSport ? 'Change sport or cover' : 'Change cover photo',
+          ),
+        ),
       ],
       child: const _RoundButton(icon: Icons.more_horiz_rounded),
     );
@@ -719,7 +732,7 @@ class _StickyBar extends StatelessWidget {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                GroupCover(kind: g.kind, image: g.image),
+                GroupCover.of(g),
                 // Dark enough that the white name always reads clearly.
                 ColoredBox(color: Colors.black.withValues(alpha: 0.58)),
                 Padding(
@@ -740,13 +753,9 @@ class _StickyBar extends StatelessWidget {
                           child: Stack(
                             fit: StackFit.expand,
                             children: [
-                              GroupCover(kind: g.kind, image: g.image),
+                              GroupCover.of(g),
                               if (g.image == null)
-                                Icon(
-                                  g.kind.icon,
-                                  color: Colors.white,
-                                  size: 18,
-                                ),
+                                Icon(g.typeIcon, color: Colors.white, size: 18),
                             ],
                           ),
                         ),
@@ -897,7 +906,7 @@ class _ExpenseCard extends StatelessWidget {
       child: Row(
         children: [
           CategoryTile(
-            expenseIcon(c.id, e.description),
+            expenseIcon(c.id, e.description, sport: detail.summary.sport),
             e.colorOr(c.color),
             size: 48,
           ),
@@ -1045,7 +1054,11 @@ class _ExpenseCard extends StatelessWidget {
               Row(
                 children: [
                   CategoryTile(
-                    expenseIcon(c.id, e.description),
+                    expenseIcon(
+                      c.id,
+                      e.description,
+                      sport: detail.summary.sport,
+                    ),
                     e.colorOr(c.color),
                     size: 52,
                   ),

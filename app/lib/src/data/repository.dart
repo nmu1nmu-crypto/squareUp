@@ -171,6 +171,9 @@ abstract class SquaredRepository extends ChangeNotifier {
   Future<String> createGroup({
     required String name,
     required GroupKind kind,
+
+    /// For Sport groups. Overrides [kind] (Padel is its own kind).
+    Sport? sport,
     required String currency,
     Uint8List? photo,
     DateTime? startDate,
@@ -203,6 +206,10 @@ abstract class SquaredRepository extends ChangeNotifier {
 
   /// Replaces the group's cover photo (JPEG bytes).
   Future<void> setGroupPhoto(String groupId, Uint8List photo);
+
+  /// Switches a Sport group to another sport and its bundled cover photo
+  /// (replacing any photo of its own).
+  Future<void> setGroupSport(String groupId, Sport sport);
 
   Future<UserSettings> loadSettings();
 
@@ -336,7 +343,7 @@ abstract class SquaredRepository extends ChangeNotifier {
             title: e.description,
             subtitle: '${e.iPaid ? 'You' : e.paidBy} paid ${e.amount.format()}',
             date: e.date,
-            icon: expenseIcon(c.id, e.description),
+            icon: expenseIcon(c.id, e.description, sport: g.summary.sport),
             color: e.colorOr(c.color),
             amount: e.amount,
             effect: e.myShare.isZero ? null : e.myShare,

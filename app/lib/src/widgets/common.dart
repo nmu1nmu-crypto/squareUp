@@ -217,11 +217,25 @@ class GroupCover extends StatelessWidget {
     super.key,
     required this.kind,
     this.image,
+    this.sport,
     this.borderRadius = BorderRadius.zero,
   });
 
+  /// Shows a group's own cover.
+  GroupCover.of(GroupSummary g, {Key? key, BorderRadius? borderRadius})
+    : this(
+        key: key,
+        kind: g.kind,
+        image: g.image,
+        sport: g.sport,
+        borderRadius: borderRadius ?? BorderRadius.zero,
+      );
+
   final GroupKind kind;
   final ImageProvider? image;
+
+  /// Picks the sport's stock photo instead of the kind's.
+  final Sport? sport;
   final BorderRadius borderRadius;
 
   @override
@@ -241,7 +255,7 @@ class GroupCover extends StatelessWidget {
   }
 
   Widget _stock() => Image.asset(
-    kind.coverAsset,
+    sport?.coverAsset ?? kind.coverAsset,
     fit: BoxFit.cover,
     width: double.infinity,
     height: double.infinity,

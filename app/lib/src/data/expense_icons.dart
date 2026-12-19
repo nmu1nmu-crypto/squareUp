@@ -415,8 +415,12 @@ ExpenseGuess? guessExpense(String description) {
 
 /// Icon to show for a saved expense: the specific one its description
 /// suggests when that agrees with its category, else the category's own.
-IconData expenseIcon(String categoryId, String description) {
+///
+/// A Sport expense with nothing more specific in its description shows the
+/// group's [sport] ("Court fee" in a football group gets a football).
+IconData expenseIcon(String categoryId, String description, {Sport? sport}) {
   final guess = guessExpense(description);
   if (guess != null && guess.categoryId == categoryId) return guess.icon;
+  if (sport != null && categoryId == 'sport') return sport.icon;
   return categoryById(categoryId).icon;
 }

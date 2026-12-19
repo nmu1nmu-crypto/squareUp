@@ -708,9 +708,8 @@ class GroupCard extends StatelessWidget {
               SizedBox(
                 width: 76,
                 height: 66,
-                child: GroupCover(
-                  kind: g.kind,
-                  image: g.image,
+                child: GroupCover.of(
+                  g,
                   borderRadius: BorderRadius.circular(14),
                 ),
               ),
