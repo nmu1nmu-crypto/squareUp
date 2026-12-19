@@ -597,6 +597,7 @@ class DemoRepository extends SquaredRepository {
     );
     e.method = method;
     e.inputs = {...inputs};
+    _groups[groupId]!.touchedAt = DateTime.now();
     notifyListeners();
   }
 
@@ -615,6 +616,7 @@ class DemoRepository extends SquaredRepository {
     e.deletedBy ??= g.meId;
     final reason = note?.trim();
     if (reason != null && reason.isNotEmpty) e.deletedNote = reason;
+    g.touchedAt = DateTime.now();
     notifyListeners();
   }
 
@@ -734,6 +736,9 @@ class _DemoGroup {
   final String currency;
   final List<Member> members;
   ImageProvider? image;
+
+  /// Last time an expense was edited or deleted, which counts as activity.
+  DateTime? touchedAt;
   DateTime? startDate;
   DateTime? endDate;
   String? notes;
@@ -802,6 +807,7 @@ class _DemoGroup {
     endDate: endDate,
     notes: notes,
     lastActivityAt: [
+      ?touchedAt,
       for (final e in expenses)
         if (e.deletedAt == null) e.date,
       for (final p in payments) p.date,

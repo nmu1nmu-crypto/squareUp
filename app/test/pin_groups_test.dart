@@ -161,4 +161,37 @@ void main() {
       lessThan(tester.getTopLeft(find.text(first.name)).dy),
     );
   });
+
+  testWidgets('a group that gets settled comes up just under the pinned one', (
+    tester,
+  ) async {
+    final repo = await start(tester);
+    final groups = orderGroups(await repo.loadAllGroups(), const []);
+    final pinned = groups.first.summary;
+    await repo.setPinned(pinned.id, true);
+
+    // The lowest group where I owe or am owed something.
+    final owing = groups.lastWhere(
+      (g) => g.summary.id != pinned.id && g.summary.myBalances.isNotEmpty,
+    );
+    final me = owing.me!.id;
+    final mine = owing.summary.myBalances.first;
+    final other = owing.members.firstWhere(
+      (m) => !m.isMe && (owing.balances[mine.currency]?[m.id] ?? 0) != 0,
+    );
+    await repo.recordPayment(
+      groupId: owing.summary.id,
+      fromMemberId: mine.isNegative ? me : other.id,
+      toMemberId: mine.isNegative ? other.id : me,
+      amount: mine.abs(),
+    );
+    await tester.pumpAndSettle();
+
+    final after = orderGroups(
+      await repo.loadAllGroups(),
+      repo.loadedPinnedGroups!,
+    );
+    expect(after[0].summary.id, pinned.id);
+    expect(after[1].summary.id, owing.summary.id);
+  });
 }
