@@ -11,6 +11,7 @@ import '../layout.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/app_shell.dart';
+import '../widgets/balance_breakdown.dart';
 import '../widgets/notification_bell.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -77,7 +78,7 @@ class _HomeScreenState extends State<HomeScreen> {
           if (!d.summary.hidden) d,
       ],
       view,
-      PendingPayment.mine(details, view).length,
+      PendingPayment.mine(details, view),
       profile == null ? null : greetingName(profile.name, profile.email),
     );
   }
@@ -102,10 +103,13 @@ class _HomeScreenState extends State<HomeScreen> {
 }
 
 class _HomeData {
-  _HomeData(this.groups, this.view, this.pendingPayments, this.firstName);
+  _HomeData(this.groups, this.view, this.payments, this.firstName);
   final List<GroupDetail> groups;
   final SettleView view;
-  final int pendingPayments;
+
+  /// Every suggested payment I'm part of, for the balance cards' window.
+  final List<PendingPayment> payments;
+  int get pendingPayments => payments.length;
 
   /// Shown after the greeting, if the person has set a name.
   final String? firstName;
@@ -332,6 +336,12 @@ class _HomeBodyState extends State<_HomeBody> {
                                     label: 'You are owed',
                                     amount: main.owedToMe,
                                     owed: true,
+                                    onTap: () => showBalanceBreakdown(
+                                      context,
+                                      owed: true,
+                                      total: main.owedToMe,
+                                      payments: data.payments,
+                                    ),
                                   ),
                                 ),
                                 const SizedBox(width: 12),
@@ -340,6 +350,12 @@ class _HomeBodyState extends State<_HomeBody> {
                                     label: 'You owe',
                                     amount: main.iOwe,
                                     owed: false,
+                                    onTap: () => showBalanceBreakdown(
+                                      context,
+                                      owed: false,
+                                      total: main.iOwe,
+                                      payments: data.payments,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -457,10 +473,14 @@ class TotalCard extends StatelessWidget {
     required this.label,
     required this.amount,
     required this.owed,
+    this.onTap,
   });
   final String label;
   final Money amount;
   final bool owed;
+
+  /// Opens who owes what behind the total.
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -468,7 +488,7 @@ class TotalCard extends StatelessWidget {
     final accent = owed ? context.sq.green : context.sq.roseAccent;
     // Nothing owed either way: a calm neutral card with no arrow.
     final zero = amount.isZero;
-    return Container(
+    final card = Container(
       key: Key(zero ? 'total-card-zero' : 'total-card'),
       // 15% shorter than the original 16/18 padding and 8 gap.
       padding: const EdgeInsets.fromLTRB(16, 10, 12, 11),
@@ -531,6 +551,15 @@ class TotalCard extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+    if (onTap == null) return card;
+    return Semantics(
+      button: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: card,
       ),
     );
   }

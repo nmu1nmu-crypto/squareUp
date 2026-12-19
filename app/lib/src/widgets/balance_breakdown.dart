@@ -1,0 +1,215 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:squared_core/squared_core.dart';
+
+import '../data/repository.dart';
+import '../theme.dart';
+import 'common.dart';
+
+/// Opens the "who owes what" window for one of Home's balance cards.
+///
+/// [owed] true lists everyone who owes me; false lists everyone I owe.
+/// [payments] can hold payments in either direction; only the matching
+/// side is shown.
+Future<void> showBalanceBreakdown(
+  BuildContext context, {
+  required bool owed,
+  required Money total,
+  required List<PendingPayment> payments,
+}) => showDialog<void>(
+  context: context,
+  builder: (_) =>
+      BalanceBreakdown(owed: owed, total: total, payments: payments),
+);
+
+/// A window, at most 80% of the screen each way, with a table of each
+/// person, their group and the amount, one row per group.
+class BalanceBreakdown extends StatelessWidget {
+  const BalanceBreakdown({
+    super.key,
+    required this.owed,
+    required this.total,
+    required this.payments,
+  });
+
+  final bool owed;
+  final Money total;
+  final List<PendingPayment> payments;
+
+  /// Rows for this side, biggest first.
+  List<PendingPayment> get rows => [
+    for (final p in payments)
+      if (owed ? p.to.isMe : p.from.isMe) p,
+  ]..sort((a, b) => b.amount.minor.compareTo(a.amount.minor));
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final screen = MediaQuery.sizeOf(context);
+    final list = rows;
+    final amountColor = owed ? owedColor(context) : oweColor(context);
+    // Very faint grid lines.
+    final grid = context.sq.ink.withValues(alpha: 0.06);
+    final head = text.labelMedium?.copyWith(
+      color: context.sq.mutedInk,
+      fontWeight: FontWeight.w600,
+    );
+
+    Widget cell(Widget child, {bool end = false}) => Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+      child: Align(
+        alignment: end ? Alignment.centerRight : Alignment.centerLeft,
+        child: child,
+      ),
+    );
+
+    return Dialog(
+      key: Key(owed ? 'breakdown-owed' : 'breakdown-owe'),
+      backgroundColor: context.sq.card,
+      insetPadding: EdgeInsets.symmetric(
+        horizontal: screen.width * 0.1,
+        vertical: screen.height * 0.1,
+      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: screen.width * 0.8,
+          maxHeight: screen.height * 0.8,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 8, 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          owed ? 'You are owed' : 'You owe',
+                          style: text.bodyMedium?.copyWith(
+                            color: context.sq.mutedInk,
+                          ),
+                        ),
+                        Text(
+                          total.abs().format(),
+                          style: text.headlineSmall?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    key: const Key('breakdown-close'),
+                    tooltip: 'Close',
+                    icon: const Icon(Icons.close_rounded),
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                ],
+              ),
+            ),
+            if (list.isEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+                child: Text(
+                  owed
+                      ? 'Nobody owes you anything right now.'
+                      : "You don't owe anyone right now.",
+                  style: text.bodyMedium?.copyWith(color: context.sq.mutedInk),
+                ),
+              )
+            else
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(14, 6, 14, 16),
+                  child: Table(
+                    key: const Key('breakdown-table'),
+                    border: TableBorder.all(
+                      color: grid,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    columnWidths: const {
+                      0: FlexColumnWidth(1.25),
+                      1: FlexColumnWidth(1),
+                      2: IntrinsicColumnWidth(),
+                    },
+                    defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+                    children: [
+                      TableRow(
+                        decoration: BoxDecoration(
+                          color: context.sq.ink.withValues(alpha: 0.025),
+                        ),
+                        children: [
+                          cell(
+                            Text(
+                              owed ? 'Who owes you' : 'You owe',
+                              style: head,
+                            ),
+                          ),
+                          cell(Text('Group', style: head)),
+                          cell(Text('Amount', style: head), end: true),
+                        ],
+                      ),
+                      for (final p in list)
+                        TableRow(
+                          children: [
+                            cell(
+                              Row(
+                                children: [
+                                  MemberAvatar(
+                                    owed ? p.from : p.to,
+                                    radius: 12,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Flexible(
+                                    child: Text(
+                                      (owed ? p.from : p.to).name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: text.bodyMedium?.copyWith(
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            cell(
+                              Text(
+                                p.group.summary.name,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: text.bodyMedium?.copyWith(
+                                  color: context.sq.mutedInk,
+                                ),
+                              ),
+                            ),
+                            cell(
+                              Text(
+                                p.amount.format(),
+                                style: text.bodyMedium?.copyWith(
+                                  color: amountColor,
+                                  fontWeight: FontWeight.w700,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                              end: true,
+                            ),
+                          ],
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
