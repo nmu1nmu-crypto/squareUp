@@ -98,7 +98,8 @@ const _memberColors = <(Color, Color)>[
 enum GroupKind {
   trip('Trip', Icons.flight_takeoff_rounded),
   home('Home', Icons.home_rounded),
-  couple('Couple', Icons.favorite_rounded),
+  // Stored as 'couple' in groups.kind; shown as Dinner.
+  couple('Dinner', Icons.restaurant_rounded),
   friends('Friends', Icons.celebration_rounded),
   sport('Sport', Icons.sports_golf_rounded),
   padel('Padel', Icons.sports_tennis_rounded),
