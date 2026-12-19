@@ -11,12 +11,25 @@ class AppShell extends StatelessWidget {
   /// The Groups tab: index of its branch in the shell.
   static const groupsTab = 1;
 
-  /// Tapping the current tab goes back to its top page. The Groups tab always
-  /// opens on the list of groups, not the last group page left open there.
-  void _go(int index) => shell.goBranch(
-    index,
-    initialLocation: index == shell.currentIndex || index == groupsTab,
-  );
+  /// The Home tab: index of its branch in the shell.
+  static const homeTab = 0;
+
+  /// Fires each time Home is tapped in the tab bar, so the Home page can
+  /// scroll back up. The value says whether Home was already showing (then
+  /// the page glides up; otherwise it is simply put back at the top).
+  static final homeTapped = HomeTapSignal();
+
+  /// Tapping the current tab goes back to its top page. The Home and Groups
+  /// tabs always open on their first page, not the last page left open there,
+  /// and Home also scrolls back to the top.
+  void _go(int index) {
+    final wasCurrent = index == shell.currentIndex;
+    shell.goBranch(
+      index,
+      initialLocation: wasCurrent || index == homeTab || index == groupsTab,
+    );
+    if (index == homeTab) homeTapped.fire(animate: wasCurrent);
+  }
 
   /// On a group page the + adds to that group; elsewhere to the newest one.
   static String _addLocation(BuildContext context) {
@@ -46,7 +59,13 @@ class AppShell extends StatelessWidget {
             height: 68,
             child: Row(
               children: [
-                _Tab('Home', Icons.home_rounded, 0, shell.currentIndex, _go),
+                _Tab(
+                  'Home',
+                  Icons.home_rounded,
+                  homeTab,
+                  shell.currentIndex,
+                  _go,
+                ),
                 _Tab(
                   'Groups',
                   Icons.group_rounded,
@@ -137,5 +156,16 @@ class _Tab extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// A tap on the Home tab. Listeners read [animate] to choose between
+/// gliding up and jumping straight to the top.
+class HomeTapSignal extends ChangeNotifier {
+  bool animate = false;
+
+  void fire({required bool animate}) {
+    this.animate = animate;
+    notifyListeners();
   }
 }
