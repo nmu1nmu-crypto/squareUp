@@ -390,10 +390,7 @@ class _HomeBodyState extends State<_HomeBody> {
                 Container(
                   key: const Key('home-settle-footer'),
                   padding: const EdgeInsets.fromLTRB(20, 8, 20, 10),
-                  decoration: BoxDecoration(
-                    color: context.sq.canvas,
-                    border: Border(top: BorderSide(color: context.sq.line)),
-                  ),
+                  color: context.sq.canvas,
                   child: _SettleBanner(count: data.pendingPayments),
                 ),
             ],
