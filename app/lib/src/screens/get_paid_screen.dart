@@ -30,10 +30,11 @@ class GetPaidScreen extends StatelessWidget {
                 Text(
                   'When friends settle up with you, squareUp opens your link '
                   'with the amount filled in. The money goes straight to '
-                  'you; squareUp never holds it. Only people in your groups '
-                  'see these.',
+                  'you. squareUp never holds it.',
                   style: text.bodyMedium?.copyWith(color: context.sq.mutedInk),
                 ),
+                const SizedBox(height: 12),
+                const _SafetyNote(),
                 const SizedBox(height: 16),
                 SoftCard(
                   padding: const EdgeInsets.symmetric(vertical: 4),
@@ -50,6 +51,43 @@ class GetPaidScreen extends StatelessWidget {
             );
           },
         ),
+      ),
+    );
+  }
+}
+
+/// How the details are kept safe, so people feel OK adding them.
+class _SafetyNote extends StatelessWidget {
+  const _SafetyNote();
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Container(
+      key: const Key('get-paid-safety'),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: BoxDecoration(
+        color: context.sq.mint,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.lock_rounded, size: 20, color: context.sq.greenDark),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Your bank details are encrypted and only shown to someone in '
+              'your groups when they owe you money. Monzo, Revolut and '
+              'PayPal usernames are visible to people in your groups. Nobody '
+              'else can see any of this, and you can remove it at any time.',
+              style: text.bodySmall?.copyWith(
+                color: context.sq.ink,
+                height: 1.4,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -303,6 +341,7 @@ class _EditSheetState extends State<_EditSheet> {
                 _account,
                 key: 'account',
                 hint: '12345678',
+                helper: 'Encrypted. Only shown to people who owe you.',
                 keyboard: TextInputType.number,
                 formatters: [
                   FilteringTextInputFormatter.digitsOnly,

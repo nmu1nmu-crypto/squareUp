@@ -60,3 +60,11 @@ create or replace function net.http_post(
 returns bigint language sql as $$
   insert into net.sent (url, body, headers) values (url, body, headers) returning id
 $$;
+
+-- Get paid: pgcrypto lives in the extensions schema on Supabase, and the
+-- bank-details key lives in Vault.
+create schema if not exists extensions;
+grant usage on schema extensions to anon, authenticated;
+insert into vault.decrypted_secrets (name, decrypted_secret)
+values ('payout_bank_key', 'test-key-not-secret')
+on conflict (name) do nothing;

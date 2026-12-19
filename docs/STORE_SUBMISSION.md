@@ -64,7 +64,9 @@ tracking**.
 - Contact Info: Name, Email Address, Phone Number
 - User Content: Photos or Videos, Other User Content
 - Identifiers: User ID
-- Financial Info: Other Financial Info (the expenses people record)
+- Financial Info: Payment Info (optional bank account number and sort code
+  under Profile › Get paid), Other Financial Info (the expenses people record,
+  Monzo / Revolut / PayPal usernames)
 
 Privacy Policy URL: `https://squareup-split.pages.dev/privacy`
 
@@ -136,7 +138,8 @@ in while it runs.
     transit: Yes. Users can request deletion: Yes. Delete account URL:
     `https://squareup-split.pages.dev/delete-account`.
   - Personal info: Name, Email address, User IDs, Phone number. Financial
-    info: Other financial info. Photos and videos: Photos. App activity:
+    info: User payment info (optional bank details under Get paid), Other
+    financial info. Photos and videos: Photos. App activity:
     Other user-generated content. For each: collected, not shared,
     processing not ephemeral, optional except Email and User IDs (required),
     purpose **App functionality** and **Account management**.
