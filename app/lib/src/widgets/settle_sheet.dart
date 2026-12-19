@@ -11,6 +11,7 @@ import '../data/local_prefs.dart';
 import '../data/models.dart';
 import '../data/payout.dart';
 import '../data/repository.dart';
+import '../data/settle_view.dart';
 import '../screens/get_paid_screen.dart';
 import '../theme.dart';
 import 'common.dart';
@@ -165,30 +166,53 @@ class _SettleSheetState extends State<SettleSheet> {
   Future<void> _record(Money amount, PaymentMethod? method) async {
     setState(() => _saving = true);
     final repo = AppScope.of(context).repository;
-    var done = 0;
     try {
+      final view = await repo.loadSettleView();
+      final List<PendingPayment> legs;
       if (_combined) {
-        // One payment per group, each in full: every ledger squares up even
-        // though only the net amount changed hands.
-        for (final l in widget.legs!) {
-          await repo.recordPayment(
-            groupId: l.group.summary.id,
-            fromMemberId: l.from.id,
-            toMemberId: l.to.id,
-            amount: l.amount,
-            method: method,
-          );
-          done++;
-        }
+        legs = widget.legs!;
       } else {
-        await repo.recordPayment(
-          groupId: widget.groupId,
-          fromMemberId: widget.from.id,
-          toMemberId: widget.to.id,
-          amount: amount,
-          method: method,
-        );
+        // The suggestion as it stands now, for the amount to save in the
+        // group's own currency and for the breakdown people are sent.
+        final g = await repo.loadGroup(widget.groupId);
+        legs = [
+          PendingPayment.inGroup(g, view).firstWhere(
+            (p) => p.from.id == widget.from.id && p.to.id == widget.to.id,
+            orElse: () => PendingPayment(g, widget.from, widget.to, amount),
+          ),
+        ];
       }
+      // Across groups: one payment per group, each in full, so every group
+      // squares up although only the net changed hands. One group: what was
+      // paid, in the group's own currency.
+      final recorded = {
+        for (final l in legs)
+          l.group.summary.id: _combined
+              ? l.ledger
+              : SettlePayment.toLedger(amount, l.amount, l.ledger),
+      };
+      await repo.recordSettlement(
+        payments: [
+          for (final l in legs)
+            for (final p in recorded[l.group.summary.id]!)
+              (
+                groupId: l.group.summary.id,
+                fromMemberId: p.from,
+                toMemberId: p.to,
+                amount: p.amount,
+              ),
+        ],
+        notice: SettleNotice.build(
+          from: widget.from,
+          to: widget.to,
+          paid: amount,
+          legs: legs,
+          view: view,
+          method: method,
+          recorded: recorded,
+        ),
+        method: method,
+      );
       if (!mounted) return;
       Navigator.pop(context);
       _toast(
@@ -204,13 +228,7 @@ class _SettleSheetState extends State<SettleSheet> {
     } catch (e) {
       if (mounted) {
         setState(() => _saving = false);
-        _toast(
-          done > 0
-              ? 'Saved $done of ${widget.legs!.length} groups. '
-                    'Try again for the rest.'
-              : 'Could not record the payment. Try again.',
-        );
-        if (done > 0) Navigator.pop(context);
+        _toast('Could not record the payment. Try again.');
       }
     }
   }

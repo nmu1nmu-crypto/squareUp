@@ -7,7 +7,10 @@ import 'expense_icons.dart';
 import 'local_prefs.dart';
 import 'models.dart';
 import 'payout.dart';
+import 'settle_explain.dart';
 import 'settle_view.dart';
+
+export 'settle_explain.dart' show SettleNotice;
 
 /// Everything the screens need from the backend. Two implementations:
 /// DemoRepository (sample data, no network) and SupabaseRepository.
@@ -162,6 +165,27 @@ abstract class SquaredRepository extends ChangeNotifier {
     required Money amount,
     PaymentMethod? method,
   });
+
+  /// Records a settle-up: one payment per group (several when settling
+  /// across groups), saved together, and tells everyone it touches how the
+  /// amount was worked out, by phone notification and email.
+  ///
+  /// Here: just the payments. The live server also sends the notice.
+  Future<void> recordSettlement({
+    required List<SettlementPayment> payments,
+    required SettleNotice notice,
+    PaymentMethod? method,
+  }) async {
+    for (final p in payments) {
+      await recordPayment(
+        groupId: p.groupId,
+        fromMemberId: p.fromMemberId,
+        toMemberId: p.toMemberId,
+        amount: p.amount,
+        method: method,
+      );
+    }
+  }
 
   /// How [userId] likes to get paid (only people I share a group with).
   /// Empty for placeholders and for people who have not added any.
@@ -325,7 +349,7 @@ abstract class SquaredRepository extends ChangeNotifier {
 
   /// Which pushes I want.
   Future<NotifySettings> loadNotifySettings();
-  Future<void> setNotifySettings({bool? expenses, bool? payments});
+  Future<void> setNotifySettings({bool? expenses, bool? payments, bool? email});
 
   /// Remembers this phone so the server can send it pushes.
   /// [platform] is 'ios' or 'android'.
@@ -403,20 +427,33 @@ class _Kept {
 
 /// A suggested payment that involves me, with the group it belongs to.
 class PendingPayment {
-  PendingPayment(this.group, this.from, this.to, this.amount);
+  PendingPayment(
+    this.group,
+    this.from,
+    this.to,
+    this.amount, {
+    List<LedgerPart>? ledger,
+  }) : ledger = ledger ?? [(from: from.id, to: to.id, amount: amount)];
   final GroupDetail group;
   final Member from;
   final Member to;
+
+  /// In my settle currency, as shown.
   final Money amount;
+
+  /// What recording it in the group saves (in the group's own currency
+  /// when it is kept in one; one row per currency when needed).
+  final List<LedgerPart> ledger;
 
   /// Every suggested payment in [g], mine or not.
   static List<PendingPayment> inGroup(GroupDetail g, SettleView view) => [
-    for (final (t, currency) in view.transfers(g))
+    for (final p in view.payments(g))
       PendingPayment(
         g,
-        g.member(t.from),
-        g.member(t.to),
-        Money(t.amount, currency),
+        g.member(p.transfer.from),
+        g.member(p.transfer.to),
+        p.shown,
+        ledger: p.parts,
       ),
   ];
 
@@ -424,16 +461,18 @@ class PendingPayment {
   static List<PendingPayment> mine(List<GroupDetail> groups, SettleView view) =>
       [
         for (final g in groups)
-          for (final (t, currency) in view.transfers(g))
-            if (g.member(t.from).isMe || g.member(t.to).isMe)
-              PendingPayment(
-                g,
-                g.member(t.from),
-                g.member(t.to),
-                Money(t.amount, currency),
-              ),
+          for (final p in inGroup(g, view))
+            if (p.from.isMe || p.to.isMe) p,
       ];
 }
+
+/// One payment in a settle-up, in the group's own currency.
+typedef SettlementPayment = ({
+  String groupId,
+  String fromMemberId,
+  String toMemberId,
+  Money amount,
+});
 
 /// What I owe or am owed by one person, netted across groups ("settle
 /// across groups"). Each [legs] entry is still recorded in its own group, so

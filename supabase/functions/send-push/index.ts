@@ -1,5 +1,7 @@
 // Sends a push to everyone else in the group when something changes:
 // an expense added, edited or deleted, a payment, or someone joining.
+// Also sends settle-up breakdowns ({"settlement_id"}) and end-of-trip
+// settle reminders ({"reminders": true}) by push and email.
 //
 // Called by the queue_push() database trigger (pg_net) with
 // {"activity_id": 123} and the shared secret in x-push-secret. It reads who
@@ -15,9 +17,18 @@
 //   APNS_PRIVATE_KEY     contents of the AuthKey_XXXXXXXXXX.p8 file
 //   APNS_BUNDLE_ID       optional, defaults to app.squareup.split
 //   APNS_SANDBOX         optional, "true" for Xcode debug builds
+//   RESEND_API_KEY       optional, for emails (resend.com)
+//   EMAIL_FROM           optional, e.g. "squareUp <hello@your-domain>"
 // See supabase/README.md "Push notifications".
 
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
+import {
+  type Notice,
+  reminderNotice,
+  type ReminderRow,
+  type SettleDetails,
+  settlementNotice,
+} from "./notices.ts";
 
 type Target = {
   token: string;
@@ -41,11 +52,20 @@ Deno.serve(async (req) => {
   if (!secret || req.headers.get("x-push-secret") !== secret) {
     return new Response("Forbidden", { status: 403 });
   }
-  let activityId: number;
+  let body: Record<string, unknown>;
   try {
-    activityId = Number((await req.json()).activity_id);
-    if (!Number.isInteger(activityId)) throw new Error();
+    body = await req.json();
   } catch {
+    return new Response("Expected JSON", { status: 400 });
+  }
+  if (typeof body.settlement_id === "string") {
+    return Response.json(await sendSettlement(db, body.settlement_id));
+  }
+  if (body.reminders === true) {
+    return Response.json(await sendReminders(db));
+  }
+  const activityId = Number(body.activity_id);
+  if (!Number.isInteger(activityId)) {
     return new Response("Expected {activity_id}", { status: 400 });
   }
 
@@ -74,6 +94,157 @@ Deno.serve(async (req) => {
     failed: failed.length,
   });
 });
+
+// ------------------------------------------------- settle-ups and reminders
+
+type Person = {
+  user_id: string;
+  email: string | null;
+  wants_push: boolean;
+  wants_email: boolean;
+  badge: number;
+  ios_tokens: string[] | null;
+};
+
+/** Sends one notice to one person: phone (iPhones) and email. */
+async function deliver(
+  // deno-lint-ignore no-explicit-any
+  db: SupabaseClient<any>,
+  apns: Awaited<ReturnType<typeof apnsClient>>,
+  p: Person,
+  n: Notice,
+  kind: string,
+) {
+  let pushed = 0;
+  let emailed = false;
+  if (p.wants_push && apns) {
+    for (const token of p.ios_tokens ?? []) {
+      const res = await apns.send(token, {
+        aps: {
+          alert: { title: n.title, body: n.body },
+          badge: p.badge,
+          sound: "default",
+          "thread-id": n.groupId ?? kind,
+        },
+        group_id: n.groupId,
+        kind,
+      });
+      if (res.gone) await db.rpc("forget_push_device", { p_token: token });
+      if (res.ok) pushed++;
+      else console.error("APNs refused:", res.status, res.reason);
+    }
+  }
+  if (p.wants_email && p.email) {
+    emailed = await sendEmail(p.email, n);
+  }
+  return { pushed, emailed };
+}
+
+// deno-lint-ignore no-explicit-any
+async function sendSettlement(db: SupabaseClient<any>, id: string) {
+  const { data: s, error } = await db.from("settlements")
+    .select("details, notified_at").eq("id", id).single();
+  if (error || !s) return { error: error?.message ?? "not found" };
+  if (s.notified_at) return { skipped: "already sent" };
+  const { data: people } = await db.rpc("settlement_targets", {
+    p_settlement: id,
+  });
+  const apns = await apnsClient();
+  let pushed = 0;
+  let emailed = 0;
+  for (const p of (people ?? []) as Person[]) {
+    const n = settlementNotice(s.details as SettleDetails, p.user_id);
+    const r = await deliver(db, apns, p, n, "settlement");
+    pushed += r.pushed;
+    if (r.emailed) emailed++;
+  }
+  await db.from("settlements").update({ notified_at: new Date().toISOString() })
+    .eq("id", id);
+  return { pushed, emailed };
+}
+
+// deno-lint-ignore no-explicit-any
+async function sendReminders(db: SupabaseClient<any>) {
+  const { data: due, error } = await db.rpc("due_settle_reminders");
+  if (error) return { error: error.message };
+  const byGroup = new Map<string, string[]>();
+  for (const d of (due ?? []) as { group_id: string; user_id: string }[]) {
+    byGroup.set(d.group_id, [...(byGroup.get(d.group_id) ?? []), d.user_id]);
+  }
+  const apns = await apnsClient();
+  let pushed = 0;
+  let emailed = 0;
+  for (const [groupId, users] of byGroup) {
+    const { data: g } = await db.from("groups").select("name, end_date")
+      .eq("id", groupId).single();
+    const { data: rows } = await db.rpc("settle_reminder_group", {
+      p_group: groupId,
+    });
+    for (const userId of users) {
+      // Marked first, so a failure never sends the same reminder twice.
+      const { error: dup } = await db.from("settle_reminders")
+        .insert({ group_id: groupId, user_id: userId });
+      if (dup) continue;
+      const row = ((rows ?? []) as (ReminderRow & {
+        email: string | null;
+        wants_email: boolean;
+        badge: number;
+        ios_tokens: string[] | null;
+      })[]).find((r) => r.user_id === userId);
+      if (!g || !row) continue;
+      const n = reminderNotice(
+        groupId,
+        g.name,
+        g.end_date,
+        rows as ReminderRow[],
+        userId,
+      );
+      if (!n) continue;
+      const r = await deliver(db, apns, {
+        user_id: userId,
+        email: row.email,
+        wants_push: true,
+        wants_email: row.wants_email,
+        badge: row.badge,
+        ios_tokens: row.ios_tokens,
+      }, n, "settle_reminder");
+      pushed += r.pushed;
+      if (r.emailed) emailed++;
+    }
+  }
+  return { groups: byGroup.size, pushed, emailed };
+}
+
+/**
+ * Email through Resend (free tier: 3,000 a month). Needs the secrets
+ * RESEND_API_KEY and EMAIL_FROM (e.g. "squareUp <hello@your-domain>", on a
+ * domain verified in Resend). Without them, emails are skipped.
+ */
+async function sendEmail(to: string, n: Notice) {
+  const key = Deno.env.get("RESEND_API_KEY");
+  const from = Deno.env.get("EMAIL_FROM");
+  if (!key || !from) return false;
+  const res = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${key}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      from,
+      to: [to],
+      subject: n.subject,
+      text: n.text,
+      html: n.html,
+    }),
+  });
+  if (!res.ok) {
+    console.error("Email refused:", res.status, await res.text());
+    return false;
+  }
+  await res.body?.cancel();
+  return true;
+}
 
 /** The shared secret the trigger sends: from the env, else from Vault. */
 let cachedSecret: string | undefined;

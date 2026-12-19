@@ -398,10 +398,15 @@ class DemoRepository extends SquaredRepository {
   Future<NotifySettings> loadNotifySettings() async => _notify;
 
   @override
-  Future<void> setNotifySettings({bool? expenses, bool? payments}) async {
+  Future<void> setNotifySettings({
+    bool? expenses,
+    bool? payments,
+    bool? email,
+  }) async {
     _notify = NotifySettings(
       expenses: expenses ?? _notify.expenses,
       payments: payments ?? _notify.payments,
+      email: email ?? _notify.email,
     );
     notifyOnly(const []);
   }
