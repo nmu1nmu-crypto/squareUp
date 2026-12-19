@@ -8,7 +8,7 @@ import '../data/repository.dart';
 import '../data/settle_view.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
-import 'home_screen.dart' show ArchiveSwipe, GroupCard;
+import 'home_screen.dart' show GroupCard, GroupSwipe, liftedCard, moveGroup;
 
 enum GroupFilter {
   all('All groups'),
@@ -39,6 +39,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
   Future<(List<GroupDetail>, SettleView)> _load(SquaredRepository repo) async {
     final groups = repo.loadAllGroups();
     final view = repo.loadSettleView();
+    await repo.pinnedGroups();
     return (await groups, await view);
   }
 
@@ -46,7 +47,9 @@ class _GroupsScreenState extends State<GroupsScreen> {
   (List<GroupDetail>, SettleView)? _ready(SquaredRepository repo) {
     final groups = repo.loadedAllGroups;
     final view = repo.loadedSettleView;
-    return groups == null || view == null ? null : (groups, view);
+    return groups == null || view == null || repo.loadedPinnedGroups == null
+        ? null
+        : (groups, view);
   }
 
   @override
@@ -127,183 +130,243 @@ class _GroupsScreenState extends State<GroupsScreen> {
       };
     }
 
-    final shown = groups.where(keep).toList();
+    final pinned =
+        AppScope.of(context).repository.loadedPinnedGroups ?? const [];
+    // Same order as Home: pinned first, then latest activity.
+    final shown = orderGroups(groups.where(keep).toList(), pinned);
+    final archivedView = _filter == GroupFilter.archived;
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
-      children: [
-        // Overall balance with the filter menu.
-        SoftCard(
-          padding: const EdgeInsets.fromLTRB(16, 10, 6, 10),
-          child: Row(
+    Widget card(GroupDetail g) => _swipe(
+      context,
+      g,
+      pinned.contains(g.summary.id),
+      GroupCard(
+        group: g.summary,
+        view: view,
+        settled: g.isSettled,
+        archiveHint: g.isSettled && !g.summary.hidden,
+        pinned: !archivedView && pinned.contains(g.summary.id),
+        // I'm square but others still owe: show what's outstanding.
+        details: g.summary.iAmSquare
+            ? PendingPayment.inGroup(g, view)
+            : [
+                for (final p in pending)
+                  if (p.group.summary.id == g.summary.id) p,
+              ],
+      ),
+    );
+
+    return CustomScrollView(
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+          sliver: SliverList.list(
             children: [
-              Expanded(
-                child: Text.rich(
-                  key: const Key('overall'),
-                  TextSpan(
-                    style: text.titleMedium,
-                    children: net.isZero
-                        ? const [
-                            TextSpan(text: "Overall, you're all squared up"),
-                          ]
-                        : [
-                            TextSpan(
-                              text: net.isPositive
-                                  ? 'Overall, you are owed '
-                                  : 'Overall, you owe ',
-                            ),
-                            TextSpan(
-                              text: net.abs().format(),
-                              style: TextStyle(
-                                fontWeight: FontWeight.w700,
-                                color: net.isPositive
-                                    ? context.sq.greenDark
-                                    : context.sq.owe,
-                              ),
-                            ),
-                          ],
+              // Overall balance with the filter menu.
+              SoftCard(
+                padding: const EdgeInsets.fromLTRB(16, 10, 6, 10),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text.rich(
+                        key: const Key('overall'),
+                        TextSpan(
+                          style: text.titleMedium,
+                          children: net.isZero
+                              ? const [
+                                  TextSpan(
+                                    text: "Overall, you're all squared up",
+                                  ),
+                                ]
+                              : [
+                                  TextSpan(
+                                    text: net.isPositive
+                                        ? 'Overall, you are owed '
+                                        : 'Overall, you owe ',
+                                  ),
+                                  TextSpan(
+                                    text: net.abs().format(),
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      color: net.isPositive
+                                          ? context.sq.greenDark
+                                          : context.sq.owe,
+                                    ),
+                                  ),
+                                ],
+                        ),
+                      ),
+                    ),
+                    PopupMenuButton<GroupFilter>(
+                      key: const Key('group-filter'),
+                      tooltip: 'Filter groups',
+                      icon: Icon(
+                        Icons.tune_rounded,
+                        color: _filter == GroupFilter.all
+                            ? context.sq.mutedInk
+                            : context.sq.green,
+                      ),
+                      initialValue: _filter,
+                      onSelected: (f) => setState(() => _filter = f),
+                      itemBuilder: (_) => [
+                        for (final f in GroupFilter.values)
+                          CheckedPopupMenuItem(
+                            value: f,
+                            checked: f == _filter,
+                            child: Text(f.label),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              if (_filter != GroupFilter.all)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 12, 0, 0),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Showing ${_filter.label.toLowerCase()}',
+                          style: text.bodyMedium?.copyWith(
+                            color: context.sq.mutedInk,
+                          ),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () =>
+                            setState(() => _filter = GroupFilter.all),
+                        child: const Text('Clear filter'),
+                      ),
+                    ],
                   ),
                 ),
-              ),
-              PopupMenuButton<GroupFilter>(
-                key: const Key('group-filter'),
-                tooltip: 'Filter groups',
-                icon: Icon(
-                  Icons.tune_rounded,
-                  color: _filter == GroupFilter.all
-                      ? context.sq.mutedInk
-                      : context.sq.green,
-                ),
-                initialValue: _filter,
-                onSelected: (f) => setState(() => _filter = f),
-                itemBuilder: (_) => [
-                  for (final f in GroupFilter.values)
-                    CheckedPopupMenuItem(
-                      value: f,
-                      checked: f == _filter,
-                      child: Text(f.label),
-                    ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        if (_filter != GroupFilter.all)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 12, 0, 0),
-            child: Row(
-              children: [
-                Expanded(
+              const SizedBox(height: 14),
+              if (groups.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 24),
                   child: Text(
-                    'Showing ${_filter.label.toLowerCase()}',
+                    'No groups yet. Make one for a trip, your home, or anything '
+                    'you share costs on.',
+                    textAlign: TextAlign.center,
+                    style: text.bodyMedium?.copyWith(
+                      color: context.sq.mutedInk,
+                    ),
+                  ),
+                )
+              else if (shown.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 24),
+                  child: Text(
+                    _filter == GroupFilter.archived
+                        ? 'No archived groups. Swipe left on a settled or empty '
+                              'group to archive it.'
+                        : 'No groups match this filter.',
+                    textAlign: TextAlign.center,
                     style: text.bodyMedium?.copyWith(
                       color: context.sq.mutedInk,
                     ),
                   ),
                 ),
-                TextButton(
-                  onPressed: () => setState(() => _filter = GroupFilter.all),
-                  child: const Text('Clear filter'),
+            ],
+          ),
+        ),
+        // Hold a card to drag it; it is pinned where dropped. Archived
+        // groups keep their place.
+        SliverPadding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          sliver: SliverReorderableList(
+            key: const Key('groups-list'),
+            itemCount: shown.length,
+            proxyDecorator: liftedCard,
+            onReorderItem: (from, to) => moveGroup(
+              context,
+              [for (final g in shown) g.summary.id],
+              from,
+              to,
+            ),
+            itemBuilder: (context, i) {
+              final g = shown[i];
+              final item = Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: card(g),
+              );
+              return archivedView
+                  ? KeyedSubtree(
+                      key: ValueKey('group-${g.summary.id}'),
+                      child: item,
+                    )
+                  : ReorderableDelayedDragStartListener(
+                      key: ValueKey('group-${g.summary.id}'),
+                      index: i,
+                      child: item,
+                    );
+            },
+          ),
+        ),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
+          sliver: SliverList.list(
+            children: [
+              if (shown.any((g) => g.summary.allSquare && !g.isSettled) &&
+                  _filter != GroupFilter.archived)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    'Tip: swipe left on an empty group to archive it.',
+                    textAlign: TextAlign.center,
+                    style: text.bodySmall?.copyWith(color: context.sq.mutedInk),
+                  ),
                 ),
-              ],
-            ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                key: const Key('start-group'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: context.sq.greenDark,
+                  side: BorderSide(color: context.sq.green, width: 1.5),
+                ),
+                onPressed: () => context.push('/new-group'),
+                icon: const Icon(Icons.group_add_rounded),
+                label: const Text('Start a new group'),
+              ),
+            ],
           ),
-        const SizedBox(height: 14),
-        if (groups.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 24),
-            child: Text(
-              'No groups yet. Make one for a trip, your home, or anything '
-              'you share costs on.',
-              textAlign: TextAlign.center,
-              style: text.bodyMedium?.copyWith(color: context.sq.mutedInk),
-            ),
-          )
-        else if (shown.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 24),
-            child: Text(
-              _filter == GroupFilter.archived
-                  ? 'No archived groups. Swipe left on a settled or empty '
-                        'group to archive it.'
-                  : 'No groups match this filter.',
-              textAlign: TextAlign.center,
-              style: text.bodyMedium?.copyWith(color: context.sq.mutedInk),
-            ),
-          ),
-        for (final g in shown) ...[
-          _swipeToArchive(
-            context,
-            g,
-            GroupCard(
-              group: g.summary,
-              view: view,
-              settled: g.isSettled,
-              archiveHint: g.isSettled && !g.summary.hidden,
-              // I'm square but others still owe: show what's outstanding.
-              details: g.summary.iAmSquare
-                  ? PendingPayment.inGroup(g, view)
-                  : [
-                      for (final p in pending)
-                        if (p.group.summary.id == g.summary.id) p,
-                    ],
-            ),
-          ),
-          const SizedBox(height: 12),
-        ],
-        if (shown.any((g) => g.summary.allSquare && !g.isSettled) &&
-            _filter != GroupFilter.archived)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Text(
-              'Tip: swipe left on an empty group to archive it.',
-              textAlign: TextAlign.center,
-              style: text.bodySmall?.copyWith(color: context.sq.mutedInk),
-            ),
-          ),
-        const SizedBox(height: 8),
-        OutlinedButton.icon(
-          key: const Key('start-group'),
-          style: OutlinedButton.styleFrom(
-            foregroundColor: context.sq.greenDark,
-            side: BorderSide(color: context.sq.green, width: 1.5),
-          ),
-          onPressed: () => context.push('/new-group'),
-          icon: const Icon(Icons.group_add_rounded),
-          label: const Text('Start a new group'),
         ),
       ],
     );
   }
 
-  /// Groups where nobody owes anything (settled, or new with no expenses yet)
-  /// slide left to archive, or in the Archived view, to bring back. Groups
-  /// with money still owed don't move.
-  Widget _swipeToArchive(BuildContext context, GroupDetail g, Widget card) {
-    if (!g.summary.allSquare) return card;
+  /// Swipe right to pin (not in the Archived list). Groups where nobody owes
+  /// anything (settled, or new with no expenses yet) also slide left to
+  /// archive, or in the Archived view, to bring back.
+  Widget _swipe(BuildContext context, GroupDetail g, bool pinned, Widget card) {
     final unarchive = g.summary.hidden;
     final repo = AppScope.of(context).repository;
-    return ArchiveSwipe(
+    return GroupSwipe(
       key: ValueKey('swipe-${g.summary.id}'),
+      pinned: pinned,
       unarchive: unarchive,
-      onDismissed: () async {
-        final id = g.summary.id;
-        setState(() => _swiped[id] = unarchive);
-        try {
-          await repo.setGroupArchived(id, !unarchive);
-        } catch (_) {
-          if (!mounted) return;
-          setState(() => _swiped.remove(id));
-          ScaffoldMessenger.of(this.context).showSnackBar(
-            SnackBar(
-              content: Text(
-                "Couldn't ${unarchive ? 'unarchive' : 'archive'} "
-                '${g.summary.name}.',
-              ),
-            ),
-          );
-        }
-      },
+      onPin: unarchive ? null : () => repo.setPinned(g.summary.id, !pinned),
+      onArchive: !g.summary.allSquare
+          ? null
+          : () async {
+              final id = g.summary.id;
+              setState(() => _swiped[id] = unarchive);
+              try {
+                await repo.setGroupArchived(id, !unarchive);
+              } catch (_) {
+                if (!mounted) return;
+                setState(() => _swiped.remove(id));
+                ScaffoldMessenger.of(this.context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      "Couldn't ${unarchive ? 'unarchive' : 'archive'} "
+                      '${g.summary.name}.',
+                    ),
+                  ),
+                );
+              }
+            },
       child: card,
     );
   }

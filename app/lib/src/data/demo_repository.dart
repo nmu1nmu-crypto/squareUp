@@ -709,6 +709,11 @@ class _DemoGroup {
     startDate: startDate,
     endDate: endDate,
     notes: notes,
+    lastActivityAt: [
+      for (final e in expenses)
+        if (e.deletedAt == null) e.date,
+      for (final p in payments) p.date,
+    ].fold<DateTime?>(null, (a, b) => a == null || b.isAfter(a) ? b : a),
   );
 
   GroupDetail detail([bool archived = false]) {

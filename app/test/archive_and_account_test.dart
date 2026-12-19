@@ -25,13 +25,19 @@ void main() {
     );
     expect(card.color, SquaredPalette.light.settledCard);
 
-    // Groups that still owe money can't be swiped.
+    // Groups that still owe money only swipe right (to pin), not to archive.
     expect(
-      find.ancestor(
-        of: find.text('Golf Weekend'),
-        matching: find.byType(Dismissible),
-      ),
-      findsNothing,
+      tester
+          .widget<Dismissible>(
+            find
+                .ancestor(
+                  of: find.text('Golf Weekend'),
+                  matching: find.byType(Dismissible),
+                )
+                .first,
+          )
+          .direction,
+      DismissDirection.startToEnd,
     );
 
     await tester.drag(party, const Offset(-500, 0));

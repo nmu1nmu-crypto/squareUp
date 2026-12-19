@@ -133,7 +133,15 @@ class GroupSummary {
     this.startDate,
     this.endDate,
     this.notes,
+    this.lastActivityAt,
   });
+
+  /// When an expense or payment was last added, or when the group was made
+  /// if nothing has been added yet. Groups are listed newest activity first.
+  DateTime get lastActivity => lastActivityAt ?? createdAt;
+
+  /// Null until something is added.
+  final DateTime? lastActivityAt;
 
   /// Optional dates the group is for, e.g. a trip. [endDate] may be null for
   /// a single day.
