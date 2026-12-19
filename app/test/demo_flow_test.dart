@@ -53,7 +53,10 @@ void main() {
     // Group screen with settle-up suggestions.
     await tester.tap(find.text('House Bills'));
     await tester.pumpAndSettle();
-    expect(find.text('3 people'), findsOneWidget);
+    // The Settle up chip on the cover jumps to the settle-up section.
+    await tester.tap(find.byKey(const Key('chip-settle')));
+    await tester.pumpAndSettle();
+    expect(find.text('Priya pays You').hitTestable(), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Priya pays You'),
       200,
@@ -137,7 +140,7 @@ void main() {
     await tester.enterText(find.byKey(const Key('member-name')), 'Jo');
     await tester.tap(find.byKey(const Key('member-add')));
     await tester.pumpAndSettle();
-    expect(find.text('4 people'), findsOneWidget);
+    expect(find.text('J'), findsOneWidget); // Jo's avatar
 
     // Activity tab shows the new expense; Profile has the settle currency.
     await tester.tap(find.text('Activity'));
@@ -175,7 +178,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Ski 2027'), findsOneWidget);
-    expect(find.text('2 people'), findsOneWidget);
+    expect(find.text('M'), findsOneWidget); // Mia's avatar
     expect(find.text('All settled up'), findsOneWidget);
   });
 }

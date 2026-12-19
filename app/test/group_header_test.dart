@@ -48,7 +48,7 @@ void main() {
     await tester.tap(find.text('Greece Trip'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('chip-dates')), findsOneWidget);
-    expect(find.text('4 people'), findsOneWidget);
+    expect(find.byKey(const Key('chip-settle')), findsOneWidget);
     expect(find.text('Add notes'), findsOneWidget);
 
     // Notes (the chip row scrolls sideways on narrow phones).
@@ -125,7 +125,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Tuesday Padel'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('chip-people')), findsOneWidget);
+    expect(find.byKey(const Key('chip-settle')), findsOneWidget);
     expect(find.byKey(const Key('chip-dates')), findsNothing);
     expect(find.byKey(const Key('group-add-expense')), findsNothing);
 
