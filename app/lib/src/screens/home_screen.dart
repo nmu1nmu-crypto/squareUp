@@ -48,6 +48,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<_HomeData> _load(SquaredRepository repo) async {
     final groups = repo.loadAllGroups();
     final view = repo.loadSettleView();
+    await repo.pinnedGroups();
     final profile = repo
         .loadProfile()
         .then<MyProfile?>((p) => p)
@@ -59,7 +60,7 @@ class _HomeScreenState extends State<HomeScreen> {
   _HomeData? _ready(SquaredRepository repo) {
     final groups = repo.loadedAllGroups;
     final view = repo.loadedSettleView;
-    return groups == null || view == null
+    return groups == null || view == null || repo.loadedPinnedGroups == null
         ? null
         : _data(groups, view, repo.loadedProfile);
   }
@@ -185,19 +186,22 @@ class _HomeBodyState extends State<_HomeBody> {
     super.dispose();
   }
 
-  /// Fully settled groups slide left to archive, with a note saying so.
-  Widget _homeCard(GroupDetail g, SettleView view) {
-    final card = GroupCard(
-      group: g.summary,
-      view: view,
-      settled: g.isSettled,
-      archiveHint: g.isSettled,
-    );
-    if (!g.isSettled) return card;
-    return ArchiveSwipe(
+  /// Every group swipes right to pin. Fully settled groups also slide left
+  /// to archive, with a note saying so.
+  Widget _homeCard(GroupDetail g, SettleView view, bool pinned) {
+    final repo = AppScope.of(context).repository;
+    return GroupSwipe(
       key: ValueKey('home-swipe-${g.summary.id}'),
-      onDismissed: () => _archive(g),
-      child: card,
+      pinned: pinned,
+      onPin: () => repo.setPinned(g.summary.id, !pinned),
+      onArchive: g.isSettled ? () => _archive(g) : null,
+      child: GroupCard(
+        group: g.summary,
+        view: view,
+        settled: g.isSettled,
+        archiveHint: g.isSettled,
+        pinned: pinned,
+      ),
     );
   }
 
@@ -228,6 +232,13 @@ class _HomeBodyState extends State<_HomeBody> {
     final text = Theme.of(context).textTheme;
     final groups = data.groups;
     final view = data.view;
+    final pinned =
+        AppScope.of(context).repository.loadedPinnedGroups ?? const [];
+    // Pinned first, then latest activity. Home shows the top four.
+    final cards = orderGroups([
+      for (final g in groups)
+        if (!_swiped.contains(g.summary.id)) g,
+    ], pinned).take(4).toList();
     final overall = OverallBalance.from([
       for (final g in groups) g.summary,
     ], view);
@@ -336,7 +347,7 @@ class _HomeBodyState extends State<_HomeBody> {
                         ),
                       ),
                       SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
                         sliver: SliverList.list(
                           children: [
                             for (final b in extra)
@@ -366,19 +377,38 @@ class _HomeBodyState extends State<_HomeBody> {
                               onAction: () => context.go('/groups'),
                             ),
                             const SizedBox(height: 12),
-                            if (groups.isEmpty)
-                              _EmptyGroups()
-                            else
-                              for (final g
-                                  in groups
-                                      .where(
-                                        (g) => !_swiped.contains(g.summary.id),
-                                      )
-                                      .take(4)) ...[
-                                _homeCard(g, view),
-                                const SizedBox(height: 12),
-                              ],
+                            if (groups.isEmpty) _EmptyGroups(),
                           ],
+                        ),
+                      ),
+                      // Hold a card to drag it; it is pinned where dropped.
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                        sliver: SliverReorderableList(
+                          key: const Key('home-groups'),
+                          itemCount: cards.length,
+                          proxyDecorator: liftedCard,
+                          onReorderItem: (from, to) => moveGroup(
+                            context,
+                            [for (final g in cards) g.summary.id],
+                            from,
+                            to,
+                          ),
+                          itemBuilder: (context, i) {
+                            final g = cards[i];
+                            return ReorderableDelayedDragStartListener(
+                              key: ValueKey('home-group-${g.summary.id}'),
+                              index: i,
+                              child: Padding(
+                                padding: const EdgeInsets.only(bottom: 12),
+                                child: _homeCard(
+                                  g,
+                                  view,
+                                  pinned.contains(g.summary.id),
+                                ),
+                              ),
+                            );
+                          },
                         ),
                       ),
                     ],
@@ -512,52 +542,130 @@ class TotalCard extends StatelessWidget {
 /// Slide a group card left to archive it (or, in the Archived view, to
 /// bring it back). The parent must drop the card as soon as
 /// [onDismissed] runs.
-class ArchiveSwipe extends StatelessWidget {
-  const ArchiveSwipe({
+/// Swipe right to pin a group to the top (or unpin it). Groups that can be
+/// archived also swipe left to archive, or with [unarchive], to bring back.
+class GroupSwipe extends StatelessWidget {
+  const GroupSwipe({
     required super.key,
-    required this.onDismissed,
+    required this.pinned,
+    required this.onPin,
     required this.child,
+    this.onArchive,
     this.unarchive = false,
   });
 
-  final VoidCallback onDismissed;
+  /// Is pinned now; a swipe right unpins it.
+  final bool pinned;
+
+  /// Null where pinning doesn't apply (the Archived list).
+  final VoidCallback? onPin;
+
+  /// Null when the group can't be archived (money still owed).
+  final VoidCallback? onArchive;
   final Widget child;
   final bool unarchive;
 
   @override
   Widget build(BuildContext context) {
+    Widget label(IconData icon, String text, Alignment side) => Container(
+      alignment: side,
+      padding: const EdgeInsets.symmetric(horizontal: 24),
+      decoration: BoxDecoration(
+        color: context.sq.green,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, color: Colors.white),
+          const SizedBox(height: 2),
+          Text(
+            text,
+            style: const TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (onPin == null && onArchive == null) return child;
     return Dismissible(
       key: key!,
-      direction: DismissDirection.endToStart,
-      background: Container(
-        alignment: Alignment.centerRight,
-        padding: const EdgeInsets.only(right: 24),
-        decoration: BoxDecoration(
-          color: context.sq.green,
-          borderRadius: BorderRadius.circular(18),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              unarchive ? Icons.unarchive_rounded : Icons.archive_rounded,
-              color: Colors.white,
-            ),
-            const SizedBox(height: 2),
-            Text(
-              unarchive ? 'Unarchive' : 'Archive',
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ),
+      direction: onArchive == null
+          ? DismissDirection.startToEnd
+          : onPin == null
+          ? DismissDirection.endToStart
+          : DismissDirection.horizontal,
+      // Pinning keeps the card; only archiving takes it away.
+      dismissThresholds: const {DismissDirection.startToEnd: 0.3},
+      background: label(
+        pinned ? Icons.push_pin_outlined : Icons.push_pin_rounded,
+        pinned ? 'Unpin' : 'Pin',
+        Alignment.centerLeft,
       ),
-      onDismissed: (_) => onDismissed(),
+      secondaryBackground: label(
+        unarchive ? Icons.unarchive_rounded : Icons.archive_rounded,
+        unarchive ? 'Unarchive' : 'Archive',
+        Alignment.centerRight,
+      ),
+      confirmDismiss: (direction) async {
+        if (direction == DismissDirection.startToEnd) {
+          onPin?.call();
+          return false;
+        }
+        return true;
+      },
+      onDismissed: (_) => onArchive?.call(),
       child: child,
     );
   }
+}
+
+/// How a group card looks while it is being dragged: lifted, with a soft
+/// shadow.
+Widget liftedCard(Widget child, int index, Animation<double> animation) =>
+    AnimatedBuilder(
+      animation: animation,
+      builder: (context, child) {
+        final t = Curves.easeOut.transform(animation.value);
+        return Transform.scale(
+          scale: 1 + 0.03 * t,
+          child: Material(
+            color: Colors.transparent,
+            elevation: 8 * t,
+            shadowColor: Colors.black38,
+            borderRadius: BorderRadius.circular(18),
+            child: child,
+          ),
+        );
+      },
+      child: child,
+    );
+
+/// Applies a drag in a group list: pins the group at its new spot, or says
+/// why nothing moved.
+void moveGroup(BuildContext context, List<String> shown, int from, int to) {
+  final repo = AppScope.of(context).repository;
+  final pinned = repo.loadedPinnedGroups ?? const [];
+  final next = pinnedAfterMove(pinned, shown, from: from, to: to);
+  if (next == null) {
+    if (from != to) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Groups go by latest activity. Drag one to the top, or swipe '
+              'right, to pin it.',
+            ),
+          ),
+        );
+    }
+    return;
+  }
+  repo.setPinnedGroups(next);
 }
 
 class GroupCard extends StatelessWidget {
@@ -568,8 +676,12 @@ class GroupCard extends StatelessWidget {
     this.details = const [],
     this.settled = false,
     this.archiveHint = false,
+    this.pinned = false,
   });
   final GroupSummary group;
+
+  /// Pinned to the top: a small pin shows by the name.
+  final bool pinned;
   final SettleView view;
 
   /// Everyone is square: drawn on a darker card so it stands back.
@@ -610,11 +722,27 @@ class GroupCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      g.name,
-                      style: text.titleMedium?.copyWith(fontSize: 17),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                    Row(
+                      children: [
+                        if (pinned) ...[
+                          Icon(
+                            Icons.push_pin_rounded,
+                            key: const Key('pinned-icon'),
+                            size: 15,
+                            color: context.sq.green,
+                            semanticLabel: 'Pinned',
+                          ),
+                          const SizedBox(width: 4),
+                        ],
+                        Flexible(
+                          child: Text(
+                            g.name,
+                            style: text.titleMedium?.copyWith(fontSize: 17),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 2),
                     Text(

@@ -75,6 +75,15 @@ class LocalPrefs {
   static Future<void> setLastVenue(Venue v) async =>
       (await _prefs())?.setString(_venueKey, jsonEncode(v.toJson()));
 
+  static const _pinnedKey = 'pinned_groups';
+
+  /// Groups pinned to the top of Home and Groups, in the order shown.
+  static Future<List<String>> pinnedGroups() async =>
+      (await _prefs())?.getStringList(_pinnedKey) ?? const [];
+
+  static Future<void> setPinnedGroups(List<String> ids) async =>
+      (await _prefs())?.setStringList(_pinnedKey, ids);
+
   static const _requestKey = 'request_payout_kind';
 
   /// The way to get paid picked last time on Settle up (e.g. "monzo"), so

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:squared_core/squared_core.dart';
 
 import 'expense_icons.dart';
+import 'local_prefs.dart';
 import 'models.dart';
 import 'payout.dart';
 import 'settle_view.dart';
@@ -98,6 +99,29 @@ abstract class SquaredRepository extends ChangeNotifier {
   /// All my groups if they are already loaded.
   List<GroupDetail>? get loadedAllGroups =>
       peek<List<GroupDetail>>('all-groups');
+
+  List<String>? _pinned;
+
+  /// Groups pinned to the top, in the order I put them. Kept on this phone.
+  Future<List<String>> pinnedGroups() async =>
+      _pinned ??= await LocalPrefs.pinnedGroups();
+
+  /// The pinned groups if already read, so screens can sort straight away.
+  List<String>? get loadedPinnedGroups => _pinned;
+
+  /// Saves a new pinned order and redraws the lists, without reloading any
+  /// groups from the server.
+  Future<void> setPinnedGroups(List<String> ids) async {
+    _pinned = List.unmodifiable(ids);
+    notifyOnly(const []);
+    await LocalPrefs.setPinnedGroups(ids);
+  }
+
+  Future<void> setPinned(String groupId, bool pinned) async {
+    final now = [...await pinnedGroups()]..remove(groupId);
+    // A newly pinned group goes to the very top.
+    await setPinnedGroups(pinned ? [groupId, ...now] : now);
+  }
 
   /// Groups I'm in, newest first.
   Future<List<GroupSummary>> loadGroups();
@@ -415,4 +439,61 @@ class OverallBalance {
         OverallBalance(Money(owed[c] ?? 0, c), Money(owe[c] ?? 0, c)),
     ];
   }
+}
+
+/// Home and Groups order: pinned groups first, in the order they were put
+/// in, then every other group by its latest expense or payment.
+List<GroupDetail> orderGroups(List<GroupDetail> groups, List<String> pinned) {
+  final rank = {for (final (i, id) in pinned.indexed) id: i};
+  return [...groups]..sort((a, b) {
+    final ra = rank[a.summary.id];
+    final rb = rank[b.summary.id];
+    if (ra != null || rb != null) {
+      if (ra == null) return 1;
+      if (rb == null) return -1;
+      return ra.compareTo(rb);
+    }
+    final byActivity = b.summary.lastActivity.compareTo(a.summary.lastActivity);
+    return byActivity != 0
+        ? byActivity
+        : b.summary.createdAt.compareTo(a.summary.createdAt);
+  });
+}
+
+/// The pinned list after a drag in a list ordered by [orderGroups].
+///
+/// [shown] is the ids on screen in order, [from] where the dragged group
+/// was and [to] where it ended up, counted with it taken out.
+///
+/// Only pinned groups keep a hand-made order, so:
+/// * dropped among the pinned groups (or just below the last one), the
+///   group is pinned at that spot;
+/// * a pinned group dragged further down, among the others, is unpinned;
+/// * an unpinned group moved among the others changes nothing, as those
+///   follow the latest activity. Returns null then.
+List<String>? pinnedAfterMove(
+  List<String> pinned,
+  List<String> shown, {
+  required int from,
+  required int to,
+}) {
+  final moved = shown[from];
+  final rest = [...shown]..removeAt(from);
+  final at = to;
+  final pinnedShown = [
+    for (final id in rest)
+      if (pinned.contains(id)) id,
+  ];
+  final out = [...pinned]..remove(moved);
+  if (at > pinnedShown.length) {
+    return pinned.contains(moved) ? out : null;
+  }
+  if (at < pinnedShown.length) {
+    out.insert(out.indexOf(pinnedShown[at]), moved);
+  } else if (pinnedShown.isEmpty) {
+    out.insert(0, moved);
+  } else {
+    out.insert(out.indexOf(pinnedShown.last) + 1, moved);
+  }
+  return out;
 }

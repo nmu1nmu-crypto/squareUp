@@ -282,10 +282,14 @@ void main() {
       find.text('Sabu owes Manoj £15.00', findRichText: true),
       findsOneWidget,
     );
-    // Not everyone has paid, so it can't be archived yet.
+    // Not everyone has paid, so it can't be archived yet (only pinned).
     expect(
-      find.ancestor(of: card, matching: find.byType(Dismissible)),
-      findsNothing,
+      tester
+          .widget<Dismissible>(
+            find.ancestor(of: card, matching: find.byType(Dismissible)).first,
+          )
+          .direction,
+      DismissDirection.startToEnd,
     );
     expect(
       (await repo.settledGroups()).any((s) => s.summary.id == id),
@@ -314,13 +318,19 @@ void homeArchiveTests() {
       ),
       findsOneWidget,
     );
-    // Groups that still owe can't be swiped on Home.
+    // Groups that still owe only swipe right on Home (to pin).
     expect(
-      find.ancestor(
-        of: find.text('Golf Weekend'),
-        matching: find.byType(Dismissible),
-      ),
-      findsNothing,
+      tester
+          .widget<Dismissible>(
+            find
+                .ancestor(
+                  of: find.text('Golf Weekend'),
+                  matching: find.byType(Dismissible),
+                )
+                .first,
+          )
+          .direction,
+      DismissDirection.startToEnd,
     );
 
     await tester.drag(party, const Offset(-500, 0));

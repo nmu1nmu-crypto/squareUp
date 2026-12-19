@@ -576,7 +576,7 @@ class SupabaseRepository extends SquaredRepository {
 
   static const _expenseColumns =
       'id, description, notes, category_id, currency, amount_minor, '
-      'expense_date, created_by, deleted_at, deleted_by, deleted_note, '
+      'expense_date, created_at, created_by, deleted_at, deleted_by, deleted_note, '
       'venue_name, venue_address, venue_lat, venue_lng, '
       'booking_date, booking_start, booking_end, '
       'receipts(storage_path), '
@@ -629,7 +629,7 @@ class SupabaseRepository extends SquaredRepository {
           .from('payments')
           .select(
             'id, group_id, from_member_id, to_member_id, currency, '
-            'amount_minor, paid_on',
+            'amount_minor, paid_on, created_at',
           )
           .inFilter('group_id', ids)
           .isFilter('deleted_at', null)
@@ -779,6 +779,15 @@ class SupabaseRepository extends SquaredRepository {
         startDate: _date(group['start_date']),
         endDate: _date(group['end_date']),
         notes: group['description'] as String?,
+        lastActivityAt:
+            [
+              for (final e in expenseRows)
+                if (e['deleted_at'] == null) _timestamp(e['created_at']),
+              for (final p in paymentRows) _timestamp(p['created_at']),
+            ].nonNulls.fold<DateTime?>(
+              null,
+              (a, b) => a == null || b.isAfter(a) ? b : a,
+            ),
       ),
       members: members,
       defaultCurrency: group['default_currency'] as String,
