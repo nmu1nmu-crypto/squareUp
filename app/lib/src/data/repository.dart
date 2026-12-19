@@ -5,6 +5,7 @@ import 'package:squared_core/squared_core.dart';
 
 import 'expense_icons.dart';
 import 'models.dart';
+import 'payout.dart';
 import 'settle_view.dart';
 
 /// Everything the screens need from the backend. Two implementations:
@@ -107,12 +108,27 @@ abstract class SquaredRepository extends ChangeNotifier {
   /// longer counts towards any balance or total.
   /// [note] is an optional reason, shown with it in Activity.
   Future<void> deleteExpense(String groupId, String expenseId, {String? note});
+
+  /// Records that money changed hands. [method] says how (cash, a pay
+  /// link, a bank transfer); null when not known.
   Future<void> recordPayment({
     required String groupId,
     required String fromMemberId,
     required String toMemberId,
     required Money amount,
+    PaymentMethod? method,
   });
+
+  /// How [userId] likes to get paid (only people I share a group with).
+  /// Empty for placeholders and for people who have not added any.
+  Future<List<PayoutMethod>> loadPayoutMethods(String userId);
+
+  /// My own ways to get paid, shown under Profile > Get paid.
+  Future<List<PayoutMethod>> loadMyPayoutMethods();
+
+  /// Adds or replaces my method of this kind.
+  Future<void> savePayoutMethod(PayoutMethod method);
+  Future<void> removePayoutMethod(PayoutKind kind);
 
   /// Creates a group with me as its first member. Returns the new id.
   Future<String> createGroup({

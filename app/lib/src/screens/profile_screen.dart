@@ -290,6 +290,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       trailing: const Icon(Icons.chevron_right_rounded),
                       onTap: () => context.push('/account'),
                     ),
+                    ListTile(
+                      key: const Key('get-paid'),
+                      leading: const _RowIcon(Icons.account_balance_rounded),
+                      title: const Text('Get paid'),
+                      subtitle: const Text(
+                        'Monzo, PayPal, Revolut or bank details',
+                      ),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => context.push('/get-paid'),
+                    ),
                     const _AppearanceRow(),
                     ListTile(
                       key: const Key('settle-currency'),

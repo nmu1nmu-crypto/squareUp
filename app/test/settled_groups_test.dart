@@ -54,6 +54,8 @@ void main() {
       find.byKey(const Key('settled-groups')),
       200,
     );
+    await tester.ensureVisible(find.byKey(const Key('settled-groups')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('settled-groups')));
     await tester.pumpAndSettle();
 
@@ -106,6 +108,8 @@ void main() {
       find.byKey(const Key('settled-groups')),
       200,
     );
+    await tester.ensureVisible(find.byKey(const Key('settled-groups')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('settled-groups')));
     await tester.pumpAndSettle();
     expect(find.text('Solo Trip'), findsOneWidget);
@@ -181,6 +185,8 @@ void main() {
       find.byKey(const Key('settled-groups')),
       200,
     );
+    await tester.ensureVisible(find.byKey(const Key('settled-groups')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('settled-groups')));
     await tester.pumpAndSettle();
 

@@ -1,12 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:squared_core/squared_core.dart';
 
-import '../app_scope.dart';
 import '../data/models.dart';
 import '../theme.dart';
 import 'common.dart';
+import 'settle_sheet.dart';
 
-/// "Priya pays You £55.00   [Mark as paid]"
+/// "Priya pays You £55.00   [Settle up]"
 class SettleRow extends StatelessWidget {
   const SettleRow({
     super.key,
@@ -15,6 +15,7 @@ class SettleRow extends StatelessWidget {
     required this.to,
     required this.amount,
     this.groupName,
+    this.groupLabel,
   });
 
   final String groupId;
@@ -24,6 +25,10 @@ class SettleRow extends StatelessWidget {
 
   /// Shown under the amount on the cross-group settle-up screen.
   final String? groupName;
+
+  /// The group's name for the settle sheet and pay-link reference, when
+  /// [groupName] is not shown (on the group's own page).
+  final String? groupLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -78,24 +83,15 @@ class SettleRow extends StatelessWidget {
                 fontSize: 14,
               ),
             ),
-            onPressed: () async {
-              await AppScope.of(context).repository.recordPayment(
-                groupId: groupId,
-                fromMemberId: from.id,
-                toMemberId: to.id,
-                amount: amount,
-              );
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      'Recorded: ${name(from)} paid ${amount.format()}',
-                    ),
-                  ),
-                );
-              }
-            },
-            child: const Text('Mark as paid'),
+            onPressed: () => showSettleSheet(
+              context,
+              groupId: groupId,
+              from: from,
+              to: to,
+              amount: amount,
+              groupName: groupName ?? groupLabel,
+            ),
+            child: const Text('Settle up'),
           ),
         ],
       ),

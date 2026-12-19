@@ -10,6 +10,7 @@ import 'screens/account_screen.dart';
 import 'screens/activity_screen.dart';
 import 'screens/add_expense_screen.dart';
 import 'screens/create_group_screen.dart';
+import 'screens/get_paid_screen.dart';
 import 'screens/group_extras.dart';
 import 'screens/group_screen.dart';
 import 'screens/groups_screen.dart';
@@ -164,6 +165,11 @@ class _SquaredAppState extends State<SquaredApp> with WidgetsBindingObserver {
         path: '/settled-groups',
         parentNavigatorKey: _rootKey,
         builder: (_, _) => const SettledGroupsScreen(),
+      ),
+      GoRoute(
+        path: '/get-paid',
+        parentNavigatorKey: _rootKey,
+        builder: (_, _) => const GetPaidScreen(),
       ),
       GoRoute(
         path: '/notifications',

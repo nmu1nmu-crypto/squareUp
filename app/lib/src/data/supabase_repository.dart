@@ -8,6 +8,7 @@ import '../config.dart';
 
 import 'booking.dart';
 import 'models.dart';
+import 'payout.dart';
 import 'repository.dart';
 import 'settle_view.dart';
 
@@ -890,14 +891,66 @@ class SupabaseRepository extends SquaredRepository {
     required String fromMemberId,
     required String toMemberId,
     required Money amount,
+    PaymentMethod? method,
   }) async {
-    await _db.from('payments').insert({
+    final row = {
       'group_id': groupId,
       'from_member_id': fromMemberId,
       'to_member_id': toMemberId,
       'currency': amount.currency,
       'amount_minor': amount.minor,
+    };
+    try {
+      await _db.from('payments').insert({...row, 'method': ?method?.name});
+    } on PostgrestException catch (e) {
+      // The method column arrives with migration 20261219000013. Until it
+      // is applied, still record the payment.
+      if (method == null || e.code != 'PGRST204') rethrow;
+      await _db.from('payments').insert(row);
+    }
+    notifyListeners();
+  }
+
+  // ---------------------------------------------------------------- payouts
+
+  @override
+  Future<List<PayoutMethod>> loadPayoutMethods(String userId) =>
+      remember('payouts:$userId', () => _fetchPayouts(userId));
+
+  Future<List<PayoutMethod>> _fetchPayouts(String userId) async {
+    try {
+      final rows = await _db
+          .from('payout_methods')
+          .select('kind, handle, account_name, sort_code, account_number')
+          .eq('user_id', userId);
+      final list = [for (final r in rows) ?PayoutMethod.fromRow(r)];
+      list.sort((a, b) => a.kind.index.compareTo(b.kind.index));
+      return list;
+    } on PostgrestException {
+      // Table not there yet (migration 20261219000013): nothing saved.
+      return const [];
+    }
+  }
+
+  @override
+  Future<List<PayoutMethod>> loadMyPayoutMethods() => loadPayoutMethods(_uid);
+
+  @override
+  Future<void> savePayoutMethod(PayoutMethod method) async {
+    await _db.from('payout_methods').upsert({
+      'user_id': _uid,
+      ...method.toRow(),
     });
+    notifyListeners();
+  }
+
+  @override
+  Future<void> removePayoutMethod(PayoutKind kind) async {
+    await _db
+        .from('payout_methods')
+        .delete()
+        .eq('user_id', _uid)
+        .eq('kind', kind.name);
     notifyListeners();
   }
 

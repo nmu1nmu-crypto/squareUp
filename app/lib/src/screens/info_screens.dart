@@ -39,8 +39,16 @@ const _faq = <(String, String)>[
   ),
   (
     'How does settling up work?',
-    'squareUp works out the fewest payments that square everyone up. Pay '
-        'your friend however you like, then tap Mark as paid.',
+    'squareUp works out the fewest payments that square everyone up. Tap '
+        'Settle up to pay with your friend\'s Monzo, PayPal or Revolut link '
+        '(the amount is filled in) or copy their bank details. Paid in cash '
+        'or another way? Record it from the same screen. squareUp never '
+        'holds your money.',
+  ),
+  (
+    'How do friends pay me?',
+    'Add your Monzo, PayPal or Revolut username or UK bank details under '
+        'Profile → Get paid. Only people in your groups can see them.',
   ),
   (
     'Can I add friends who aren\'t on squareUp?',
