@@ -633,7 +633,7 @@ class SupabaseRepository extends SquaredRepository {
 
   static const _expenseColumns =
       'id, description, notes, category_id, currency, amount_minor, '
-      'expense_date, created_at, created_by, deleted_at, deleted_by, deleted_note, '
+      'expense_date, created_at, updated_at, created_by, deleted_at, deleted_by, deleted_note, '
       'venue_name, venue_address, venue_lat, venue_lng, '
       'booking_date, booking_start, booking_end, '
       'receipts(storage_path), '
@@ -839,8 +839,13 @@ class SupabaseRepository extends SquaredRepository {
         notes: group['description'] as String?,
         lastActivityAt:
             [
-              for (final e in expenseRows)
-                if (e['deleted_at'] == null) _timestamp(e['created_at']),
+              // Adding, editing or deleting an expense, or recording a
+              // payment, all count: whatever settles a group brings it up
+              // to just under the pinned ones.
+              for (final e in expenseRows) ...[
+                _timestamp(e['created_at']),
+                _timestamp(e['updated_at']),
+              ],
               for (final p in paymentRows) _timestamp(p['created_at']),
             ].nonNulls.fold<DateTime?>(
               null,

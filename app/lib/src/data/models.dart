@@ -221,8 +221,9 @@ class GroupSummary {
   String get typeLabel => sport?.label ?? kind.label;
   IconData get typeIcon => sport?.icon ?? kind.icon;
 
-  /// When an expense or payment was last added, or when the group was made
-  /// if nothing has been added yet. Groups are listed newest activity first.
+  /// When an expense was last added, edited or deleted, or a payment was
+  /// recorded (so a group that has just been settled comes up), or when the
+  /// group was made if nothing has happened yet. Groups are listed newest activity first.
   DateTime get lastActivity => lastActivityAt ?? createdAt;
 
   /// Null until something is added.
