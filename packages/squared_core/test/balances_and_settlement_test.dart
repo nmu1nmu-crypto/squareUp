@@ -147,4 +147,66 @@ void main() {
       }
     });
   });
+
+  group('directDebts', () {
+    test('Christmas Meal: each debt from the bills, not simplified', () {
+      final expenses = [
+        LedgerExpense(
+          currency: 'GBP',
+          paid: {'me': 10000},
+          owed: {'sue': 5000, 'me': 5000},
+        ),
+        LedgerExpense(
+          currency: 'GBP',
+          paid: {'me': 2000},
+          owed: {'sue': 1000, 'me': 1000},
+        ),
+        LedgerExpense(
+          currency: 'GBP',
+          paid: {'manoj': 3000},
+          owed: {'manoj': 1000, 'sue': 1000, 'me': 1000},
+        ),
+      ];
+      final d = directDebts(expenses: expenses)['GBP']!;
+      expect(d.first, const Transfer('sue', 'me', 6000));
+      expect(
+        d,
+        unorderedEquals([
+          const Transfer('sue', 'me', 6000),
+          const Transfer('me', 'manoj', 1000),
+          const Transfer('sue', 'manoj', 1000),
+        ]),
+      );
+      // Same balances as the simplified view.
+      final b = computeBalances(expenses: expenses)['GBP']!;
+      final net = <String, int>{};
+      for (final t in d) {
+        net[t.from] = (net[t.from] ?? 0) - t.amount;
+        net[t.to] = (net[t.to] ?? 0) + t.amount;
+      }
+      expect(net, {
+        for (final e in b.entries)
+          if (e.value != 0) e.key: e.value,
+      });
+    });
+
+    test('payments reduce and can reverse a debt; two payers split it', () {
+      final d = directDebts(
+        expenses: [
+          LedgerExpense(
+            currency: 'GBP',
+            paid: {'a': 600, 'b': 300},
+            owed: {'a': 300, 'b': 300, 'c': 300},
+          ),
+        ],
+        payments: [
+          LedgerPayment(from: 'c', to: 'a', amount: 200, currency: 'GBP'),
+          LedgerPayment(from: 'b', to: 'a', amount: 250, currency: 'GBP'),
+        ],
+      )['GBP']!;
+      // c's 200 to a is paid. b paid a 250 against 200 owed, and a owes b 100
+      // for its part of b's payment: a now owes b 150.
+      expect(d, [const Transfer('a', 'b', 150), const Transfer('c', 'b', 100)]);
+    });
+  });
 }

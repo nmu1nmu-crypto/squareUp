@@ -12,7 +12,11 @@ class SettleView {
     required this.currency,
     required this.rates,
     this.sampleRates = false,
+    this.simplify = true,
   });
+
+  /// Fewest payments (true) or each person-to-person debt (false).
+  final bool simplify;
 
   final String currency;
   final ExchangeRates? rates;
@@ -66,4 +70,37 @@ class SettleView {
       m.currency == currency || rates == null || !_canConvert([m.currency])
       ? m
       : rates!.convert(m, currency);
+
+  /// Who pays whom in [g]: simplified or direct, by [simplify].
+  List<(Transfer<String>, String)> transfers(GroupDetail g) {
+    if (simplify) return suggestions(g.balances);
+    final byCurrency = g.directDebts;
+    if (byCurrency.isEmpty) return const [];
+    if (!_canConvert(byCurrency.keys)) {
+      return [
+        for (final e in byCurrency.entries)
+          for (final t in e.value) (t, e.key),
+      ];
+    }
+    // Net each pair in the settle currency.
+    final net = <(String, String), int>{};
+    byCurrency.forEach((cur, list) {
+      for (final t in list) {
+        final m = convert(Money(t.amount, cur)).minor;
+        final (a, b) = t.from.compareTo(t.to) < 0
+            ? (t.from, t.to)
+            : (t.to, t.from);
+        final sign = a == t.from ? 1 : -1;
+        net[(a, b)] = (net[(a, b)] ?? 0) + sign * m;
+      }
+    });
+    final out = [
+      for (final e in net.entries)
+        if (e.value != 0)
+          e.value > 0
+              ? Transfer(e.key.$1, e.key.$2, e.value)
+              : Transfer(e.key.$2, e.key.$1, -e.value),
+    ]..sort((a, b) => b.amount.compareTo(a.amount));
+    return [for (final t in out) (t, currency)];
+  }
 }

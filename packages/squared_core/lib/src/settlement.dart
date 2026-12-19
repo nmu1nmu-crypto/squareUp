@@ -1,3 +1,6 @@
+import 'balances.dart';
+import 'split.dart';
+
 /// A suggested settle-up payment: [from] should pay [to] [amount] minor units.
 class Transfer<K> {
   const Transfer(this.from, this.to, this.amount);
@@ -67,4 +70,61 @@ class _Entry<K> {
   final K key;
   int amount;
   final int order;
+}
+
+/// Who owes whom straight from the bills, without simplifying: each
+/// person's share of an expense is owed to whoever paid it (split in
+/// proportion to what each payer put in), payments between two people
+/// reduce what one owes the other, and each pair is then netted.
+///
+/// More payments than [simplifyDebts] in general, but each one matches a
+/// real debt ("You owe Manoj £10 for Food"). Every member's transfers still
+/// add up to their balance. Per currency; largest first.
+Map<String, List<Transfer<K>>> directDebts<K>({
+  Iterable<LedgerExpense<K>> expenses = const [],
+  Iterable<LedgerPayment<K>> payments = const [],
+}) {
+  // owes[currency][(debtor, creditor)] in minor units.
+  final owes = <String, Map<(K, K), int>>{};
+  void add(String currency, K from, K to, int amount) {
+    if (from == to || amount == 0) return;
+    final bucket = owes.putIfAbsent(currency, () => {});
+    bucket[(from, to)] = (bucket[(from, to)] ?? 0) + amount;
+  }
+
+  for (final e in expenses) {
+    final payers = {
+      for (final p in e.paid.entries)
+        if (p.value > 0) p.key: p.value,
+    };
+    if (payers.isEmpty) continue;
+    for (final share in e.owed.entries) {
+      if (share.value == 0) continue;
+      final parts = allocate(share.value, payers);
+      parts.forEach((payer, part) => add(e.currency, share.key, payer, part));
+    }
+  }
+  for (final p in payments) {
+    // Paying someone is the same as them owing you that amount back.
+    add(p.currency, p.to, p.from, p.amount);
+  }
+
+  final result = <String, List<Transfer<K>>>{};
+  owes.forEach((currency, bucket) {
+    final done = <(K, K)>{};
+    final transfers = <Transfer<K>>[];
+    for (final pair in bucket.keys) {
+      if (done.contains(pair)) continue;
+      final back = (pair.$2, pair.$1);
+      done
+        ..add(pair)
+        ..add(back);
+      final net = bucket[pair]! - (bucket[back] ?? 0);
+      if (net > 0) transfers.add(Transfer(pair.$1, pair.$2, net));
+      if (net < 0) transfers.add(Transfer(pair.$2, pair.$1, -net));
+    }
+    transfers.sort((a, b) => b.amount.compareTo(a.amount));
+    result[currency] = transfers;
+  });
+  return result;
 }

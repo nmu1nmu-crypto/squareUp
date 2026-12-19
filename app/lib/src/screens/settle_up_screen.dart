@@ -46,10 +46,10 @@ class _SettleUpScreenState extends State<SettleUpScreen> {
     super.dispose();
   }
 
-  Future<List<PendingPayment>> _load(SquaredRepository repo) async {
+  Future<(List<PendingPayment>, bool)> _load(SquaredRepository repo) async {
     final groups = repo.loadAllGroups();
-    final view = repo.loadSettleView();
-    return PendingPayment.mine(await groups, await view);
+    final view = await repo.loadSettleView();
+    return (PendingPayment.mine(await groups, view), view.simplify);
   }
 
   void _setAcross(bool on) {
@@ -100,11 +100,11 @@ class _SettleUpScreenState extends State<SettleUpScreen> {
       ),
       body: ListenableBuilder(
         listenable: repo,
-        builder: (context, _) => FutureBuilder<List<PendingPayment>>(
+        builder: (context, _) => FutureBuilder<(List<PendingPayment>, bool)>(
           future: _load(repo),
           builder: (context, snap) {
             if (!snap.hasData) return LoadingOrError(snap);
-            final all = snap.data!;
+            final (all, simplify) = snap.data!;
             if (all.isEmpty) {
               return Center(
                 child: Text(
@@ -185,11 +185,23 @@ class _SettleUpScreenState extends State<SettleUpScreen> {
                   ],
                 ),
                 const SizedBox(height: 12),
-                _AcrossToggle(
-                  on: across,
-                  people: combined.length,
-                  groupPicked: selected != null,
-                  onChanged: canCombine ? _setAcross : null,
+                SoftCard(
+                  padding: EdgeInsets.zero,
+                  child: Column(
+                    children: [
+                      _SimplifyToggle(
+                        on: simplify,
+                        onChanged: repo.setSimplifyDebts,
+                      ),
+                      Divider(height: 1, indent: 52, color: context.sq.line),
+                      _AcrossToggle(
+                        on: across,
+                        people: combined.length,
+                        groupPicked: selected != null,
+                        onChanged: canCombine ? _setAcross : null,
+                      ),
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 12),
                 if (rows.isEmpty)
@@ -221,6 +233,28 @@ class _SettleUpScreenState extends State<SettleUpScreen> {
   }
 }
 
+/// "Simplify payments" switch: fewest payments, or each debt from the bills.
+class _SimplifyToggle extends StatelessWidget {
+  const _SimplifyToggle({required this.on, required this.onChanged});
+
+  final bool on;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) => _SettingRow(
+    icon: Icons.auto_fix_high_rounded,
+    title: 'Simplify payments',
+    note: on
+        ? 'Fewest payments. Someone may pay a person on your behalf, so not '
+              'every debt shows separately.'
+        : 'Shows each person-to-person debt from the bills, as owed.',
+    switchKey: const Key('settle-simplify'),
+    noteKey: const Key('settle-simplify-note'),
+    value: on,
+    onChanged: onChanged,
+  );
+}
+
 /// "Settle across groups" switch, with a line saying what it will do.
 class _AcrossToggle extends StatelessWidget {
   const _AcrossToggle({
@@ -237,8 +271,6 @@ class _AcrossToggle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    final sq = context.sq;
     final note = groupPicked
         ? 'Choose All groups to combine payments.'
         : people == 0
@@ -249,37 +281,68 @@ class _AcrossToggle extends StatelessWidget {
               'Recording it squares every group.'
         : 'Combine what you and ${people == 1 ? '1 person' : '$people people'} '
               'owe each other in different groups into one payment.';
-    return SoftCard(
-      padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
-      onTap: onChanged == null ? null : () => onChanged!(!on),
-      child: Row(
-        children: [
-          Icon(
-            Icons.merge_type_rounded,
-            color: onChanged == null ? sq.mutedInk : sq.greenDark,
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Settle across groups', style: text.titleSmall),
-                const SizedBox(height: 2),
-                Text(
-                  note,
-                  key: const Key('settle-across-note'),
-                  style: text.bodySmall?.copyWith(color: sq.mutedInk),
-                ),
-              ],
+    return _SettingRow(
+      icon: Icons.merge_type_rounded,
+      title: 'Settle across groups',
+      note: note,
+      switchKey: const Key('settle-across'),
+      noteKey: const Key('settle-across-note'),
+      value: on,
+      onChanged: onChanged,
+    );
+  }
+}
+
+/// Icon, title, a line of explanation, and a switch. Tapping the row flips it.
+class _SettingRow extends StatelessWidget {
+  const _SettingRow({
+    required this.icon,
+    required this.title,
+    required this.note,
+    required this.switchKey,
+    required this.noteKey,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final IconData icon;
+  final String title;
+  final String note;
+  final Key switchKey;
+  final Key noteKey;
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final sq = context.sq;
+    return InkWell(
+      onTap: onChanged == null ? null : () => onChanged!(!value),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
+        child: Row(
+          children: [
+            Icon(icon, color: onChanged == null ? sq.mutedInk : sq.greenDark),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: text.titleSmall),
+                  const SizedBox(height: 2),
+                  Text(
+                    note,
+                    key: noteKey,
+                    style: text.bodySmall?.copyWith(color: sq.mutedInk),
+                  ),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(width: 8),
-          Switch(
-            key: const Key('settle-across'),
-            value: on,
-            onChanged: onChanged,
-          ),
-        ],
+            const SizedBox(width: 8),
+            Switch(key: switchKey, value: value, onChanged: onChanged),
+          ],
+        ),
       ),
     );
   }
