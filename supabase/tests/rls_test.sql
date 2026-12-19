@@ -667,3 +667,75 @@ select test.as_user('00000000-0000-0000-0000-00000000000b');
 select public.clear_my_bank_details();
 select test.ok((select count(*) from public.bank_details_for(auth.uid())) = 0, 'you can remove your bank details');
 reset role;
+
+-- ------------------------------------------------- Booking emails
+insert into vault.decrypted_secrets (name, decrypted_secret)
+values ('inbound_email_address', 'abc123@inbound.example.com')
+on conflict (name) do update set decrypted_secret = excluded.decrypted_secret;
+
+select test.as_user('00000000-0000-0000-0000-00000000000a');
+create temp table inbox_a as
+  select * from public.my_booking_inbox((select v from test.ids where k='pay_group'));
+select test.ok((select address from inbox_a) ~ '^abc123\+[a-z0-9]{10}@inbound\.example\.com$',
+  'you get a private forwarding address for the group');
+select test.ok((select address from public.my_booking_inbox((select v from test.ids where k='pay_group')))
+  = (select address from inbox_a), 'asking again gives the same address');
+select test.fails($$insert into public.email_inboxes (group_id, member_id, user_id, token)
+  values ((select v from test.ids where k='pay_group'), (select v from test.ids where k='pay_alice'),
+  auth.uid(), 'aaaaaaaaaa')$$, 'addresses cannot be made directly');
+select test.fails($$select public.import_booking_email('x', '{}')$$,
+  'app users cannot import emails themselves');
+
+select test.as_user('00000000-0000-0000-0000-00000000000b');
+select test.fails($$select * from public.my_booking_inbox((select v from test.ids where k='pay_group'))$$,
+  'someone who left cannot get an address');
+
+select test.as_user('00000000-0000-0000-0000-00000000000c');
+select test.ok((select count(*) from public.email_inboxes) = 0, 'you cannot see other people''s addresses');
+
+reset role;
+create temp table imp1 as select public.import_booking_email(
+  (select split_part(split_part(address, '+', 2), '@', 1) from inbox_a),
+  '{"kind":"booking","from_name":"Chigwell Padelstars","subject":"Court booking confirmed",
+    "description":"Padel booking – Court 2","category_id":"sport","currency":"GBP",
+    "amount_minor":9121,"expense_date":"2026-12-27","venue_name":"Padelstars, Chigwell",
+    "booking_date":"2026-12-27","booking_start":"17:00","booking_end":"19:00",
+    "external_ref":"RZoC2K1UXkfmNXHu81L1"}') r;
+select test.ok((select r ->> 'status' from imp1) = 'added', 'a booking email becomes an expense');
+select test.ok((select created_by = '00000000-0000-0000-0000-00000000000a' and external_ref = 'RZoC2K1UXkfmNXHu81L1'
+  and booking_start = '17:00' from public.expenses where id = (select (r ->> 'expense_id')::uuid from imp1)),
+  'added as the address owner, with the booking reference and time');
+select test.ok((select member_id = (select v from test.ids where k='pay_alice') and amount_minor = 9121
+  from public.expense_payers where expense_id = (select (r ->> 'expense_id')::uuid from imp1)),
+  'paid by the address owner');
+select test.ok((select array_agg(owed_minor order by owed_minor desc) = '{4561,4560}'
+  from public.expense_splits where expense_id = (select (r ->> 'expense_id')::uuid from imp1)),
+  'split equally between current members, odd penny to the first');
+select test.ok((select count(*) from public.activity
+  where expense_id = (select (r ->> 'expense_id')::uuid from imp1)) = 1
+  and (select actor_id from public.activity
+  where expense_id = (select (r ->> 'expense_id')::uuid from imp1)) = '00000000-0000-0000-0000-00000000000a',
+  'one activity entry, by the address owner');
+
+select test.ok((public.import_booking_email(
+  (select split_part(split_part(address, '+', 2), '@', 1) from inbox_a),
+  '{"kind":"booking","amount_minor":9121,"currency":"GBP","external_ref":"RZoC2K1UXkfmNXHu81L1"}') ->> 'status')
+  = 'duplicate', 'the same booking forwarded twice is only added once');
+select test.ok((public.import_booking_email(
+  (select split_part(split_part(address, '+', 2), '@', 1) from inbox_a),
+  '{"kind":"unreadable","subject":"Hello"}') ->> 'status') = 'unreadable',
+  'an email without a price is logged, not added');
+select test.ok((public.import_booking_email(
+  (select split_part(split_part(address, '+', 2), '@', 1) from inbox_a),
+  '{"kind":"gmail_code","gmail_code":"123456789","gmail_link":"https://mail.google.com/mail/vf-x"}') ->> 'status')
+  = 'gmail_code', 'Gmail''s confirmation email is recognised');
+select test.ok((public.import_booking_email('zzzzzzzzzz', '{"kind":"booking","amount_minor":100}') ->> 'status')
+  = 'unknown_address', 'unknown addresses are ignored');
+
+select test.as_user('00000000-0000-0000-0000-00000000000a');
+select test.ok((select gmail_code from public.my_booking_inbox((select v from test.ids where k='pay_group')))
+  = '123456789', 'the app can show Gmail''s confirmation code');
+select test.ok((select count(*) from public.email_imports) = 4, 'you can see what arrived at your address');
+select test.as_user('00000000-0000-0000-0000-00000000000c');
+select test.ok((select count(*) from public.email_imports) = 0, 'other people cannot');
+reset role;

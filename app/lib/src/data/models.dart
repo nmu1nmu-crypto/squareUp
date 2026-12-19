@@ -616,3 +616,49 @@ class NotifySettings {
   final bool expenses;
   final bool payments;
 }
+
+/// My private forwarding address for a group: booking emails sent to it are
+/// added to the group as expenses paid by me.
+class BookingInbox {
+  const BookingInbox({
+    required this.address,
+    this.gmailCode,
+    this.gmailLink,
+    this.gmailCodeAt,
+    this.lastEmailAt,
+    this.imports = const [],
+  });
+
+  /// Null until the email service is set up on the server.
+  final String? address;
+
+  /// Gmail's code for confirming a new forwarding address, once it arrives.
+  final String? gmailCode;
+  final String? gmailLink;
+  final DateTime? gmailCodeAt;
+  final DateTime? lastEmailAt;
+
+  /// What arrived lately, newest first.
+  final List<EmailImport> imports;
+}
+
+/// One email that arrived at a [BookingInbox], and what became of it.
+class EmailImport {
+  const EmailImport({
+    required this.receivedAt,
+    required this.status,
+    this.fromName,
+    this.subject,
+    this.detail,
+    this.expenseId,
+  });
+
+  final DateTime receivedAt;
+
+  /// added, duplicate, unreadable, gmail_code or rejected.
+  final String status;
+  final String? fromName;
+  final String? subject;
+  final String? detail;
+  final String? expenseId;
+}

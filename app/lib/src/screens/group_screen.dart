@@ -632,6 +632,7 @@ class _MoreMenu extends StatelessWidget {
         'cover' => onChangeCover(),
         'spending' => context.push('/spending?group=${g.id}'),
         'invite' => context.push('/groups/${g.id}/invite'),
+        'emails' => context.push('/groups/${g.id}/emails'),
         'dates' => onDates(),
         'nodates' => onClearDates(),
         'settle' => onSettleUp(),
@@ -644,6 +645,7 @@ class _MoreMenu extends StatelessWidget {
         item('settle', Icons.handshake_outlined, 'Settle up'),
         item('balances', Icons.balance_rounded, 'Balances'),
         item('spending', Icons.pie_chart_outline_rounded, 'Charts'),
+        item('emails', Icons.forward_to_inbox_rounded, 'Booking emails'),
         const PopupMenuDivider(),
         const PopupMenuItem(
           value: 'member',

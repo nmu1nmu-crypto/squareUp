@@ -219,6 +219,47 @@ class SupabaseRepository extends SquaredRepository {
   }
 
   @override
+  Future<BookingInbox> bookingInbox(
+    String groupId, {
+    bool renew = false,
+  }) async {
+    final rows = await _db.rpc(
+      'my_booking_inbox',
+      params: {'p_group': groupId, 'p_new': renew},
+    ) as List;
+    final r = rows.first as Map<String, dynamic>;
+    final imports = await _db
+        .from('email_imports')
+        .select(
+          'received_at, from_name, subject, status, detail, expense_id, '
+          'email_inboxes!inner(group_id)',
+        )
+        .eq('email_inboxes.group_id', groupId)
+        .order('received_at', ascending: false)
+        .limit(20);
+    DateTime? at(Object? v) =>
+        v == null ? null : DateTime.parse(v as String).toLocal();
+    return BookingInbox(
+      address: r['address'] as String?,
+      gmailCode: r['gmail_code'] as String?,
+      gmailLink: r['gmail_link'] as String?,
+      gmailCodeAt: at(r['gmail_code_at']),
+      lastEmailAt: at(r['last_email_at']),
+      imports: [
+        for (final i in imports)
+          EmailImport(
+            receivedAt: at(i['received_at'])!,
+            status: i['status'] as String,
+            fromName: i['from_name'] as String?,
+            subject: i['subject'] as String?,
+            detail: i['detail'] as String?,
+            expenseId: i['expense_id'] as String?,
+          ),
+      ],
+    );
+  }
+
+  @override
   Future<InvitePreview?> previewInvite(String token) async {
     final rows = await _db.rpc(
       'preview_invitation',

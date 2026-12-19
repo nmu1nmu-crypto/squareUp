@@ -174,6 +174,10 @@ abstract class SquaredRepository extends ChangeNotifier {
   /// stops working and returns a new one.
   Future<Uri> inviteLink(String groupId, {bool renew = false});
 
+  /// My private address for forwarding booking emails to [groupId], with
+  /// what arrived lately. [renew] retires the old address and makes a new one.
+  Future<BookingInbox> bookingInbox(String groupId, {bool renew = false});
+
   /// What the invite link with [token] leads to; null if it is unknown,
   /// revoked or expired.
   Future<InvitePreview?> previewInvite(String token);
