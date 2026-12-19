@@ -13,6 +13,7 @@ class SoftCard extends StatelessWidget {
     this.padding = const EdgeInsets.all(16),
     this.onTap,
     this.color,
+    this.outline,
   });
 
   final Widget child;
@@ -21,6 +22,9 @@ class SoftCard extends StatelessWidget {
 
   /// Card colour. Defaults to the theme's card colour.
   final Color? color;
+
+  /// Coloured edge, e.g. for the group that is open next to the list.
+  final Color? outline;
 
   @override
   Widget build(BuildContext context) {
@@ -32,6 +36,12 @@ class SoftCard extends StatelessWidget {
       child: Card(
         color: color,
         clipBehavior: Clip.antiAlias,
+        shape: outline == null
+            ? null
+            : RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(18),
+                side: BorderSide(color: outline!, width: 2),
+              ),
         child: InkWell(
           onTap: onTap,
           child: Padding(padding: padding, child: child),
