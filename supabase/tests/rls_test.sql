@@ -578,3 +578,77 @@ select test.ok(not exists (select 1 from public.expenses where group_id = (selec
   and not exists (select 1 from public.payments where group_id = (select v from test.ids where k='group'))
   and not exists (select 1 from public.group_members where group_id = (select v from test.ids where k='group')),
   'its expenses, payments and members go with it');
+
+-- ---------------------------------------------------------------- Get paid privacy
+-- Alice owes Bob £5 in "Pay test"; Carol is in the group but owes nobody;
+-- Dan is not in it.
+reset role;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+with g as (insert into public.groups (name) values ('Pay test') returning id)
+insert into test.ids select 'pay_group', id from g;
+insert into public.group_members (group_id, user_id, display_name) values
+  ((select v from test.ids where k='pay_group'), '00000000-0000-0000-0000-00000000000b', 'Bob'),
+  ((select v from test.ids where k='pay_group'), '00000000-0000-0000-0000-00000000000c', 'Carol');
+insert into test.ids
+select 'pay_' || case user_id
+    when '00000000-0000-0000-0000-00000000000a' then 'alice'
+    when '00000000-0000-0000-0000-00000000000b' then 'bob'
+    else 'carol' end, id
+  from public.group_members where group_id = (select v from test.ids where k='pay_group');
+insert into public.payments (group_id, from_member_id, to_member_id, currency, amount_minor)
+values ((select v from test.ids where k='pay_group'),
+        (select v from test.ids where k='pay_bob'), (select v from test.ids where k='pay_alice'),
+        'GBP', 500);
+
+select test.as_user('00000000-0000-0000-0000-00000000000b');
+select public.set_my_bank_details('Bob Brown', '12-34-56', '12345678');
+insert into public.payout_methods (kind, handle) values ('monzo', 'bobbrown');
+select test.ok((select sort_code from public.bank_details_for(auth.uid())) = '123456',
+  'you can read your own bank details');
+select test.fails($$select * from public.payout_bank$$, 'nobody reads the bank table directly');
+select test.fails($$insert into public.payout_methods (kind, account_name, sort_code, account_number)
+  values ('bank', 'Bob', '123456', '12345678')$$, 'bank details can no longer be stored in plain text');
+select test.fails($$select public.set_my_bank_details('Bob', '1234', '12345678')$$,
+  'a bad sort code is refused');
+
+reset role;
+select test.ok((select details_enc::text from public.payout_bank
+  where user_id = '00000000-0000-0000-0000-00000000000b') not like '%12345678%',
+  'bank details are stored encrypted');
+
+select test.as_user('00000000-0000-0000-0000-00000000000a');
+select test.ok((select account_number from public.bank_details_for('00000000-0000-0000-0000-00000000000b')) = '12345678',
+  'someone who owes you can see your bank details');
+select test.ok((select count(*) from public.payout_methods
+  where user_id = '00000000-0000-0000-0000-00000000000b') = 1, 'group mates see your Monzo username');
+
+select test.as_user('00000000-0000-0000-0000-00000000000c');
+select test.ok((select count(*) from public.bank_details_for('00000000-0000-0000-0000-00000000000b')) = 0,
+  'a group mate who owes you nothing cannot see your bank details');
+select test.ok((select count(*) from public.payout_methods
+  where user_id = '00000000-0000-0000-0000-00000000000b') = 1, 'but can see your Monzo username');
+
+select test.as_user('00000000-0000-0000-0000-00000000000d');
+select test.ok((select count(*) from public.bank_details_for('00000000-0000-0000-0000-00000000000b')) = 0
+  and (select count(*) from public.payout_methods where user_id = '00000000-0000-0000-0000-00000000000b') = 0,
+  'outsiders see nothing');
+
+select test.as_user(null);
+select test.fails($$select * from public.bank_details_for('00000000-0000-0000-0000-00000000000b')$$,
+  'signed-out callers cannot ask for bank details');
+
+-- Once Bob leaves, nobody in the group sees his details any more.
+reset role;
+update public.group_members set left_at = now() where id = (select v from test.ids where k='pay_bob');
+select test.as_user('00000000-0000-0000-0000-00000000000a');
+select test.ok((select count(*) from public.bank_details_for('00000000-0000-0000-0000-00000000000b')) = 0,
+  'after someone leaves, their bank details are hidden');
+select test.as_user('00000000-0000-0000-0000-00000000000c');
+select test.ok((select count(*) from public.payout_methods
+  where user_id = '00000000-0000-0000-0000-00000000000b') = 0,
+  'and so is their Monzo username');
+
+select test.as_user('00000000-0000-0000-0000-00000000000b');
+select public.clear_my_bank_details();
+select test.ok((select count(*) from public.bank_details_for(auth.uid())) = 0, 'you can remove your bank details');
+reset role;

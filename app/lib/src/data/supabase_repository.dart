@@ -918,18 +918,38 @@ class SupabaseRepository extends SquaredRepository {
       remember('payouts:$userId', () => _fetchPayouts(userId));
 
   Future<List<PayoutMethod>> _fetchPayouts(String userId) async {
+    final list = <PayoutMethod>[];
     try {
+      // Monzo / Revolut / PayPal usernames: readable by active group mates.
       final rows = await _db
           .from('payout_methods')
-          .select('kind, handle, account_name, sort_code, account_number')
+          .select('kind, handle')
           .eq('user_id', userId);
-      final list = [for (final r in rows) ?PayoutMethod.fromRow(r)];
-      list.sort((a, b) => a.kind.index.compareTo(b.kind.index));
-      return list;
+      list.addAll([for (final r in rows) ?PayoutMethod.fromRow(r)]);
     } on PostgrestException {
-      // Table not there yet (migration 20261219000013): nothing saved.
-      return const [];
+      // Table not there yet: nothing saved.
     }
+    try {
+      // Bank details are encrypted and only come back to their owner or to
+      // someone who currently owes them (migration 20261219000014).
+      final bank = await _db.rpc<List<dynamic>>(
+        'bank_details_for',
+        params: {'p_user': userId},
+      );
+      for (final r in bank.cast<Map<String, dynamic>>()) {
+        list.add(
+          PayoutMethod.bank(
+            accountName: r['account_name'] as String,
+            sortCode: r['sort_code'] as String,
+            accountNumber: r['account_number'] as String,
+          ),
+        );
+      }
+    } on PostgrestException {
+      // Function not there yet.
+    }
+    list.sort((a, b) => a.kind.index.compareTo(b.kind.index));
+    return list;
   }
 
   @override
@@ -937,20 +957,36 @@ class SupabaseRepository extends SquaredRepository {
 
   @override
   Future<void> savePayoutMethod(PayoutMethod method) async {
-    await _db.from('payout_methods').upsert({
-      'user_id': _uid,
-      ...method.toRow(),
-    });
+    if (method.kind == PayoutKind.bank) {
+      await _db.rpc<void>(
+        'set_my_bank_details',
+        params: {
+          'p_account_name': method.accountName,
+          'p_sort_code': method.sortCode,
+          'p_account_number': method.accountNumber,
+        },
+      );
+    } else {
+      await _db.from('payout_methods').upsert({
+        'user_id': _uid,
+        'kind': method.kind.name,
+        'handle': method.handle,
+      });
+    }
     notifyListeners();
   }
 
   @override
   Future<void> removePayoutMethod(PayoutKind kind) async {
-    await _db
-        .from('payout_methods')
-        .delete()
-        .eq('user_id', _uid)
-        .eq('kind', kind.name);
+    if (kind == PayoutKind.bank) {
+      await _db.rpc<void>('clear_my_bank_details');
+    } else {
+      await _db
+          .from('payout_methods')
+          .delete()
+          .eq('user_id', _uid)
+          .eq('kind', kind.name);
+    }
     notifyListeners();
   }
 

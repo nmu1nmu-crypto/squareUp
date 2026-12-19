@@ -48,7 +48,9 @@ const _faq = <(String, String)>[
   (
     'How do friends pay me?',
     'Add your Monzo, PayPal or Revolut username or UK bank details under '
-        'Profile → Get paid. Only people in your groups can see them.',
+        'Profile → Get paid. Usernames are visible to people in your '
+        'groups. Bank details are encrypted and only shown to someone in '
+        'your groups who owes you money.',
   ),
   (
     'Can I add friends who aren\'t on squareUp?',

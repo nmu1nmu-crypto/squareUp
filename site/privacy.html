@@ -10,7 +10,7 @@
 <body>
 <main>
 <header><a href="/"><span class="logo">sU</span><span class="word">squareUp</span></a></header>
-<p class="updated">Last updated 18 December 2026</p>
+<p class="updated">Last updated 19 December 2026</p>
 <h1>Privacy policy</h1>
 <p>squareUp is a free app for splitting costs with friends. This policy explains what data the app collects, why, who it is shared with, and how to delete it. squareUp shows no ads, does not track you across other apps or websites, and never sells your data.</p>
 
@@ -24,7 +24,7 @@
 <li><strong>What you add to groups:</strong> group names and cover photos, the names of people you add, expenses (amount, currency, description, category, date, who paid and how it was split), notes, receipt photos, settle-up payments, and venue and booking details if you enter them.</li>
 <li><strong>Settings:</strong> notification preferences and people you have blocked.</li>
 </ul>
-<p>We do <strong>not</strong> collect your location, contacts, browsing history, advertising identifiers or payment card details. Face ID, Touch ID and your device passcode are handled by your phone and never reach us. We do not use analytics or crash-reporting services.</p>
+<p>We do <strong>not</strong> collect your location, contacts, browsing history, advertising identifiers, payment card details or bank logins, and we cannot see your bank or payment accounts. Face ID, Touch ID and your device passcode are handled by your phone and never reach us. We do not use analytics or crash-reporting services.</p>
 
 <h2>How we use it</h2>
 <ul>
@@ -36,6 +36,7 @@
 
 <h2>Who can see your data</h2>
 <p>Expenses, notes, receipts and photos in a group are visible only to the members of that group. This is enforced by the database itself. Your name and profile photo are visible to people who share a group with you.</p>
+<p>Your Monzo, Revolut and PayPal usernames are visible to people who are in a group with you. Your bank details are shown only to someone in one of your groups who currently owes you money, so they can pay you. When you or they leave the group, they can no longer see them. You can change or remove these details at any time under <strong>Profile &rarr; Get paid</strong>.</p>
 
 <h2>Service providers</h2>
 <p>We share data only with providers that help run the app, and only as needed:</p>
@@ -59,7 +60,7 @@
 <p>squareUp is not directed at children under 13, and we do not knowingly collect data from them.</p>
 
 <h2>Security</h2>
-<p>Data is encrypted in transit (HTTPS) and at rest. Access is limited by row-level security rules so people only see the groups they belong to.</p>
+<p>Data is encrypted in transit (HTTPS) and at rest (AES-256). Access is limited by row-level security rules so people only see the groups they belong to. Bank details get an extra layer of encryption inside the database, with a key kept separately in a secure vault, so they cannot be read from backups or by browsing the database. Our hosting provider, Supabase, is independently audited for SOC 2 Type 2.</p>
 
 <h2>Changes</h2>
 <p>If we change this policy, we will update this page and the date above. For significant changes we will tell you in the app.</p>
