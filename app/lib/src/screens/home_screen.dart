@@ -274,91 +274,128 @@ class _HomeBodyState extends State<_HomeBody> {
               Expanded(
                 child: NotificationListener<ScrollNotification>(
                   onNotification: _onScroll,
-                  child: ListView(
+                  child: CustomScrollView(
                     key: const Key('home-list'),
                     controller: _scroll,
-                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 32),
-                    children: [
-                      // A long name shrinks to fit rather than wrapping.
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          greeting(DateTime.now(), data.firstName),
-                          style: text.headlineMedium?.copyWith(fontSize: 32),
+                    slivers: [
+                      // The greeting scrolls away...
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+                        sliver: SliverList.list(
+                          children: [
+                            // A long name shrinks to fit rather than wrapping.
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                greeting(DateTime.now(), data.firstName),
+                                style: text.headlineMedium?.copyWith(
+                                  fontSize: 32,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              "Here's your balance overview",
+                              style: text.bodyLarge?.copyWith(
+                                color: context.sq.mutedInk,
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                          ],
                         ),
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        "Here's your balance overview",
-                        style: text.bodyLarge?.copyWith(
-                          color: context.sq.mutedInk,
-                        ),
-                      ),
-                      const SizedBox(height: 22),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TotalCard(
-                              label: 'You are owed',
-                              amount: main.owedToMe,
-                              owed: true,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: TotalCard(
-                              label: 'You owe',
-                              amount: main.iOwe,
-                              owed: false,
-                            ),
-                          ),
-                        ],
-                      ),
-                      for (final b in extra)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 6),
-                          child: Text(
-                            'Also ${b.net.format()} that could not be converted.',
-                            style: text.bodySmall?.copyWith(
-                              color: context.sq.mutedInk,
+                      // ...then the two totals stick under the logo while
+                      // the groups scroll beneath them.
+                      PinnedHeaderSliver(
+                        child: ColoredBox(
+                          key: const Key('home-sticky-totals'),
+                          color: context.sq.canvas,
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(20, 6, 20, 10),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: TotalCard(
+                                    label: 'You are owed',
+                                    amount: main.owedToMe,
+                                    owed: true,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: TotalCard(
+                                    label: 'You owe',
+                                    amount: main.iOwe,
+                                    owed: false,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ),
-                      if (converted)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 8, left: 2),
-                          child: Text(
-                            ratesNote(view),
-                            style: text.bodySmall?.copyWith(
-                              color: context.sq.mutedInk,
-                            ),
-                          ),
-                        ),
-                      const SizedBox(height: 26),
-                      SectionHeader(
-                        'Your Groups',
-                        onAction: () => context.go('/groups'),
                       ),
-                      const SizedBox(height: 12),
-                      if (groups.isEmpty)
-                        _EmptyGroups()
-                      else
-                        for (final g
-                            in groups
-                                .where((g) => !_swiped.contains(g.summary.id))
-                                .take(4)) ...[
-                          _homeCard(g, view),
-                          const SizedBox(height: 12),
-                        ],
-                      if (data.pendingPayments > 0) ...[
-                        const SizedBox(height: 4),
-                        _SettleBanner(count: data.pendingPayments),
-                      ],
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                        sliver: SliverList.list(
+                          children: [
+                            for (final b in extra)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 2),
+                                child: Text(
+                                  'Also ${b.net.format()} that could not be '
+                                  'converted.',
+                                  style: text.bodySmall?.copyWith(
+                                    color: context.sq.mutedInk,
+                                  ),
+                                ),
+                              ),
+                            if (converted)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 2, left: 2),
+                                child: Text(
+                                  ratesNote(view),
+                                  style: text.bodySmall?.copyWith(
+                                    color: context.sq.mutedInk,
+                                  ),
+                                ),
+                              ),
+                            const SizedBox(height: 16),
+                            SectionHeader(
+                              'Your Groups',
+                              onAction: () => context.go('/groups'),
+                            ),
+                            const SizedBox(height: 12),
+                            if (groups.isEmpty)
+                              _EmptyGroups()
+                            else
+                              for (final g
+                                  in groups
+                                      .where(
+                                        (g) => !_swiped.contains(g.summary.id),
+                                      )
+                                      .take(4)) ...[
+                                _homeCard(g, view),
+                                const SizedBox(height: 12),
+                              ],
+                          ],
+                        ),
+                      ),
                     ],
                   ),
                 ),
               ),
+              // Settle up sits just above the bottom menu and stays put.
+              if (data.pendingPayments > 0)
+                Container(
+                  key: const Key('home-settle-footer'),
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 10),
+                  decoration: BoxDecoration(
+                    color: context.sq.canvas,
+                    border: Border(top: BorderSide(color: context.sq.line)),
+                  ),
+                  child: _SettleBanner(count: data.pendingPayments),
+                ),
             ],
           ),
         ),
@@ -405,7 +442,8 @@ class TotalCard extends StatelessWidget {
     final zero = amount.isZero;
     return Container(
       key: Key(zero ? 'total-card-zero' : 'total-card'),
-      padding: const EdgeInsets.fromLTRB(16, 16, 12, 18),
+      // 15% shorter than the original 16/18 padding and 8 gap.
+      padding: const EdgeInsets.fromLTRB(16, 10, 12, 11),
       decoration: BoxDecoration(
         color: zero
             ? context.sq.card
@@ -453,7 +491,7 @@ class TotalCard extends StatelessWidget {
                 ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 5),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
