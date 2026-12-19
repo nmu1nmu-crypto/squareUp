@@ -172,7 +172,7 @@ void main() {
     expect((await repo.loadActivity()).any((a) => a.groupId == solo), isTrue);
   });
 
-  testWidgets('Preferences brings back selected or all archived groups', (
+  testWidgets('each archived group has Unarchive and a bin, with confirm', (
     tester,
   ) async {
     final repo = await start(tester);
@@ -190,38 +190,56 @@ void main() {
     await tester.tap(find.byKey(const Key('settled-groups')));
     await tester.pumpAndSettle();
 
-    // Pick just the solo trip.
-    final row = find.byKey(Key('archived-$solo'));
-    await tester.scrollUntilVisible(row, 200);
-    await tester.ensureVisible(row);
-    await tester.pumpAndSettle();
-    await tester.tap(row);
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byKey(const Key('unarchive-selected')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('unarchive-selected')));
-    await tester.pumpAndSettle();
-    expect(find.text('1 group is back, with its expenses'), findsOneWidget);
-    expect(
-      (await repo.loadActivity()).any((a) => a.title == 'Museum tickets'),
-      isTrue,
+    // The old bulk buttons are gone.
+    expect(find.byKey(const Key('unarchive-all')), findsNothing);
+    expect(find.byKey(const Key('unarchive-selected')), findsNothing);
+
+    Future<void> tapKey(String key) async {
+      final f = find.byKey(Key(key));
+      await tester.scrollUntilVisible(f, 200);
+      await tester.ensureVisible(f);
+      await tester.pumpAndSettle();
+      await tester.tap(f);
+      await tester.pumpAndSettle();
+    }
+
+    // Christmas Party has Priya (on squareUp) in it: no bin.
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('archived-g-party')),
+      200,
     );
+    expect(find.byKey(const Key('delete-g-party')), findsNothing);
+
+    // Unarchive: Cancel does nothing, Confirm brings it back.
+    await tapKey('unarchive-g-party');
+    expect(find.text('Unarchive Christmas Party?'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('confirm-cancel')));
+    await tester.pumpAndSettle();
     expect(
       (await repo.loadActivity()).any((a) => a.groupId == 'g-party'),
       isFalse,
     );
-
-    // Let the snack bar go so it doesn't cover the buttons.
-    await tester.pump(const Duration(seconds: 5));
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byKey(const Key('unarchive-all')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('unarchive-all')));
+    await tapKey('unarchive-g-party');
+    await tester.tap(find.byKey(const Key('confirm-ok')));
     await tester.pumpAndSettle();
     expect(
       (await repo.loadActivity()).any((a) => a.groupId == 'g-party'),
       isTrue,
     );
+
+    // Bin: Cancel keeps it, Confirm deletes it for good.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await tapKey('delete-$solo');
+    expect(find.text('Delete Solo Trip permanently?'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('confirm-cancel')));
+    await tester.pumpAndSettle();
+    expect((await repo.loadGroups()).any((g) => g.id == solo), isTrue);
+    await tapKey('delete-$solo');
+    await tester.tap(find.byKey(const Key('confirm-ok')));
+    await tester.pumpAndSettle();
+    expect((await repo.loadGroups()).any((g) => g.id == solo), isFalse);
+    expect(find.text('Solo Trip deleted'), findsOneWidget);
     expect(find.byKey(const Key('no-archived-groups')), findsOneWidget);
   });
 

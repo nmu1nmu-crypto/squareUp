@@ -11,8 +11,8 @@ import '../widgets/common.dart';
 /// Settled groups (everyone has paid) can be archived in one go, or deleted
 /// for good. Archived settled groups and their expenses and payments are
 /// hidden from every screen (Home, Groups, Activity, Search, Spending, the
-/// bell, Add Expense). The Archived section brings back all of them or the
-/// ones ticked, with their expenses.
+/// bell, Add Expense). Each archived group has an Unarchive pill and a bin
+/// to delete it for good, both behind Cancel / Confirm.
 class SettledGroupsScreen extends StatefulWidget {
   const SettledGroupsScreen({super.key});
 
@@ -23,9 +23,6 @@ class SettledGroupsScreen extends StatefulWidget {
 class _SettledGroupsScreenState extends State<SettledGroupsScreen> {
   var _delete = false;
   var _busy = false;
-
-  /// Archived groups ticked to bring back.
-  final _picked = <String>{};
 
   @override
   Widget build(BuildContext context) {
@@ -60,7 +57,6 @@ class _SettledGroupsScreenState extends State<SettledGroupsScreen> {
       for (final g in groups)
         if (g.summary.hidden) g,
     ];
-    _picked.retainAll(archived.map((g) => g.summary.id));
     // Deleting also covers settled groups already archived.
     final targets = _delete
         ? [...open, ...archived.where((g) => g.isSettled)]
@@ -99,7 +95,7 @@ class _SettledGroupsScreenState extends State<SettledGroupsScreen> {
               ],
             ),
           ),
-        if (open.isNotEmpty || archived.any((g) => g.isSettled)) ...[
+        if (open.isNotEmpty) ...[
           const SizedBox(height: 16),
           SoftCard(
             padding: EdgeInsets.zero,
@@ -157,25 +153,7 @@ class _SettledGroupsScreenState extends State<SettledGroupsScreen> {
           ),
         ],
         const SizedBox(height: 28),
-        Row(
-          children: [
-            Expanded(child: Text('Archived', style: text.titleMedium)),
-            if (archived.length > 1)
-              TextButton(
-                key: const Key('archived-select-all'),
-                onPressed: () => setState(() {
-                  _picked.length == archived.length
-                      ? _picked.clear()
-                      : _picked.addAll(archived.map((g) => g.summary.id));
-                }),
-                child: Text(
-                  _picked.length == archived.length
-                      ? 'Clear selection'
-                      : 'Select all',
-                ),
-              ),
-          ],
-        ),
+        Text('Archived', style: text.titleMedium),
         const SizedBox(height: 8),
         if (archived.isEmpty)
           SoftCard(
@@ -185,7 +163,7 @@ class _SettledGroupsScreenState extends State<SettledGroupsScreen> {
               style: text.bodyLarge,
             ),
           )
-        else ...[
+        else
           SoftCard(
             padding: EdgeInsets.zero,
             child: Column(
@@ -194,49 +172,73 @@ class _SettledGroupsScreenState extends State<SettledGroupsScreen> {
                   _GroupRow(
                     g,
                     key: Key('archived-${g.summary.id}'),
-                    checked: _picked.contains(g.summary.id),
-                    onChanged: (v) => setState(
-                      () => v
-                          ? _picked.add(g.summary.id)
-                          : _picked.remove(g.summary.id),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        FilledButton.tonal(
+                          key: Key('unarchive-${g.summary.id}'),
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size(0, 34),
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            textStyle: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          onPressed: _busy ? null : () => _unarchive(repo, g),
+                          child: const Text('Unarchive'),
+                        ),
+                        // Only groups with nobody else on squareUp in them
+                        // can be deleted, so nobody loses their history.
+                        if (g.onlyMe)
+                          IconButton(
+                            key: Key('delete-${g.summary.id}'),
+                            tooltip: 'Delete permanently',
+                            visualDensity: VisualDensity.compact,
+                            color: sq.owe,
+                            onPressed: _busy ? null : () => _deleteOne(repo, g),
+                            icon: const Icon(Icons.delete_outline_rounded),
+                          ),
+                      ],
                     ),
                   ),
               ],
             ),
           ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  key: const Key('unarchive-selected'),
-                  onPressed: _busy || _picked.isEmpty
-                      ? null
-                      : () => _unarchive(repo, _picked.toList()),
-                  child: Text(
-                    _picked.isEmpty
-                        ? 'Unarchive selected'
-                        : 'Unarchive ${_picked.length}',
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: FilledButton(
-                  key: const Key('unarchive-all'),
-                  onPressed: _busy
-                      ? null
-                      : () => _unarchive(repo, [
-                          for (final g in archived) g.summary.id,
-                        ]),
-                  child: const Text('Unarchive all'),
-                ),
-              ),
-            ],
-          ),
-        ],
       ],
     );
+  }
+
+  /// Cancel / Confirm before an archived group is brought back or deleted.
+  Future<bool> _confirm({
+    required String title,
+    required String body,
+    required String action,
+    bool danger = false,
+  }) async {
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: Text(body),
+        actions: [
+          TextButton(
+            key: const Key('confirm-cancel'),
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            key: const Key('confirm-ok'),
+            style: danger
+                ? TextButton.styleFrom(foregroundColor: context.sq.owe)
+                : null,
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(action),
+          ),
+        ],
+      ),
+    );
+    return sure == true && mounted;
   }
 
   String _buttonLabel(int count) {
@@ -245,25 +247,55 @@ class _SettledGroupsScreenState extends State<SettledGroupsScreen> {
     return _delete ? 'Delete $groups' : 'Archive $groups';
   }
 
-  Future<void> _unarchive(SquaredRepository repo, List<String> ids) async {
+  Future<void> _unarchive(SquaredRepository repo, GroupDetail g) async {
+    final name = g.summary.name;
+    if (!await _confirm(
+      title: 'Unarchive $name?',
+      body:
+          '$name and its expenses will show again on Home, Groups, '
+          'Activity, Search and Spending.',
+      action: 'Confirm',
+    )) {
+      return;
+    }
+    await _run(
+      () => repo.unarchiveGroups([g.summary.id]),
+      done: '$name is back, with its expenses',
+      failed: "Couldn't unarchive. Please try again.",
+    );
+  }
+
+  Future<void> _deleteOne(SquaredRepository repo, GroupDetail g) async {
+    final name = g.summary.name;
+    if (!await _confirm(
+      title: 'Delete $name permanently?',
+      body:
+          'Its expenses, payments and photos are deleted for good. This '
+          'cannot be undone.',
+      action: 'Confirm',
+      danger: true,
+    )) {
+      return;
+    }
+    await _run(
+      () => repo.deleteGroup(g.summary.id),
+      done: '$name deleted',
+      failed: "Couldn't delete $name. Please try again.",
+    );
+  }
+
+  Future<void> _run(
+    Future<void> Function() action, {
+    required String done,
+    required String failed,
+  }) async {
     setState(() => _busy = true);
     final messenger = ScaffoldMessenger.of(context);
     try {
-      await repo.unarchiveGroups(ids);
-      _picked.removeAll(ids);
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            ids.length == 1
-                ? '1 group is back, with its expenses'
-                : '${ids.length} groups are back, with their expenses',
-          ),
-        ),
-      );
+      await action();
+      messenger.showSnackBar(SnackBar(content: Text(done)));
     } catch (_) {
-      messenger.showSnackBar(
-        const SnackBar(content: Text("Couldn't unarchive. Please try again.")),
-      );
+      messenger.showSnackBar(SnackBar(content: Text(failed)));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -323,21 +355,19 @@ class _SettledGroupsScreenState extends State<SettledGroupsScreen> {
   }
 }
 
-/// One group: cover, name, and how many expenses and payments it holds.
-/// With [onChanged], a tick box to pick it.
+/// One group: cover, name, and how many expenses and payments it holds,
+/// with optional buttons on the right.
 class _GroupRow extends StatelessWidget {
-  const _GroupRow(this.g, {super.key, this.checked = false, this.onChanged});
+  const _GroupRow(this.g, {super.key, this.trailing});
   final GroupDetail g;
-  final bool checked;
-  final ValueChanged<bool>? onChanged;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
     final e = g.expenses.length;
     final p = g.payments.length;
-    final pick = onChanged;
     return ListTile(
-      onTap: pick == null ? null : () => pick(!checked),
+      contentPadding: const EdgeInsets.only(left: 16, right: 6),
       leading: SizedBox.square(
         dimension: 40,
         child: GroupCover(
@@ -346,16 +376,14 @@ class _GroupRow extends StatelessWidget {
           borderRadius: BorderRadius.circular(10),
         ),
       ),
-      title: Text(g.summary.name),
+      title: Text(g.summary.name, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: Text(
         [
           '$e ${e == 1 ? 'expense' : 'expenses'}',
           if (p > 0) '$p ${p == 1 ? 'payment' : 'payments'}',
         ].join(' · '),
       ),
-      trailing: pick == null
-          ? null
-          : Checkbox(value: checked, onChanged: (v) => pick(v ?? false)),
+      trailing: trailing,
     );
   }
 }
