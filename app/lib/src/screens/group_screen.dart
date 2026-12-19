@@ -481,11 +481,9 @@ class _Header extends StatelessWidget {
                     icon: g.notes == null
                         ? Icons.edit_rounded
                         : Icons.sticky_note_2_outlined,
-                    // Fixed short label so the chip never grows off screen;
-                    // a bright outline shows notes have been added.
+                    // Fixed short label so the chip never grows off screen.
+                    // Same plain style as Settle up.
                     label: g.notes == null ? 'Add notes' : 'Notes',
-                    outlined: true,
-                    highlighted: g.notes != null,
                     onTap: () => editGroupNotes(context, g),
                   ),
                 ],
@@ -551,30 +549,16 @@ class _HeaderChip extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onTap,
-    this.outlined = false,
-    this.highlighted = false,
   });
   final IconData icon;
   final String label;
   final VoidCallback onTap;
-  final bool outlined;
-
-  /// Thick bright outline and a green tint, e.g. once notes are added.
-  final bool highlighted;
 
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: highlighted
-          ? const Color(0xFF064E3B).withValues(alpha: 0.72)
-          : Colors.black.withValues(alpha: 0.42),
-      shape: StadiumBorder(
-        side: highlighted
-            ? const BorderSide(color: Color(0xFF6EE7B7), width: 2.5)
-            : outlined
-            ? const BorderSide(color: Color(0xFF8EE0BF), width: 1.2)
-            : BorderSide.none,
-      ),
+      color: Colors.black.withValues(alpha: 0.42),
+      shape: const StadiumBorder(),
       child: InkWell(
         customBorder: const StadiumBorder(),
         onTap: onTap,
@@ -818,11 +802,32 @@ class _BalanceBadge extends StatelessWidget {
     final amounts = total != null ? [total!] : g.myBalances;
     final settled = amounts.every((m) => m.isZero);
     final positive = amounts.isNotEmpty && amounts.first.isPositive;
+    // Bright outline and tint by direction: green when I'm owed overall,
+    // red when I owe. No outline once I'm square.
     return Container(
+      key: Key(
+        settled
+            ? 'balance-badge-settled'
+            : positive
+            ? 'balance-badge-owed'
+            : 'balance-badge-owe',
+      ),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.45),
+        color: settled
+            ? Colors.black.withValues(alpha: 0.45)
+            : positive
+            ? const Color(0xFF064E3B).withValues(alpha: 0.72)
+            : const Color(0xFF7F1D1D).withValues(alpha: 0.72),
         borderRadius: BorderRadius.circular(26),
+        border: settled
+            ? null
+            : Border.all(
+                color: positive
+                    ? const Color(0xFF6EE7B7)
+                    : const Color(0xFFFF8A9B),
+                width: 2.5,
+              ),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,

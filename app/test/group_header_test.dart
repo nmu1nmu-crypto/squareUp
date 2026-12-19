@@ -147,4 +147,20 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets('balance badge outline: green when owed, red when I owe', (
+    tester,
+  ) async {
+    await start(tester);
+    await tester.tap(find.text('Greece Trip'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('balance-badge-owed')), findsOneWidget);
+    expect(find.byKey(const Key('balance-badge-owe')), findsNothing);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Golf Weekend'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('balance-badge-owe')), findsOneWidget);
+  });
 }
