@@ -9,7 +9,9 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   double offset(WidgetTester tester) {
-    final list = tester.widget<ListView>(find.byKey(const Key('home-list')));
+    final list = tester.widget<CustomScrollView>(
+      find.byKey(const Key('home-list')),
+    );
     return list.controller!.offset;
   }
 
