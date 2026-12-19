@@ -217,6 +217,7 @@ class _GroupViewState extends State<_GroupView> {
                             for (final (t, currency) in suggestions)
                               SettleRow(
                                 groupId: g.id,
+                                groupLabel: g.name,
                                 from: detail.member(t.from),
                                 to: detail.member(t.to),
                                 amount: Money(t.amount, currency),

@@ -61,9 +61,14 @@ void main() {
     );
     expect(find.text('Priya pays You'), findsOneWidget);
     expect(find.text('Sam pays You'), findsOneWidget);
-    await tester.ensureVisible(find.text('Mark as paid').first);
+    final settle = find.widgetWithText(FilledButton, 'Settle up').first;
+    await tester.ensureVisible(settle);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Mark as paid').first);
+    await tester.tap(settle);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settle-mark-received')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('record-submit')));
     await tester.pumpAndSettle();
     expect(find.text('Priya pays You'), findsNothing);
     await tester.scrollUntilVisible(

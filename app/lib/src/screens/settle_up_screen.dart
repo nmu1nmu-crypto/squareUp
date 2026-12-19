@@ -35,8 +35,8 @@ class SettleUpScreen extends StatelessWidget {
                 Text(
                   items.isEmpty
                       ? "You're all squared up. 🎉"
-                      : 'The fewest payments that square everyone up. Mark one '
-                            'as paid once the money has changed hands.',
+                      : 'The fewest payments that square everyone up. Tap '
+                            'Settle up to pay by link, or record cash.',
                   style: text.bodyMedium?.copyWith(color: context.sq.mutedInk),
                 ),
                 const SizedBox(height: 16),

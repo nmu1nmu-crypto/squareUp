@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show Scrollable, Offset;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:in_app_review_platform_interface/in_app_review_platform_interface.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
@@ -25,6 +26,9 @@ Future<void> _tapRate(WidgetTester tester) async {
   await tester.tap(find.text('Profile'));
   await tester.pumpAndSettle();
   await tester.scrollUntilVisible(find.byKey(const Key('rate-app')), 200);
+  // Scroll a little more so the row is clear of the bottom tab bar.
+  await tester.drag(find.byType(Scrollable).first, const Offset(0, -200));
+  await tester.pumpAndSettle();
   await tester.tap(find.byKey(const Key('rate-app')));
   await tester.pumpAndSettle();
 }

@@ -194,7 +194,12 @@ ThemeData buildTheme([Brightness brightness = Brightness.light]) {
       style: FilledButton.styleFrom(
         minimumSize: const Size.fromHeight(56),
         shape: const StadiumBorder(),
-        textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 17),
+        // Same typeface as the rest of the app (the platform default).
+        textStyle: TextStyle(
+          fontFamily: text.labelLarge?.fontFamily,
+          fontWeight: FontWeight.w600,
+          fontSize: 17,
+        ),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
