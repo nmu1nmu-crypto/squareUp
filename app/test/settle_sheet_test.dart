@@ -247,10 +247,33 @@ void main() {
     await _start(tester);
     await _open(tester, from: _priya, to: _me);
     expect(find.text('Request £55.00'), findsOneWidget);
+    // Three ways to get paid: a choice, starting with the one that fills in
+    // the amount (Monzo, for pounds).
+    expect(find.byKey(const Key('request-with-monzo')), findsOneWidget);
+    expect(find.byKey(const Key('request-with-paypal')), findsOneWidget);
+    expect(find.byKey(const Key('request-with-revolut')), findsOneWidget);
     await tester.tap(find.byKey(const Key('settle-show-qr')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('settle-qr')), findsOneWidget);
+    String qr() =>
+        tester.widget<Text>(find.byKey(const Key('settle-qr-link'))).data!;
+    expect(qr(), 'monzo.me/alexsmith/55.00');
     await _shot(tester, '5-get-paid-qr');
+
+    // Picking PayPal switches the QR code, and is remembered next time.
+    await tester.tap(find.byKey(const Key('request-with-paypal')));
+    await tester.pumpAndSettle();
+    expect(qr(), 'paypal.me/alexsmith/55.00GBP');
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('request_payout_kind'), 'paypal');
+  });
+
+  testWidgets('only one way to get paid: no choice shown', (tester) async {
+    final repo = await _start(tester);
+    await repo.removePayoutMethod(PayoutKind.revolut);
+    await repo.removePayoutMethod(PayoutKind.paypal);
+    await _open(tester, from: _priya, to: _me);
+    expect(find.byKey(const Key('request-with-monzo')), findsNothing);
+    expect(find.text('Show QR code to scan'), findsOneWidget);
   });
 
   testWidgets('payee with no details: record, or ask for them', (tester) async {
