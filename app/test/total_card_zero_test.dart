@@ -96,11 +96,19 @@ void main() {
       expect(find.byIcon(Icons.arrow_downward_rounded), findsNothing);
       // The owed card keeps its colour and arrow.
       expect(find.byIcon(Icons.arrow_upward_rounded), findsOneWidget);
-      // Both cards stay the same height.
+      // Dropping the arrow does not change the card's height.
+      final zeroHeight = tester
+          .getSize(find.byKey(const Key('total-card-zero')))
+          .height;
+      // £1.00 is as wide as £0.00, so only the arrow differs.
+      await _pump(tester, b, Money(-100, 'GBP'));
+      await tester.pump();
       expect(
-        tester.getSize(find.byKey(const Key('total-card-zero'))).height,
-        tester.getSize(find.byKey(const Key('total-card'))).height,
+        tester.getSize(find.byKey(const Key('total-card')).last).height,
+        zeroHeight,
       );
+      await _pump(tester, b, Money(0, 'GBP'));
+      await tester.pump();
       await _shot(tester, 'zero-${b.name}');
     });
   }
