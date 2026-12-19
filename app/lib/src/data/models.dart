@@ -128,7 +128,64 @@ enum GroupKind {
     (k) => k.name == name,
     orElse: () => GroupKind.other,
   );
+
+  /// Shown as type chips on New group. Padel is one of the sports under
+  /// Sport, so it has no chip of its own.
+  static const pickable = [trip, home, couple, friends, sport, other];
+
+  /// Sport and Padel groups both count as Sport.
+  bool get isSport => this == sport || this == padel;
 }
+
+/// Which sport a Sport group is for. Picks its cover photo and the icon its
+/// sport expenses show. Padel groups are stored as [GroupKind.padel] (they
+/// have booking features); every other sport is [GroupKind.sport] with the
+/// sport kept in groups.image_path as `sport:<name>` (see [stockCoverPath]).
+enum Sport {
+  padel('Padel', Icons.sports_tennis_rounded),
+  football('Football', Icons.sports_soccer_rounded),
+  tennis('Tennis', Icons.sports_tennis_rounded),
+  golf('Golf', Icons.sports_golf_rounded),
+  running('Running', Icons.directions_run_rounded),
+  gym('Gym', Icons.fitness_center_rounded),
+  cycling('Cycling', Icons.directions_bike_rounded),
+  skiing('Skiing', Icons.downhill_skiing_rounded),
+  baseball('Baseball', Icons.sports_baseball_rounded),
+  basketball('Basketball', Icons.sports_basketball_rounded),
+  swimming('Swimming', Icons.pool_rounded),
+  cricket('Cricket', Icons.sports_cricket_rounded),
+  other('Other sport', Icons.sports_rounded);
+
+  const Sport(this.label, this.icon);
+  final String label;
+  final IconData icon;
+
+  /// On chips, where Sport is already picked: "Other" not "Other sport".
+  String get shortLabel => this == other ? 'Other' : label;
+
+  /// Bundled cover photo. Golf and Padel reuse the original Sport and Padel
+  /// covers. Credits: assets/COVER_CREDITS.md.
+  String get coverAsset => switch (this) {
+    padel => GroupKind.padel.coverAsset,
+    golf => GroupKind.sport.coverAsset,
+    _ => 'assets/covers/sports/$name.jpg',
+  };
+
+  GroupKind get kind => this == padel ? GroupKind.padel : GroupKind.sport;
+
+  static Sport? parse(String? name) =>
+      Sport.values.where((s) => s.name == name).firstOrNull;
+}
+
+/// groups.image_path value for a group showing a bundled sport cover rather
+/// than an uploaded photo. Saves the sport without a schema change.
+String stockCoverPath(Sport sport) => 'sport:${sport.name}';
+
+/// The sport saved by [stockCoverPath], or null for an uploaded photo.
+Sport? sportFromImagePath(String? path) =>
+    path != null && path.startsWith('sport:')
+    ? Sport.parse(path.substring(6))
+    : null;
 
 /// Card on the Home screen.
 class GroupSummary {
@@ -146,7 +203,23 @@ class GroupSummary {
     this.endDate,
     this.notes,
     this.lastActivityAt,
+    this._sport,
   });
+
+  final Sport? _sport;
+
+  /// The sport of a Sport or Padel group. Null for other types, and for
+  /// Sport groups made before sports could be picked (they keep the golf
+  /// cover).
+  Sport? get sport => switch (kind) {
+    GroupKind.padel => Sport.padel,
+    GroupKind.sport => _sport,
+    _ => null,
+  };
+
+  /// "Football" for a football group, else the type ("Trip").
+  String get typeLabel => sport?.label ?? kind.label;
+  IconData get typeIcon => sport?.icon ?? kind.icon;
 
   /// When an expense or payment was last added, or when the group was made
   /// if nothing has been added yet. Groups are listed newest activity first.

@@ -45,6 +45,8 @@ class SupabaseRepository extends SquaredRepository {
     final out = <String, ImageProvider>{};
     final wanted = <String>[];
     for (final path in paths.whereType<String>().toSet()) {
+      // Bundled sport covers are app assets, not files.
+      if (sportFromImagePath(path) != null) continue;
       final hit = _signed['$bucket/$path'];
       // Keep using a link while it has more than an hour left.
       if (hit != null && hit.$2.difference(now) > const Duration(hours: 1)) {
@@ -85,6 +87,7 @@ class SupabaseRepository extends SquaredRepository {
   Future<String> createGroup({
     required String name,
     required GroupKind kind,
+    Sport? sport,
     required String currency,
     Uint8List? photo,
     DateTime? startDate,
@@ -94,7 +97,8 @@ class SupabaseRepository extends SquaredRepository {
         .from('groups')
         .insert({
           'name': name,
-          'kind': kind.name,
+          'kind': (sport?.kind ?? kind).name,
+          if (sport != null) 'image_path': stockCoverPath(sport),
           'default_currency': currency,
           'created_by': _uid,
           'start_date': ?_day(startDate),
@@ -125,6 +129,15 @@ class SupabaseRepository extends SquaredRepository {
       photo,
     );
     await _db.from('groups').update({'image_path': path}).eq('id', groupId);
+    notifyListeners();
+  }
+
+  @override
+  Future<void> setGroupSport(String groupId, Sport sport) async {
+    await _db
+        .from('groups')
+        .update({'kind': sport.kind.name, 'image_path': stockCoverPath(sport)})
+        .eq('id', groupId);
     notifyListeners();
   }
 
@@ -501,6 +514,9 @@ class SupabaseRepository extends SquaredRepository {
           name: (r['groups'] as Map)['name'] as String,
           kind: GroupKind.parse((r['groups'] as Map)['kind'] as String?),
           image: images[(r['groups'] as Map)['image_path']],
+          sport: sportFromImagePath(
+            (r['groups'] as Map)['image_path'] as String?,
+          ),
           createdAt: DateTime.parse(
             (r['groups'] as Map)['created_at'] as String,
           ),
@@ -812,6 +828,7 @@ class SupabaseRepository extends SquaredRepository {
         name: group['name'] as String,
         kind: GroupKind.parse(group['kind'] as String?),
         image: groupImages[group['image_path']],
+        sport: sportFromImagePath(group['image_path'] as String?),
         memberCount: members.length,
         createdAt: DateTime.parse(group['created_at'] as String),
         balances: balances,

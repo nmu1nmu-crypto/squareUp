@@ -370,9 +370,8 @@ class _GroupRow extends StatelessWidget {
       contentPadding: const EdgeInsets.only(left: 16, right: 6),
       leading: SizedBox.square(
         dimension: 40,
-        child: GroupCover(
-          kind: g.summary.kind,
-          image: g.summary.image,
+        child: GroupCover.of(
+          g.summary,
           borderRadius: BorderRadius.circular(10),
         ),
       ),

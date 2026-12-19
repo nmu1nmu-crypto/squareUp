@@ -297,16 +297,31 @@ class DemoRepository extends SquaredRepository {
   Future<String> createGroup({
     required String name,
     required GroupKind kind,
+    Sport? sport,
     required String currency,
     Uint8List? photo,
     DateTime? startDate,
     DateTime? endDate,
   }) async {
-    final g = _DemoGroup(_id('g'), name, kind, currency, DateTime.now(), [
-      Member(id: 'me', name: 'Alex', userId: 'me', isMe: true, photo: _myPhoto),
-    ]);
+    final g = _DemoGroup(
+      _id('g'),
+      name,
+      sport?.kind ?? kind,
+      currency,
+      DateTime.now(),
+      [
+        Member(
+          id: 'me',
+          name: 'Alex',
+          userId: 'me',
+          isMe: true,
+          photo: _myPhoto,
+        ),
+      ],
+    );
     g.startDate = startDate;
     g.endDate = startDate == null ? null : endDate;
+    g.sport = sport;
     if (photo != null) g.image = MemoryImage(photo);
     _groups[g.id] = g;
     notifyListeners();
@@ -322,6 +337,15 @@ class DemoRepository extends SquaredRepository {
   @override
   Future<void> setGroupPhoto(String groupId, Uint8List photo) async {
     _groups[groupId]!.image = MemoryImage(photo);
+    notifyListeners();
+  }
+
+  @override
+  Future<void> setGroupSport(String groupId, Sport sport) async {
+    _groups[groupId]!
+      ..kind = sport.kind
+      ..sport = sport
+      ..image = null;
     notifyListeners();
   }
 
@@ -705,7 +729,8 @@ class _DemoGroup {
   final String id;
   final DateTime createdAt;
   final String name;
-  final GroupKind kind;
+  GroupKind kind;
+  Sport? sport;
   final String currency;
   final List<Member> members;
   ImageProvider? image;
@@ -766,6 +791,7 @@ class _DemoGroup {
     id: id,
     name: name,
     kind: kind,
+    sport: sport,
     image: image,
     memberCount: members.length,
     createdAt: createdAt,

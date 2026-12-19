@@ -295,11 +295,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
             leading: SizedBox(
               width: 44,
               height: 44,
-              child: GroupCover(
-                kind: x.kind,
-                image: x.image,
-                borderRadius: BorderRadius.circular(10),
-              ),
+              child: GroupCover.of(x, borderRadius: BorderRadius.circular(10)),
             ),
             title: Text(x.name),
             trailing: x.id == _group!.summary.id
@@ -752,7 +748,11 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     final descriptionOk = _description.text.trim().isNotEmpty;
     final text = Theme.of(context).textTheme;
     final category = categoryById(_categoryId);
-    final icon = expenseIcon(_categoryId, _description.text);
+    final icon = expenseIcon(
+      _categoryId,
+      _description.text,
+      sport: _group?.summary.sport,
+    );
     final payer = d.payers.length == 1 ? g.member(d.payers.single) : null;
     final everyone = d.participants.length == g.members.length;
 
@@ -785,13 +785,10 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                           child: Stack(
                             fit: StackFit.expand,
                             children: [
-                              GroupCover(
-                                kind: g.summary.kind,
-                                image: g.summary.image,
-                              ),
+                              GroupCover.of(g.summary),
                               if (g.summary.image == null)
                                 Icon(
-                                  g.summary.kind.icon,
+                                  g.summary.typeIcon,
                                   color: Colors.white,
                                   size: 18,
                                 ),
