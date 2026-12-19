@@ -907,7 +907,20 @@ class _SettleBanner extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           child: Row(
             children: [
-              const Text('🥂', style: TextStyle(fontSize: 30)),
+              Container(
+                key: const Key('settle-banner-icon'),
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: context.sq.green,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.handshake_rounded,
+                  color: Colors.white,
+                  size: 22,
+                ),
+              ),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
