@@ -85,6 +85,15 @@ class LocalPrefs {
   static Future<void> setSettleAcrossGroups(bool on) async =>
       (await _prefs())?.setBool(_acrossKey, on);
 
+  static const _calendarKey = 'calendar_added_expenses';
+
+  /// Bookings (expense ids) already added to this phone's calendar.
+  static Future<List<String>> calendarAdded() async =>
+      (await _prefs())?.getStringList(_calendarKey) ?? const [];
+
+  static Future<void> setCalendarAdded(List<String> ids) async =>
+      (await _prefs())?.setStringList(_calendarKey, ids);
+
   static const _pinnedKey = 'pinned_groups';
 
   /// Groups pinned to the top of Home and Groups, in the order shown.
