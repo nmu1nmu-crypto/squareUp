@@ -285,17 +285,14 @@ class SupabaseRepository extends SquaredRepository {
 
   @override
   Future<void> deleteGroup(String groupId) async {
-    // Photos first: once the group is gone, nobody can reach its files.
-    await _removeGroupFiles(groupId);
-    // Row security only lets the owner delete; anyone else deletes nothing.
-    final gone = await _db
-        .from('groups')
-        .delete()
-        .eq('id', groupId)
-        .select('id');
-    if ((gone as List).isEmpty) {
+    // Check first: the photos can't be removed once the group is gone, and
+    // must not be removed if it stays.
+    final owner = await _db.rpc('is_group_owner', params: {'gid': groupId});
+    if (owner != true) {
       throw StateError('Only the group\'s owner can delete it.');
     }
+    await _removeGroupFiles(groupId);
+    await _db.rpc('delete_group', params: {'p_group': groupId});
     notifyListeners();
   }
 
