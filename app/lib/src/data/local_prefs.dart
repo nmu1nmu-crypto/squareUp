@@ -74,6 +74,16 @@ class LocalPrefs {
 
   static Future<void> setLastVenue(Venue v) async =>
       (await _prefs())?.setString(_venueKey, jsonEncode(v.toJson()));
+
+  static const _requestKey = 'request_payout_kind';
+
+  /// The way to get paid picked last time on Settle up (e.g. "monzo"), so
+  /// the next request starts with it.
+  static Future<String?> lastRequestKind() async =>
+      (await _prefs())?.getString(_requestKey);
+
+  static Future<void> setLastRequestKind(String kind) async =>
+      (await _prefs())?.setString(_requestKey, kind);
 }
 
 /// How a group usually splits: who takes part and, for percentages, each

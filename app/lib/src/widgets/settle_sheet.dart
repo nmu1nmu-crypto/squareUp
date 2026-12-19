@@ -7,6 +7,7 @@ import 'package:squared_core/squared_core.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../app_scope.dart';
+import '../data/local_prefs.dart';
 import '../data/models.dart';
 import '../data/payout.dart';
 import '../screens/get_paid_screen.dart';
@@ -77,6 +78,10 @@ class _SettleSheetState extends State<SettleSheet> {
   /// The method used on the confirm step.
   PayoutMethod? _used;
   bool _showQr = false;
+
+  /// Which of my ways to get paid a request sends, when I have more than
+  /// one. Starts with the one picked last time.
+  PayoutKind? _requestKind;
   bool _saving = false;
   bool _loaded = false;
 
@@ -94,6 +99,14 @@ class _SettleSheetState extends State<SettleSheet> {
     final repo = AppScope.of(context).repository;
     // Whose details matter: the payee's when I pay, mine when I get paid.
     final userId = _iPay ? widget.to.userId : null;
+    if (_iGetPaid) {
+      LocalPrefs.lastRequestKind().then((k) {
+        final kind = PayoutKind.parse(k);
+        if (mounted && kind != null && _requestKind == null) {
+          setState(() => _requestKind = kind);
+        }
+      });
+    }
     _methods = _iGetPaid
         ? repo.loadMyPayoutMethods()
         : userId == null
@@ -339,11 +352,12 @@ class _SettleSheetState extends State<SettleSheet> {
     final text = Theme.of(context).textTheme;
     final muted = context.sq.mutedInk;
     final payer = widget.from.name;
-    final linkMethod = sortForPaying([
-      for (final m in mine)
-        if (m.kind != PayoutKind.bank) m,
-    ], widget.amount).firstOrNull;
-    final primary = linkMethod ?? mine.firstOrNull;
+    // Best first: links that carry the amount, then other links, then bank.
+    final options = sortForPaying(mine, widget.amount);
+    final primary =
+        options.where((m) => m.kind == _requestKind).firstOrNull ??
+        options.firstOrNull;
+    final linkMethod = primary?.kind == PayoutKind.bank ? null : primary;
     final record = TextButton(
       key: const Key('settle-mark-received'),
       onPressed: () => setState(() => _step = _Step.record),
@@ -379,6 +393,32 @@ class _SettleSheetState extends State<SettleSheet> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // Only worth a choice when there is more than one way.
+        if (options.length > 1) ...[
+          Text('Get paid with', style: text.titleSmall),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final m in options)
+                ChoiceChip(
+                  key: Key('request-with-${m.kind.name}'),
+                  avatar: Icon(payoutIcon(m.kind), size: 18),
+                  showCheckmark: false,
+                  label: Text(
+                    m.kind == PayoutKind.bank ? 'Bank' : m.kind.label,
+                  ),
+                  selected: m.kind == primary?.kind,
+                  onSelected: (_) {
+                    setState(() => _requestKind = m.kind);
+                    LocalPrefs.setLastRequestKind(m.kind.name);
+                  },
+                ),
+            ],
+          ),
+          const SizedBox(height: 14),
+        ],
         FilledButton.icon(
           key: const Key('settle-request'),
           onPressed: () => _request(primary),
@@ -387,9 +427,14 @@ class _SettleSheetState extends State<SettleSheet> {
         ),
         const SizedBox(height: 6),
         Text(
-          linkMethod != null
-              ? 'Sends $payer your ${linkMethod.summary} link'
-              : 'Sends $payer your bank details',
+          linkMethod == null
+              ? 'Sends $payer your bank details'
+              : linkMethod.fillsAmount(widget.amount)
+              ? 'Sends $payer your ${linkMethod.summary} link with '
+                    '${widget.amount.format()} filled in'
+              : 'Sends $payer your ${linkMethod.summary} link. '
+                    '${linkMethod.kind.label} links can\'t include the '
+                    'amount, so the message says it.',
           textAlign: TextAlign.center,
           style: text.bodySmall?.copyWith(color: muted),
         ),
@@ -402,7 +447,13 @@ class _SettleSheetState extends State<SettleSheet> {
               _showQr ? Icons.expand_less_rounded : Icons.qr_code_2_rounded,
               size: 20,
             ),
-            label: Text(_showQr ? 'Hide QR code' : 'Show QR code to scan'),
+            label: Text(
+              _showQr
+                  ? 'Hide QR code'
+                  : options.length > 1
+                  ? 'Show ${linkMethod!.kind.label} QR code'
+                  : 'Show QR code to scan',
+            ),
           ),
           if (_showQr) ...[
             const SizedBox(height: 14),
@@ -427,6 +478,16 @@ class _SettleSheetState extends State<SettleSheet> {
               '$payer scans this with their camera to pay you',
               textAlign: TextAlign.center,
               style: text.bodySmall?.copyWith(color: muted),
+            ),
+            // What the code opens, so nobody scans blind.
+            Text(
+              '${link.host}${link.path}',
+              key: const Key('settle-qr-link'),
+              textAlign: TextAlign.center,
+              style: text.bodySmall?.copyWith(
+                color: context.sq.ink,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ],
         ],
