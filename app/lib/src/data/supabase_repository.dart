@@ -914,6 +914,103 @@ class SupabaseRepository extends SquaredRepository {
   }
 
   @override
+  Future<ExpenseSplit> loadExpenseSplit(
+    String groupId,
+    String expenseId,
+  ) async {
+    final r = await _db
+        .from('expenses')
+        .select(
+          'id, description, currency, amount_minor, split_method, '
+          'expense_payers(member_id, amount_minor), '
+          'expense_splits(member_id, owed_minor, percent_bp, shares)',
+        )
+        .eq('id', expenseId)
+        .single();
+    final method = SplitMethod.values.byName(r['split_method'] as String);
+    final splits = (r['expense_splits'] as List).cast<Map<String, dynamic>>();
+    return ExpenseSplit(
+      expenseId: expenseId,
+      description: r['description'] as String,
+      amount: Money(
+        (r['amount_minor'] as num).toInt(),
+        r['currency'] as String,
+      ),
+      method: method,
+      paid: {
+        for (final p
+            in (r['expense_payers'] as List).cast<Map<String, dynamic>>())
+          p['member_id'] as String: (p['amount_minor'] as num).toInt(),
+      },
+      owed: {
+        for (final s in splits)
+          s['member_id'] as String: (s['owed_minor'] as num).toInt(),
+      },
+      inputs: {
+        for (final s in splits)
+          if ((method == SplitMethod.percentage
+                  ? s['percent_bp']
+                  : method == SplitMethod.shares
+                  ? s['shares']
+                  : null)
+              case final num v)
+            s['member_id'] as String: v.toInt(),
+      },
+    );
+  }
+
+  @override
+  Future<void> updateExpenseSplit(
+    String groupId,
+    String expenseId, {
+    required SplitMethod method,
+    required Map<String, int> owed,
+    Map<String, int> inputs = const {},
+  }) async {
+    // save_expense rewrites the whole expense, so send everything else back
+    // exactly as it is (venue, booking, notes...) with the new split.
+    final r = await _db
+        .from('expenses')
+        .select('*, expense_payers(member_id, amount_minor)')
+        .eq('id', expenseId)
+        .single();
+    await _db.rpc(
+      'save_expense',
+      params: {
+        'payload': {
+          'id': expenseId,
+          'version': r['version'],
+          'description': r['description'],
+          'notes': r['notes'],
+          'category_id': r['category_id'],
+          'amount_minor': r['amount_minor'],
+          'split_method': method.name,
+          'expense_date': r['expense_date'],
+          'venue_name': r['venue_name'],
+          'venue_address': r['venue_address'],
+          'venue_lat': r['venue_lat'],
+          'venue_lng': r['venue_lng'],
+          'booking_date': r['booking_date'],
+          'booking_start': r['booking_start'],
+          'booking_end': r['booking_end'],
+          'payers': r['expense_payers'],
+          'splits': [
+            for (final s in owed.entries)
+              {
+                'member_id': s.key,
+                'owed_minor': s.value,
+                if (method == SplitMethod.percentage)
+                  'percent_bp': inputs[s.key],
+                if (method == SplitMethod.shares) 'shares': inputs[s.key],
+              },
+          ],
+        },
+      },
+    );
+    notifyListeners();
+  }
+
+  @override
   Future<void> deleteExpense(
     String groupId,
     String expenseId, {

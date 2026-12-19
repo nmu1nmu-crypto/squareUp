@@ -50,7 +50,7 @@ Deno.test("Padelstars booking, auto-forwarded by a Gmail filter", () => {
     category_id: "sport",
     currency: "GBP",
     amount_minor: 9120,
-    expense_date: "2026-12-27",
+    expense_date: "2026-12-18",
     venue_name: "Padelstars, Chigwell",
     venue_address: "Roding Sports Centre, Chigwell, IG7 5AB, United Kingdom",
     booking_date: "2026-12-27",

@@ -629,7 +629,9 @@ String friendlyDate(DateTime d) {
   final diff = today.difference(day).inDays;
   if (diff == 0) return 'Today';
   if (diff == 1) return 'Yesterday';
-  if (diff < 7) return '$diff days ago';
+  if (diff == -1) return 'Tomorrow';
+  // A future date (a booking dated on the day it's played) reads as a date.
+  if (diff > 1 && diff < 7) return '$diff days ago';
   return '${d.day} ${_months[d.month - 1]}';
 }
 

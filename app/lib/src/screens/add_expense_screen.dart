@@ -956,7 +956,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
             ),
 
           _Label('Split method'),
-          _MethodToggle(
+          SplitMethodToggle(
             value: d.method,
             onChanged: (m) => setState(() {
               d.method = m;
@@ -1210,8 +1210,12 @@ class _SelectTile extends StatelessWidget {
 }
 
 /// Equal / By % / Custom pill toggle.
-class _MethodToggle extends StatelessWidget {
-  const _MethodToggle({required this.value, required this.onChanged});
+class SplitMethodToggle extends StatelessWidget {
+  const SplitMethodToggle({
+    super.key,
+    required this.value,
+    required this.onChanged,
+  });
   final SplitMethod value;
   final ValueChanged<SplitMethod> onChanged;
 

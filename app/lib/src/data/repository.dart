@@ -128,6 +128,19 @@ abstract class SquaredRepository extends ChangeNotifier {
   Future<GroupDetail> loadGroup(String groupId);
   Future<void> addExpense(NewExpense expense);
 
+  /// An expense's split, for the Edit split screen.
+  Future<ExpenseSplit> loadExpenseSplit(String groupId, String expenseId);
+
+  /// Changes who an expense is split between and how. Everything else about
+  /// it (amount, who paid, the booking) stays as it is.
+  Future<void> updateExpenseSplit(
+    String groupId,
+    String expenseId, {
+    required SplitMethod method,
+    required Map<String, int> owed,
+    Map<String, int> inputs = const {},
+  });
+
   /// Deletes an expense I added. It stays in Activity, crossed out, and no
   /// longer counts towards any balance or total.
   /// [note] is an optional reason, shown with it in Activity.

@@ -662,3 +662,28 @@ class EmailImport {
   final String? detail;
   final String? expenseId;
 }
+
+/// Who an expense is split between and how, for editing the split.
+class ExpenseSplit {
+  const ExpenseSplit({
+    required this.expenseId,
+    required this.description,
+    required this.amount,
+    required this.method,
+    required this.paid,
+    required this.owed,
+    this.inputs = const {},
+  });
+
+  final String expenseId;
+  final String description;
+  final Money amount;
+  final SplitMethod method;
+
+  /// Member id → amount paid / owed, minor units.
+  final Map<String, int> paid;
+  final Map<String, int> owed;
+
+  /// Basis points (percentage) or shares per member, as typed.
+  final Map<String, int> inputs;
+}

@@ -339,7 +339,9 @@ export function parseEmail(e: Email): Parsed {
     category_id: sport ? "sport" : "general",
     currency: total.currency,
     amount_minor: total.minor,
-    expense_date: slot?.date ?? iso(e.date.getUTCFullYear(), e.date.getUTCMonth() + 1, e.date.getUTCDate()),
+    // The day it was booked and paid (when the email came), like an expense
+    // added by hand; the day it's played is booking_date.
+    expense_date: iso(e.date.getUTCFullYear(), e.date.getUTCMonth() + 1, e.date.getUTCDate()),
     venue_name: venue?.slice(0, 200) ?? null,
     venue_address: venue ? address : null,
     booking_date: slot?.date ?? null,
