@@ -187,6 +187,55 @@ abstract class SquaredRepository extends ChangeNotifier {
   /// Hides a settled group from my Groups list (or shows it again).
   Future<void> setGroupArchived(String groupId, bool archived);
 
+  /// Archives several groups at once, with one reload instead of many.
+  Future<void> archiveGroups(Iterable<String> groupIds);
+
+  /// Brings several archived groups back, with one reload.
+  Future<void> unarchiveGroups(Iterable<String> groupIds);
+
+  /// Deletes a group for good, with all its expenses, payments and photos,
+  /// for everyone in it. Only the group's owner can; throws otherwise.
+  Future<void> deleteGroup(String groupId);
+
+  /// Settled groups (something was spent and everyone is square), newest
+  /// first. [includeArchived] also lists the ones already archived.
+  Future<List<GroupDetail>> settledGroups({
+    bool includeArchived = true,
+  }) async => [
+    for (final g in await loadAllGroups())
+      if (g.isSettled && (includeArchived || !g.summary.archived)) g,
+  ];
+
+  /// Profile → Settled groups. Archives every settled group, or with
+  /// [delete], deletes them for good.
+  ///
+  /// A group is only deleted when nobody else on squareUp is in it (friends
+  /// added by name don't count) and I own it. Groups shared with other
+  /// people are archived instead, so their history stays theirs.
+  Future<SettledCleanup> clearSettledGroups({required bool delete}) async {
+    final settled = await settledGroups(includeArchived: delete);
+    final toArchive = <String>[];
+    var deleted = 0;
+    for (final g in settled) {
+      if (delete && g.onlyMe) {
+        try {
+          await deleteGroup(g.summary.id);
+          deleted++;
+          continue;
+        } catch (_) {
+          // Not the owner: fall back to archiving it.
+        }
+      }
+      if (!g.summary.archived) toArchive.add(g.summary.id);
+    }
+    if (toArchive.isNotEmpty) {
+      await archiveGroups(toArchive);
+    } else if (deleted > 0) {
+      notifyListeners();
+    }
+    return SettledCleanup(archived: toArchive.length, deleted: deleted);
+  }
+
   /// People I blocked, newest first.
   Future<List<BlockedPerson>> loadBlocked();
   Future<void> block(Member member);
@@ -234,6 +283,8 @@ abstract class SquaredRepository extends ChangeNotifier {
   Future<List<ActivityEntry>> _buildActivity() async {
     final out = <ActivityEntry>[];
     for (final g in await loadAllGroups()) {
+      // Archived settled groups are hidden from every screen.
+      if (g.summary.hidden) continue;
       String name(Member m) => m.isMe ? 'You' : m.name;
       for (final e in [...g.expenses, ...g.deletedExpenses]) {
         final c = categoryById(e.categoryId);
@@ -280,6 +331,13 @@ abstract class SquaredRepository extends ChangeNotifier {
   }
 }
 
+/// What [SquaredRepository.clearSettledGroups] did.
+class SettledCleanup {
+  const SettledCleanup({required this.archived, required this.deleted});
+  final int archived;
+  final int deleted;
+}
+
 class _Kept {
   _Kept(this.future);
   final Future<Object?> future;
@@ -295,6 +353,17 @@ class PendingPayment {
   final Member from;
   final Member to;
   final Money amount;
+
+  /// Every suggested payment in [g], mine or not.
+  static List<PendingPayment> inGroup(GroupDetail g, SettleView view) => [
+    for (final (t, currency) in view.suggestions(g.balances))
+      PendingPayment(
+        g,
+        g.member(t.from),
+        g.member(t.to),
+        Money(t.amount, currency),
+      ),
+  ];
 
   /// Every suggested payment I'm part of, across all groups.
   static List<PendingPayment> mine(List<GroupDetail> groups, SettleView view) =>

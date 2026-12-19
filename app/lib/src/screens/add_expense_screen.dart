@@ -84,7 +84,11 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
 
   Future<void> _load() async {
     final repo = AppScope.of(context).repository;
-    final groups = await repo.loadGroups();
+    // Archived settled groups stay out of the picker, unless asked for.
+    final groups = [
+      for (final g in await repo.loadGroups())
+        if (!g.hidden || g.id == widget.groupId) g,
+    ];
     if (!mounted) return;
     setState(() => _groups = groups);
     // Newest group, skipping ones I archived.

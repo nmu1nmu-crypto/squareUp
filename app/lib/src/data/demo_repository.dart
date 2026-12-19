@@ -314,6 +314,7 @@ class DemoRepository extends SquaredRepository {
     final now = DateTime.now();
     final out = <AppNotification>[];
     for (final g in await loadAllGroups()) {
+      if (g.summary.hidden) continue;
       final theirs = g.expenses.where((e) => !e.addedByMe && !e.iPaid).take(2);
       for (final (i, e) in theirs.indexed) {
         final at = now.subtract(Duration(hours: 3 + out.length * 5 + i));
@@ -404,6 +405,25 @@ class DemoRepository extends SquaredRepository {
   @override
   Future<void> setGroupArchived(String groupId, bool archived) async {
     archived ? _archived.add(groupId) : _archived.remove(groupId);
+    notifyListeners();
+  }
+
+  @override
+  Future<void> archiveGroups(Iterable<String> groupIds) async {
+    _archived.addAll(groupIds);
+    notifyListeners();
+  }
+
+  @override
+  Future<void> unarchiveGroups(Iterable<String> groupIds) async {
+    _archived.removeAll(groupIds);
+    notifyListeners();
+  }
+
+  @override
+  Future<void> deleteGroup(String groupId) async {
+    _groups.remove(groupId);
+    _archived.remove(groupId);
     notifyListeners();
   }
 

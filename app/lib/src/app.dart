@@ -21,6 +21,7 @@ import 'screens/join_group_screen.dart';
 import 'screens/profile_screen.dart';
 import 'screens/search_screen.dart';
 import 'screens/settle_up_screen.dart';
+import 'screens/settled_groups_screen.dart';
 import 'screens/spending_screen.dart';
 import 'theme.dart';
 import 'push/push_service.dart';
@@ -159,6 +160,11 @@ class _SquaredAppState extends State<SquaredApp> with WidgetsBindingObserver {
         path: '/account',
         parentNavigatorKey: _rootKey,
         builder: (_, _) => const AccountScreen(),
+      ),
+      GoRoute(
+        path: '/settled-groups',
+        parentNavigatorKey: _rootKey,
+        builder: (_, _) => const SettledGroupsScreen(),
       ),
       GoRoute(
         path: '/get-paid',

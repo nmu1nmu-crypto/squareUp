@@ -560,3 +560,21 @@ reset role;
 alter function net.http_post_off(text, jsonb, jsonb, jsonb, int) rename to http_post;
 select test.ok((select count(*) from public.expenses where description = 'Ice') = 1,
   'an expense still saves when the push call fails');
+
+-- Profile → Settled groups → Delete permanently: only the owner can delete a
+-- group, and its expenses and payments go with it.
+select test.as_user('00000000-0000-0000-0000-00000000000c');
+select test.fails($$select public.delete_group((select v from test.ids where k='group'))$$,
+  'a member who is not the owner cannot delete the group');
+reset role;
+select test.ok(exists (select 1 from public.groups where id = (select v from test.ids where k='group')),
+  'so the group is still there');
+select test.as_user('00000000-0000-0000-0000-00000000000a');
+select public.delete_group((select v from test.ids where k='group'));
+reset role;
+select test.ok(not exists (select 1 from public.groups where id = (select v from test.ids where k='group')),
+  'the owner can delete the whole group');
+select test.ok(not exists (select 1 from public.expenses where group_id = (select v from test.ids where k='group'))
+  and not exists (select 1 from public.payments where group_id = (select v from test.ids where k='group'))
+  and not exists (select 1 from public.group_members where group_id = (select v from test.ids where k='group')),
+  'its expenses, payments and members go with it');

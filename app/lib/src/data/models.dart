@@ -164,6 +164,11 @@ class GroupSummary {
   bool get allSquare =>
       balances.values.every((byMember) => byMember.values.every((v) => v == 0));
 
+  /// I'm square in every currency but someone else still owes. Shown as
+  /// "you're settled" with what's outstanding; it can't be archived until
+  /// everyone has paid.
+  bool get iAmSquare => myMemberId != null && myBalances.isEmpty && !allSquare;
+
   /// Archived and still settled. Hidden from the normal lists; a new
   /// expense brings it back by itself.
   bool get hidden => archived && allSquare;
@@ -295,6 +300,10 @@ class GroupDetail {
   /// be archived. A brand-new empty group is not "settled".
   bool get isSettled =>
       (expenses.isNotEmpty || payments.isNotEmpty) && summary.allSquare;
+
+  /// Nobody else on squareUp is in this group (friends added by name don't
+  /// count), so deleting it takes nothing away from anyone.
+  bool get onlyMe => members.every((m) => m.isMe || m.userId == null);
 }
 
 /// What the Add Expense screen sends to the repository. Amounts are minor
