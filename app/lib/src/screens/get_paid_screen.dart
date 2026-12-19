@@ -154,7 +154,8 @@ class _EditSheetState extends State<_EditSheet> {
     if (!_bank) {
       final h = PayoutMethod.cleanHandle(widget.kind, _handle.text);
       if (h == null) {
-        _errors['handle'] = 'Letters, numbers, dots, dashes or underscores';
+        _errors['handle'] =
+            'Paste your ${widget.kind.domain} link or type just the username';
         return null;
       }
       return PayoutMethod.handle(widget.kind, h);
@@ -231,7 +232,17 @@ class _EditSheetState extends State<_EditSheet> {
               helperText: helper ?? ' ',
               errorText: _errors[key],
             ),
-            onChanged: (_) {
+            onChanged: (value) {
+              // A pasted link or share text becomes just the username.
+              if (key == 'handle' && RegExp(r'[/:\s]').hasMatch(value)) {
+                final h = PayoutMethod.cleanHandle(widget.kind, value);
+                if (h != null) {
+                  c.value = TextEditingValue(
+                    text: h,
+                    selection: TextSelection.collapsed(offset: h.length),
+                  );
+                }
+              }
               if (_errors.remove(key) != null) setState(() {});
             },
           ),

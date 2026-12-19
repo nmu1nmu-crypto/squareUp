@@ -135,18 +135,32 @@ class PayoutMethod {
     return h == null ? null : PayoutMethod.handle(kind, h);
   }
 
-  /// Cleans what someone typed or pasted ("@priya", "monzo.me/priya",
-  /// "https://paypal.me/priya/10") down to the username. Null if invalid.
+  /// Cleans what someone typed or pasted down to the username. Accepts a
+  /// bare name ("priya", "@priya"), a link ("https://monzo.me/priya/10") or
+  /// an app's share text ("Revolut: https://revolut.me/priya"). Null if no
+  /// username can be found.
   static String? cleanHandle(PayoutKind kind, String input) {
-    var s = input.trim();
-    s = s.replaceFirst(RegExp(r'^https?://', caseSensitive: false), '');
-    s = s.replaceFirst(RegExp(r'^www\.', caseSensitive: false), '');
-    if (kind.domain.isNotEmpty &&
-        s.toLowerCase().startsWith(kind.domain.toLowerCase())) {
-      s = s.substring(kind.domain.length);
+    final text = input.trim();
+    final valid = RegExp(r'^[A-Za-z0-9._-]{1,40}$');
+    // A link anywhere in the text: take what follows the domain.
+    final domains = switch (kind) {
+      PayoutKind.paypal => r'paypal\.me/|paypal\.com/paypalme/',
+      _ when kind.domain.isNotEmpty => RegExp.escape(kind.domain),
+      _ => null,
+    };
+    if (domains != null) {
+      final m = RegExp(
+        '(?:$domains)@?([A-Za-z0-9._-]+)',
+        caseSensitive: false,
+      ).firstMatch(text);
+      if (m != null) {
+        final h = m.group(1)!;
+        return valid.hasMatch(h) ? h : null;
+      }
     }
-    s = s.replaceFirst(RegExp(r'^@'), '').split('/').first.split('?').first;
-    return RegExp(r'^[A-Za-z0-9._-]{1,40}$').hasMatch(s) ? s : null;
+    // Otherwise a bare username, maybe with an @.
+    final h = text.replaceFirst(RegExp(r'^@'), '');
+    return valid.hasMatch(h) ? h : null;
   }
 }
 

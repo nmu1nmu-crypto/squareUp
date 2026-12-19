@@ -435,13 +435,13 @@ class _Header extends StatelessWidget {
                     ),
                     const SizedBox(width: 8),
                   ],
+                  // Jumps to the Settle up section. People are still one tap
+                  // away on the avatars below.
                   _HeaderChip(
-                    key: const Key('chip-people'),
-                    icon: Icons.group_rounded,
-                    label:
-                        '${detail.members.length} '
-                        '${detail.members.length == 1 ? 'person' : 'people'}',
-                    onTap: onPeople,
+                    key: const Key('chip-settle'),
+                    icon: Icons.payments_rounded,
+                    label: 'Settle up',
+                    onTap: onSettleUp,
                   ),
                   const SizedBox(width: 8),
                   _HeaderChip(

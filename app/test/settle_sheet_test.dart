@@ -156,6 +156,28 @@ void main() {
       'Priya',
     );
     expect(PayoutMethod.cleanHandle(PayoutKind.paypal, '@tom.w'), 'tom.w');
+    // Revolut's own share text.
+    expect(
+      PayoutMethod.cleanHandle(
+        PayoutKind.revolut,
+        'Revolut: https://revolut.me/realnaeem_m',
+      ),
+      'realnaeem_m',
+    );
+    expect(
+      PayoutMethod.cleanHandle(
+        PayoutKind.paypal,
+        'https://www.paypal.com/paypalme/tomw',
+      ),
+      'tomw',
+    );
+    expect(
+      PayoutMethod.cleanHandle(
+        PayoutKind.monzo,
+        'Pay me on Monzo: monzo.me/priya?d=x',
+      ),
+      'priya',
+    );
     expect(PayoutMethod.cleanHandle(PayoutKind.paypal, 'bad name'), isNull);
   });
 

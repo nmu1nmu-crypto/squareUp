@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' show Key;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'free_features_test.dart' show start;
@@ -20,11 +21,11 @@ void main() {
     await tapTab(tester, 'Groups');
     await tester.tap(find.text('House Bills'));
     await tester.pumpAndSettle();
-    expect(find.text('3 people'), findsOneWidget);
+    expect(find.byKey(const Key('chip-settle')), findsOneWidget);
 
     await tapTab(tester, 'Profile');
     await tapTab(tester, 'Groups');
-    expect(find.text('3 people'), findsNothing);
+    expect(find.byKey(const Key('chip-settle')), findsNothing);
     expect(find.text('House Bills'), findsOneWidget);
     expect(find.text('Golf Weekend'), findsOneWidget);
   });
@@ -36,11 +37,11 @@ void main() {
     await tester.scrollUntilVisible(find.text('House Bills'), 200);
     await tester.tap(find.text('House Bills'));
     await tester.pumpAndSettle();
-    expect(find.text('3 people'), findsOneWidget);
+    expect(find.byKey(const Key('chip-settle')), findsOneWidget);
 
     await tapTab(tester, 'Home');
     await tapTab(tester, 'Groups');
-    expect(find.text('3 people'), findsNothing);
+    expect(find.byKey(const Key('chip-settle')), findsNothing);
     expect(find.text('Golf Weekend'), findsOneWidget);
   });
 }
