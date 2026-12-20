@@ -102,6 +102,7 @@ class SettleNoticeLeg {
     required this.recorded,
     required this.member,
     required this.how,
+    this.table = const [],
     required this.plan,
     this.alsoAffects = const {},
   });
@@ -124,6 +125,10 @@ class SettleNoticeLeg {
   /// Plain lines explaining the amount.
   final List<String> how;
 
+  /// The same working as a table: when simplified, one row per person
+  /// (name, paid, share, settled, balance); otherwise one row per bill.
+  final List<Map<String, Object?>> table;
+
   /// Every suggested payment in the group at the time, for context.
   final List<String> plan;
 
@@ -145,6 +150,7 @@ class SettleNoticeLeg {
         },
     ],
     'how': how,
+    'table': table,
     'plan': plan,
   };
 
@@ -159,7 +165,10 @@ class SettleNoticeLeg {
         '${g.member(s.transfer.from).name} pays '
             '${g.member(s.transfer.to).name} ${_shown(s)}',
     ];
-    final how = view.simplify ? _simplified(g, view) : _direct(g, p);
+    final table = <Map<String, Object?>>[];
+    final how = view.simplify
+        ? _simplified(g, view, table)
+        : _direct(g, p, table);
     return SettleNoticeLeg(
       groupId: g.summary.id,
       groupName: g.summary.name,
@@ -169,6 +178,7 @@ class SettleNoticeLeg {
       recorded: recorded,
       member: g.member,
       how: how,
+      table: table,
       plan: plan,
       alsoAffects: view.simplify ? _rerouted(g, p) : const {},
     );
@@ -183,7 +193,11 @@ class SettleNoticeLeg {
 
   /// Simplified: each person's paid, share and net, then the fewest
   /// payments that bring everyone to zero.
-  static List<String> _simplified(GroupDetail g, SettleView view) {
+  static List<String> _simplified(
+    GroupDetail g,
+    SettleView view,
+    List<Map<String, Object?>> table,
+  ) {
     final lines = <String>[
       'squareUp adds up what each person paid and what their share was. '
           'Anyone who paid more than their share is owed the difference; '
@@ -218,6 +232,24 @@ class SettleNoticeLeg {
       ], signed: true);
       final already = sum(settled);
       if (sum(paid) == '0' && sum(share) == '0' && already == '0') continue;
+      table.add({
+        'name': m.name,
+        'user_id': m.userId,
+        'paid': sum(paid),
+        'share': sum(share),
+        'settled': already == '0'
+            ? ''
+            : _format([
+                for (final e in settled.entries)
+                  if ((e.value[m.id] ?? 0) != 0) Money(e.value[m.id]!, e.key),
+              ], signed: true),
+        'balance': net == '0'
+            ? 'square'
+            : net.startsWith('-')
+            ? 'owes ${net.substring(1)}'
+            : 'is owed $net',
+        'sign': net == '0' ? 0 : (net.startsWith('-') ? -1 : 1),
+      });
       lines.add(
         '${m.name}: paid ${sum(paid)}, share ${sum(share)}'
         '${already == '0' ? '' : ', settled ${_format([for (final e in settled.entries)
@@ -233,7 +265,11 @@ class SettleNoticeLeg {
   }
 
   /// Not simplified: the bills behind what [p.from] owes [p.to].
-  static List<String> _direct(GroupDetail g, PendingPayment p) {
+  static List<String> _direct(
+    GroupDetail g,
+    PendingPayment p,
+    List<Map<String, Object?>> table,
+  ) {
     final lines = <String>[
       'What ${p.from.name} owes ${p.to.name} for each bill they shared '
           '(their share of what the other paid), less anything already '
@@ -260,11 +296,21 @@ class SettleNoticeLeg {
             '${e.description}: ${p.from.name} owes '
             '${Money(t.amount, e.amount.currency).format()}',
           );
+          table.add({
+            'bill': e.description,
+            'owes': p.from.name,
+            'amount': Money(t.amount, e.amount.currency).format(),
+          });
         } else if (t.from == b && t.to == a) {
           lines.add(
             '${e.description}: ${p.to.name} owes '
             '${Money(t.amount, e.amount.currency).format()}',
           );
+          table.add({
+            'bill': e.description,
+            'owes': p.to.name,
+            'amount': Money(t.amount, e.amount.currency).format(),
+          });
         }
       }
     }

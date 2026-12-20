@@ -2,6 +2,16 @@
 // notification and the email. Pure functions, so they can be tested
 // without Apple or an email service (notices_test.ts).
 
+import {
+  emailHtml,
+  note,
+  paragraph,
+  payments,
+  type Section,
+  SITE,
+  table,
+} from "./email_html.ts";
+
 export type MoneyJson = { minor: number; currency: string; text?: string };
 export type PersonJson = { name: string; user_id: string | null };
 
@@ -23,6 +33,7 @@ export type SettleDetails = {
     recorded?: (MoneyJson & { from?: PersonJson; to?: PersonJson })[];
     how?: string[];
     plan?: string[];
+    table?: Record<string, unknown>[];
   }[];
 };
 
@@ -62,7 +73,11 @@ function who(p: PersonJson | undefined, reader: string) {
 }
 
 /** The settle-up as one reader sees it. */
-export function settlementNotice(d: SettleDetails, reader: string): Notice {
+export function settlementNotice(
+  d: SettleDetails,
+  reader: string,
+  now = new Date(),
+): Notice {
   const legs = d.legs ?? [];
   const from = who(d.from, reader);
   const to = who(d.to, reader);
@@ -152,7 +167,14 @@ export function settlementNotice(d: SettleDetails, reader: string): Notice {
     body,
     subject: `squareUp: ${headline.replace(/\.$/, "")}`,
     text: lines.join("\n"),
-    html: toHtml(lines),
+    html: settlementHtml(
+      d,
+      reader,
+      even
+        ? `${cap(from)} and ${to} are now square`
+        : `${cap(from)} paid ${to} ${money(d.amount)}`,
+      now,
+    ),
     groupId: legs[0]?.group_id ?? null,
   };
 }
@@ -252,7 +274,24 @@ export function reminderNotice(
     body,
     subject: `squareUp: time to settle up for ${groupName}`,
     text: lines.join("\n"),
-    html: toHtml(lines),
+    html: emailHtml({
+      preheader: body,
+      eyebrow: `Time to settle up · ${groupName}`,
+      headline: iOwe.length
+        ? `You owe ${list(iOwe)}`
+        : cap(list(owedToMe)),
+      sub: ended,
+      sections: [{
+        html: paragraph(parts.join(" ")) + paragraph(ask) +
+          note(
+            "Amounts use Simplify payments (the fewest payments that square " +
+              "the group). The app shows the same, in your own currency.",
+          ),
+      }],
+      button: { text: "Settle up in squareUp", href: SITE },
+      reason: `You're getting this because ${groupName} on squareUp ended and ` +
+        "you still have money to settle there.",
+    }),
     groupId,
   };
 }
@@ -281,34 +320,120 @@ function footer() {
   ];
 }
 
-function esc(s: string) {
-  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+function longDateTime(d: Date) {
+  return d.toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "Europe/London",
+  });
 }
 
-function toHtml(lines: string[]) {
-  const out: string[] = [];
-  let inList = false;
-  for (const l of lines) {
-    if (l.startsWith("• ")) {
-      if (!inList) out.push('<ul style="padding-left:18px;margin:4px 0">');
-      inList = true;
-      out.push(`<li>${esc(l.slice(2))}</li>`);
-      continue;
-    }
-    if (inList) out.push("</ul>");
-    inList = false;
-    if (!l) continue;
-    if (l.startsWith("— ") && l.endsWith(" —")) {
-      out.push(
-        `<h3 style="margin:18px 0 4px;color:#065F46">${esc(l.slice(2, -2))}</h3>`,
-      );
-    } else {
-      out.push(`<p style="margin:6px 0">${esc(l)}</p>`);
-    }
+/** The settle-up email: amount, then each group's working as a table. */
+function settlementHtml(
+  d: SettleDetails,
+  reader: string,
+  headline: string,
+  now: Date,
+) {
+  const legs = d.legs ?? [];
+  const across = legs.length > 1;
+  const iGetPaid = d.to.user_id === reader;
+  const iPay = d.from.user_id === reader;
+  const sections: Section[] = [];
+
+  if (across) {
+    sections.push({
+      title: "What each group added up to",
+      html: table(
+        ["Group", "Who owed whom", "Amount"],
+        legs.map((l) => ({
+          cells: [
+            l.group_name,
+            `${cap(who(l.from, reader))} → ${who(l.to, reader)}`,
+            money(l.suggested),
+          ],
+        })),
+      ) +
+        note(
+          "Each group's payment is saved in that group, so every group is " +
+            "square, but only the difference changed hands.",
+        ),
+    });
   }
-  if (inList) out.push("</ul>");
-  return `<div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;font-size:15px;line-height:1.45;color:#111;max-width:560px">` +
-    `<p style="font-weight:700;font-size:18px;color:#065F46;margin:0 0 12px">squareUp</p>` +
-    out.join("") + `</div>`;
+
+  for (const l of legs) {
+    const rows = (l.table ?? []) as Record<string, string | number | null>[];
+    const parts: string[] = [];
+    if (d.simplified && rows.length && "balance" in rows[0]) {
+      parts.push(paragraph(
+        "squareUp adds up what each person paid and what their share of " +
+          "the bills was. Paid more than your share: you're owed the " +
+          "difference. Paid less: you owe it. Then it finds the fewest " +
+          "payments that bring everyone to zero.",
+      ));
+      parts.push(table(
+        ["Person", "Paid", "Share", "Balance"],
+        rows.map((r) => ({
+          cells: [
+            r.user_id === reader ? `${r.name} (you)` : String(r.name),
+            String(r.paid === "0" ? "–" : r.paid),
+            String(r.share === "0" ? "–" : r.share),
+            String(r.balance) +
+            (r.settled ? ` (after ${r.settled} settled)` : ""),
+          ],
+          highlight: r.user_id === reader,
+          tone: Number(r.sign ?? 0),
+        })),
+      ));
+    } else if (rows.length && "bill" in rows[0]) {
+      parts.push(paragraph(
+        `Bill by bill, each person's share of what the other paid:`,
+      ));
+      parts.push(table(
+        ["Bill", "Who owes", "Amount"],
+        rows.map((r) => ({
+          cells: [String(r.bill), String(r.owes), String(r.amount)],
+        })),
+      ));
+    } else {
+      for (const h of l.how ?? []) parts.push(paragraph(h));
+    }
+    const plan = l.plan ?? [];
+    if (plan.length) {
+      parts.push(
+        `<div style="font-size:13px;font-weight:600;margin:16px 0 8px">Payments that square ${
+          l.group_name.replace(/[<>&"]/g, "")
+        }</div>`,
+      );
+      parts.push(payments(plan.map((p) => ({
+        text: p,
+        mine: p.startsWith(`${l.from.name} pays ${l.to.name}`),
+      }))));
+    }
+    sections.push({
+      title: across ? `How ${l.group_name} was worked out` : "How it was worked out",
+      html: parts.join(""),
+    });
+  }
+
+  const method = d.method ? `${d.method} · ` : "";
+  return emailHtml({
+    preheader: `${headline} See how it was worked out.`,
+    eyebrow: across
+      ? `Settled up across ${legs.length} groups`
+      : `Settled up · ${legs[0]?.group_name ?? ""}`,
+    headline,
+    sub: `${method}recorded ${longDateTime(now)}`,
+    amount: d.amount.minor === 0 ? undefined : {
+      text: money(d.amount),
+      label: iGetPaid ? "You received" : iPay ? "You paid" : "Amount paid",
+      tone: iPay ? "owe" : "good",
+    },
+    sections,
+    button: { text: "Open squareUp", href: SITE },
+    reason: `You're getting this because you're in ${
+      legs.map((l) => l.group_name).join(", ")
+    } on squareUp and this settle-up involves you.`,
+  });
 }
