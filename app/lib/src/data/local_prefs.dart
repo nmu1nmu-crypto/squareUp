@@ -113,6 +113,16 @@ class LocalPrefs {
   static Future<void> setPinnedGroups(List<String> ids) async =>
       (await _prefs())?.setStringList(_pinnedKey, ids);
 
+  static const _pinUsedKey = 'pin_used';
+
+  /// I've pinned a group at least once, so the "Swipe right to pin" tip
+  /// is no longer shown, even after unpinning everything.
+  static Future<bool> pinUsed() async =>
+      (await _prefs())?.getBool(_pinUsedKey) ?? false;
+
+  static Future<void> setPinUsed() async =>
+      (await _prefs())?.setBool(_pinUsedKey, true);
+
   static const _requestKey = 'request_payout_kind';
 
   /// The way to get paid picked last time on Settle up (e.g. "monzo"), so

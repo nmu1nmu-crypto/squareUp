@@ -193,7 +193,12 @@ class _HomeBodyState extends State<_HomeBody> {
 
   /// Every group swipes right to pin. Fully settled groups also slide left
   /// to archive, with a note saying so.
-  Widget _homeCard(GroupDetail g, SettleView view, bool pinned) {
+  Widget _homeCard(
+    GroupDetail g,
+    SettleView view,
+    bool pinned, {
+    bool pinHint = false,
+  }) {
     final repo = AppScope.of(context).repository;
     return GroupSwipe(
       key: ValueKey('home-swipe-${g.summary.id}'),
@@ -205,6 +210,7 @@ class _HomeBodyState extends State<_HomeBody> {
         view: view,
         settled: g.isSettled,
         archiveHint: g.isSettled,
+        pinHint: pinHint,
         pinned: pinned,
       ),
     );
@@ -244,6 +250,7 @@ class _HomeBodyState extends State<_HomeBody> {
       for (final g in groups)
         if (!_swiped.contains(g.summary.id)) g,
     ], pinned).take(4).toList();
+    final pinHint = pinHintFor(context, cards, groups.length);
     final overall = OverallBalance.from([
       for (final g in groups) g.summary,
     ], view);
@@ -422,6 +429,7 @@ class _HomeBodyState extends State<_HomeBody> {
                                   g,
                                   view,
                                   pinned.contains(g.summary.id),
+                                  pinHint: g.summary.id == pinHint,
                                 ),
                               ),
                             );
@@ -703,6 +711,7 @@ class GroupCard extends StatelessWidget {
     this.details = const [],
     this.settled = false,
     this.archiveHint = false,
+    this.pinHint = false,
     this.pinned = false,
   });
   final GroupSummary group;
@@ -716,6 +725,9 @@ class GroupCard extends StatelessWidget {
 
   /// Shows "Swipe left to archive this group" under the row.
   final bool archiveHint;
+
+  /// Shows "Swipe right to pin this group" under the row.
+  final bool pinHint;
 
   /// Who owes whom in this group, shown under the row.
   final List<PendingPayment> details;
@@ -823,32 +835,71 @@ class GroupCard extends StatelessWidget {
               child: _OwesLine(p),
             ),
           if (archiveHint)
-            Padding(
-              key: const Key('archive-hint'),
-              padding: const EdgeInsets.only(left: 90, top: 6),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.swipe_left_rounded,
-                    size: 16,
-                    color: context.sq.greenDark,
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      'Swipe left to archive this group',
-                      style: text.bodySmall?.copyWith(
-                        color: context.sq.mutedInk,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+            const _SwipeHint(
+              key: Key('archive-hint'),
+              icon: Icons.swipe_left_rounded,
+              text: 'Swipe left to archive this group',
+            ),
+          if (pinHint)
+            const _SwipeHint(
+              key: Key('pin-hint'),
+              icon: Icons.swipe_right_rounded,
+              text: 'Swipe right to pin this group',
             ),
         ],
       ),
     );
   }
+}
+
+/// A one-line tip under a group card, like "Swipe left to archive".
+class _SwipeHint extends StatelessWidget {
+  const _SwipeHint({super.key, required this.icon, required this.text});
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 90, top: 6),
+      child: Row(
+        children: [
+          Icon(icon, size: 16, color: context.sq.greenDark),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              text,
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: context.sq.mutedInk),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Which card gets the "Swipe right to pin" tip on screen.
+String? pinHintFor(BuildContext context, List<GroupDetail> shown, int count) =>
+    pinHintGroup(
+      shown,
+      count: count,
+      due: AppScope.of(context).repository.showPinHint,
+    );
+
+/// With [count] (3 or more) groups and no pin ever used ([due]), the first
+/// card that isn't showing the archive tip gets the pin tip (or the first
+/// card if they all are). Null when no tip is due.
+String? pinHintGroup(
+  List<GroupDetail> shown, {
+  required int count,
+  required bool due,
+}) {
+  if (!due || count < 3 || shown.isEmpty) return null;
+  return shown
+      .firstWhere((g) => !g.isSettled, orElse: () => shown.first)
+      .summary
+      .id;
 }
 
 /// I've paid my part, but others in the group still owe each other.
