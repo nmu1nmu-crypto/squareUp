@@ -79,4 +79,56 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('This invite has expired'), findsOneWidget);
   });
+
+  test('invite links in any form map to the join screen', () {
+    for (final link in [
+      'app.squared://open/join/3894253a31e84287a6512692abe311e8',
+      'https://squareup365.com/join/3894253a31e84287a6512692abe311e8',
+      'https://squareup365.com/join/3894253a31e84287a6512692abe311e8/',
+      'app.squared:///join/3894253a31e84287a6512692abe311e8?x=1',
+    ]) {
+      expect(
+        inviteLocation(Uri.parse(link)),
+        '/join/3894253a31e84287a6512692abe311e8',
+        reason: link,
+      );
+    }
+    expect(
+      inviteLocation(Uri.parse('app.squared://login-callback?code=1')),
+      isNull,
+    );
+  });
+
+  testWidgets('an unknown app link goes Home instead of an error page', (
+    tester,
+  ) async {
+    final auth = DemoAuthService()..enterDemo();
+    await tester.pumpWidget(
+      SquaredApp(auth: auth, repository: DemoRepository()),
+    );
+    await tester.pumpAndSettle();
+    GoRouter.of(tester.element(find.byType(Scaffold).first))
+        .go('/no/such/page');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('GoException'), findsNothing);
+    expect(find.textContaining('Page Not Found'), findsNothing);
+  });
+
+  testWidgets('a scheme invite link that the routes miss still opens Join', (
+    tester,
+  ) async {
+    final repo = DemoRepository();
+    final auth = DemoAuthService()..enterDemo();
+    await tester.pumpWidget(SquaredApp(auth: auth, repository: repo));
+    await tester.pumpAndSettle();
+    final greece = (await repo.loadGroups()).firstWhere(
+      (g) => g.name == 'Greece Trip',
+    );
+    final token = (await repo.inviteLink(greece.id)).pathSegments.last;
+    // As some phones report it: no path the routes know.
+    GoRouter.of(tester.element(find.byType(Scaffold).first))
+        .go('/open/join/$token');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('join-group-name')), findsOneWidget);
+  });
 }

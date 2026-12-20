@@ -104,6 +104,12 @@ class _SquaredAppState extends State<SquaredApp> with WidgetsBindingObserver {
   late final GoRouter _router = GoRouter(
     navigatorKey: _rootKey,
     refreshListenable: widget.auth,
+    // A link the routes don't know, such as app.squared://open/join/<code>
+    // from the invite page's "Open in squareUp" button (some phones hand the
+    // whole address over, scheme and all) or a sign-in callback. An invite
+    // goes to its join screen; anything else goes Home instead of an error.
+    onException: (_, state, router) =>
+        router.go(inviteLocation(state.uri) ?? '/'),
     redirect: (context, state) {
       final signingIn = state.matchedLocation == '/sign-in';
       if (!widget.auth.isSignedIn) {
@@ -310,4 +316,14 @@ class _SquaredAppState extends State<SquaredApp> with WidgetsBindingObserver {
       ),
     );
   }
+}
+
+final _invitePath = RegExp(r'/join/([A-Za-z0-9_-]{6,64})/?(?:[?#]|$)');
+
+/// The app's join route for an invite link in any form
+/// (`https://squareup365.com/join/<code>`, `app.squared://open/join/<code>`),
+/// or null if [uri] isn't one.
+String? inviteLocation(Uri uri) {
+  final m = _invitePath.firstMatch(uri.toString());
+  return m == null ? null : '/join/${m[1]}';
 }
