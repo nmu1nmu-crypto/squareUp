@@ -215,6 +215,29 @@ update public.groups set name = 'Pwned';
 reset role;
 select test.ok((select name from public.groups) = 'Greece Trip', 'outsider could not rename the group');
 
+-- Claiming a spot: who an invite could be, and per-person links.
+select test.as_user('00000000-0000-0000-0000-00000000000c');
+select test.ok((select count(*) from public.invite_placeholders(current_setting('test.token'))
+  where member_id = (select v from test.ids where k='sarah_m')) = 1,
+  'someone opening the group link can pick Sarah');
+select test.ok((select count(*) from public.invite_placeholders(current_setting('test.token'))
+  where member_id = (select v from test.ids where k='bob_m')) = 0,
+  'people who already joined are not offered');
+select test.ok((select count(*) from public.invite_placeholders('nope')) = 0, 'unknown invite offers nobody');
+select test.fails($$select public.member_invite_link((select v from test.ids where k='sarah_m'))$$,
+  'an outsider cannot make a link for Sarah');
+select test.as_user('00000000-0000-0000-0000-00000000000a');
+select test.ok(public.member_invite_link((select v from test.ids where k='sarah_m'))
+  = public.member_invite_link((select v from test.ids where k='sarah_m')), 'Sarah''s link is reused');
+select test.ok((select count(*) from public.invite_placeholders(
+  public.member_invite_link((select v from test.ids where k='sarah_m')))) = 1,
+  'a per-person link offers only that person');
+select test.fails($$select public.member_invite_link((select v from test.ids where k='bob_m'))$$,
+  'no per-person link for someone who already joined');
+select test.as_user(null);
+select test.fails($$select * from public.invite_placeholders(current_setting('test.token'))$$,
+  'signed-out callers see no names');
+
 -- Carol is Sarah: claims the placeholder via Sarah's personal invite.
 select test.as_user('00000000-0000-0000-0000-00000000000c');
 select test.ok(public.accept_invitation(current_setting('test.sarah_token')) = (select v from test.ids where k='sarah_m'),

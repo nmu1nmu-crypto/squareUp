@@ -232,6 +232,7 @@ class _SquaredAppState extends State<SquaredApp> with WidgetsBindingObserver {
                             parentNavigatorKey: _rootKey,
                             builder: (_, state) => InviteLinkScreen(
                               groupId: state.pathParameters['id']!,
+                              memberId: state.uri.queryParameters['member'],
                             ),
                           ),
                           GoRoute(

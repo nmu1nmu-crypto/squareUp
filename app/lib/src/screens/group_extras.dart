@@ -126,6 +126,18 @@ Future<void> showPeopleSheet(
                   subtitle: Text(
                     m.isPlaceholder ? 'Not joined yet' : 'On squareUp',
                   ),
+                  trailing: m.isPlaceholder
+                      ? TextButton(
+                          key: Key('invite-${m.id}'),
+                          onPressed: () {
+                            Navigator.pop(sheet);
+                            context.push(
+                              '/groups/$groupId/invite?member=${m.id}',
+                            );
+                          },
+                          child: const Text('Invite'),
+                        )
+                      : null,
                   onTap: () {
                     Navigator.pop(sheet);
                     showMemberSheet(context, m);
@@ -235,8 +247,12 @@ Future<void> editGroupNotes(BuildContext context, GroupSummary g) async {
 
 /// The group's join link with share, copy and change.
 class InviteLinkScreen extends StatefulWidget {
-  const InviteLinkScreen({super.key, required this.groupId});
+  const InviteLinkScreen({super.key, required this.groupId, this.memberId});
   final String groupId;
+
+  /// Set for a link just for one friend added by name: whoever opens it
+  /// takes over that person's spot.
+  final String? memberId;
 
   @override
   State<InviteLinkScreen> createState() => _InviteLinkScreenState();
@@ -245,6 +261,7 @@ class InviteLinkScreen extends StatefulWidget {
 class _InviteLinkScreenState extends State<InviteLinkScreen> {
   Uri? _link;
   String? _groupName;
+  String? _memberName;
   Object? _error;
   bool _whatsApp = false;
 
@@ -258,11 +275,18 @@ class _InviteLinkScreenState extends State<InviteLinkScreen> {
     final repo = AppScope.of(context).repository;
     try {
       final pending = repo.loadGroup(widget.groupId);
-      final link = await repo.inviteLink(widget.groupId, renew: renew);
+      final memberId = widget.memberId;
+      final link = memberId == null
+          ? await repo.inviteLink(widget.groupId, renew: renew)
+          : await repo.memberInviteLink(memberId);
       final group = await pending;
       if (!mounted) return;
       setState(() {
         _groupName = group.summary.name;
+        _memberName = group.members
+            .where((m) => m.id == memberId)
+            .firstOrNull
+            ?.name;
         _link = link;
         _error = null;
       });
@@ -284,8 +308,10 @@ class _InviteLinkScreenState extends State<InviteLinkScreen> {
     }
   }
 
-  String get _message =>
-      'Join "$_groupName" on squareUp to split costs with me: $_link';
+  String get _message => _memberName == null
+      ? 'Join "$_groupName" on squareUp to split costs with me: $_link'
+      : 'Hi $_memberName, join "$_groupName" on squareUp to see what you '
+            'owe and split costs with me: $_link';
 
   void _toast(String text) => ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
@@ -357,7 +383,13 @@ class _InviteLinkScreenState extends State<InviteLinkScreen> {
     final text = Theme.of(context).textTheme;
     final sq = context.sq;
     return Scaffold(
-      appBar: AppBar(title: const Text('Invite link')),
+      appBar: AppBar(
+        title: Text(
+          widget.memberId == null
+              ? 'Invite link'
+              : 'Invite ${_memberName ?? ''}',
+        ),
+      ),
       body: _error != null
           ? Center(
               child: Padding(
@@ -403,9 +435,14 @@ class _InviteLinkScreenState extends State<InviteLinkScreen> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(4, 12, 4, 20),
                   child: Text(
-                    'Anyone with this link can join "$_groupName". Only share '
-                    'it with people you trust. If they are new to squareUp, '
-                    'the link helps them get the app and sign up first.',
+                    _memberName != null
+                        ? 'This link is just for $_memberName. Whoever opens '
+                              'it joins "$_groupName" as $_memberName, with '
+                              'everything already split. It works once.'
+                        : 'Anyone with this link can join "$_groupName". '
+                              'Only share it with people you trust. If they '
+                              'are new to squareUp, the link helps them get '
+                              'the app and sign up first.',
                     style: text.bodyMedium?.copyWith(color: sq.mutedInk),
                   ),
                 ),
@@ -446,14 +483,16 @@ class _InviteLinkScreenState extends State<InviteLinkScreen> {
                         label: 'Copy link',
                         onTap: _copy,
                       ),
-                      const Divider(indent: 60),
-                      _Action(
-                        key: const Key('change-link'),
-                        icon: Icons.link_off_rounded,
-                        label: 'Change link',
-                        color: sq.owe,
-                        onTap: _change,
-                      ),
+                      if (widget.memberId == null) ...[
+                        const Divider(indent: 60),
+                        _Action(
+                          key: const Key('change-link'),
+                          icon: Icons.link_off_rounded,
+                          label: 'Change link',
+                          color: sq.owe,
+                          onTap: _change,
+                        ),
+                      ],
                     ],
                   ),
                 ),
