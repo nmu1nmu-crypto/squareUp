@@ -717,7 +717,7 @@ class _Header extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     String name(Member m) => m.isMe ? 'You' : m.name;
-    final verb = from.isMe ? 'pay' : 'pays';
+    final verb = from.isMe ? 'owe' : 'owes';
     return Column(
       children: [
         Row(
@@ -849,7 +849,7 @@ class _CopyRow extends StatelessWidget {
 /// Cash, bank transfer or other, with the amount editable for part
 /// payments.
 /// The per-group payments behind a payment settled across groups:
-/// "Christmas Meal   Sue pays you £50.00".
+/// "Christmas Meal   Sue owes you £50.00".
 class _Legs extends StatelessWidget {
   const _Legs(this.legs);
   final List<PendingPayment> legs;

@@ -71,6 +71,6 @@ void main() {
     await tester.tap(find.byKey(const Key('chip-settle')));
     await tester.pumpAndSettle();
     expect(find.text('Everyone in this group is square.'), findsNothing);
-    expect(find.text('James pays Tom').hitTestable(), findsOneWidget);
+    expect(find.text('James owes Tom').hitTestable(), findsOneWidget);
   });
 }

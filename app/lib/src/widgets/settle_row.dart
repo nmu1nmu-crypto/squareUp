@@ -6,7 +6,7 @@ import '../theme.dart';
 import 'common.dart';
 import 'settle_sheet.dart';
 
-/// "Priya pays You £55.00   [Settle up]"
+/// "Priya owes You £55.00   [Settle up]"
 class SettleRow extends StatelessWidget {
   const SettleRow({
     super.key,
@@ -34,7 +34,7 @@ class SettleRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     String name(Member m) => m.isMe ? 'You' : m.name;
-    final verb = from.isMe ? 'pay' : 'pays';
+    final verb = from.isMe ? 'owe' : 'owes';
     final iPay = from.isMe;
 
     return Padding(

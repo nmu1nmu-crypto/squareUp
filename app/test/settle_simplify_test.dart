@@ -84,9 +84,9 @@ void main() {
     expect(find.byKey(Key('settle-maths-$id')), findsNothing);
 
     // Simplified (the default).
-    expect(find.text('Sue pays You'), findsOneWidget);
+    expect(find.text('Sue owes You'), findsOneWidget);
     expect(find.text('£50.00 · Christmas Meal'), findsOneWidget);
-    expect(find.text('You pay Manoj'), findsNothing);
+    expect(find.text('You owe Manoj'), findsNothing);
 
     // There's no switch any more: payments are always simplified.
     expect(find.byKey(const Key('settle-simplify')), findsNothing);
@@ -95,14 +95,14 @@ void main() {
     repo.refresh();
     await tester.pumpAndSettle();
     expect(find.text('£60.00 · Christmas Meal'), findsOneWidget);
-    expect(find.text('You pay Manoj'), findsOneWidget);
+    expect(find.text('You owe Manoj'), findsOneWidget);
     expect(find.text('£10.00 · Christmas Meal'), findsOneWidget);
 
     // "You owe" keeps just Manoj.
     await tester.tap(find.byKey(const Key('settle-tab-owe')));
     await tester.pumpAndSettle();
-    expect(find.text('You pay Manoj'), findsOneWidget);
-    expect(find.text('Sue pays You'), findsNothing);
+    expect(find.text('You owe Manoj'), findsOneWidget);
+    expect(find.text('Sue owes You'), findsNothing);
 
     // Paying Manoj clears that row; Sue still owes me £60.
     await repo.recordPayment(
@@ -112,7 +112,7 @@ void main() {
       amount: Money(1000, 'GBP'),
     );
     await tester.pumpAndSettle();
-    expect(find.text('You pay Manoj'), findsNothing);
+    expect(find.text('You owe Manoj'), findsNothing);
     expect(find.text("You don't owe anyone. Nice."), findsOneWidget);
   });
 
@@ -161,6 +161,6 @@ void main() {
     expect(find.text('From the bills'.toUpperCase()), findsNothing);
     expect(find.text('Simplified'.toUpperCase()), findsNothing);
     expect(find.textContaining('Nothing to rebalance'), findsOneWidget);
-    expect(find.text('Sue pays You'), findsOneWidget);
+    expect(find.text('Sue owes You'), findsOneWidget);
   });
 }

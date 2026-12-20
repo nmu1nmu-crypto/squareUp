@@ -57,14 +57,14 @@ void main() {
     // The Settle up chip on the cover jumps to the settle-up section.
     await tester.tap(find.byKey(const Key('chip-settle')));
     await tester.pumpAndSettle();
-    expect(find.text('Priya pays You').hitTestable(), findsOneWidget);
+    expect(find.text('Priya owes You').hitTestable(), findsOneWidget);
     await tester.scrollUntilVisible(
-      find.text('Priya pays You'),
+      find.text('Priya owes You'),
       200,
       scrollable: _vertical,
     );
-    expect(find.text('Priya pays You'), findsOneWidget);
-    expect(find.text('Sam pays You'), findsOneWidget);
+    expect(find.text('Priya owes You'), findsOneWidget);
+    expect(find.text('Sam owes You'), findsOneWidget);
     final settle = find.widgetWithText(FilledButton, 'Settle up').first;
     await tester.ensureVisible(settle);
     await tester.pumpAndSettle();
@@ -74,7 +74,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('record-submit')));
     await tester.pumpAndSettle();
-    expect(find.text('Priya pays You'), findsNothing);
+    expect(find.text('Priya owes You'), findsNothing);
     await tester.scrollUntilVisible(
       find.text('Priya paid You'),
       -200,
@@ -120,11 +120,11 @@ void main() {
     await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
-      find.text('Sam pays You'),
+      find.text('Sam owes You'),
       200,
       scrollable: _vertical,
     );
-    expect(find.text('Sam pays You'), findsOneWidget);
+    expect(find.text('Sam owes You'), findsOneWidget);
 
     // Add someone to the group (back at the top, clear of the sticky bar).
     await tester.scrollUntilVisible(

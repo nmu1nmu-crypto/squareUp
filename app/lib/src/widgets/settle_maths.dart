@@ -363,7 +363,7 @@ class _NetBars extends StatelessWidget {
   }
 }
 
-/// "Manoj pays Sue  £10.00", crossed out when simplifying removes it.
+/// "Manoj owes Sue  £10.00", crossed out when simplifying removes it.
 class _PaymentLine extends StatelessWidget {
   const _PaymentLine({
     required this.group,
@@ -421,7 +421,7 @@ class _PaymentLine extends StatelessWidget {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                '${name(from)} ${from.isMe ? 'pay' : 'pays'} ${name(to)}',
+                '${name(from)} ${from.isMe ? 'owe' : 'owes'} ${name(to)}',
                 style: style,
                 overflow: TextOverflow.ellipsis,
               ),
