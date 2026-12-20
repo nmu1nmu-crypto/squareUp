@@ -27,6 +27,10 @@ class AppConfig {
   static const termsUrl = '$inviteBaseUrl/terms';
   static const supportUrl = '$inviteBaseUrl/support';
 
+  /// squareUp365.com, the brand's website (download page and product site).
+  /// squareUp is the app; squareUp365 is the brand and store name.
+  static const websiteUrl = 'https://squareup365.com';
+
   /// squareUp's Apple ID in App Store Connect (App Information › Apple ID).
   /// "Rate squareUp" on Profile opens the App Store's Write a Review sheet for
   /// this app, so it must be set for that row to work on iPhone. Android
