@@ -59,6 +59,8 @@ void main() {
       kind: GroupKind.padel,
       currency: 'GBP',
     );
+    // A group with only me shows no menu yet.
+    await repo.addMember(padel, 'Sam');
     router(tester).go('/groups/$padel');
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('More').first);
@@ -114,6 +116,8 @@ void main() {
       kind: GroupKind.padel,
       currency: 'GBP',
     );
+    // A group with only me shows no menu yet.
+    await repo.addMember(padel, 'Sam');
     await tester.pumpWidget(
       SquaredApp(auth: DemoAuthService()..enterDemo(), repository: repo),
     );
