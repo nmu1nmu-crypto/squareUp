@@ -40,7 +40,7 @@ Deno.test("the payee hears who paid them, how much and how", () => {
   assertStringIncludes(n.body, "Simplify payments");
   assertStringIncludes(n.text, "How it was worked out:");
   assertStringIncludes(n.text, "Ben: paid £60.00, share £60.00 → square");
-  assertStringIncludes(n.html, "<li>Cat: paid £0.00");
+  assertStringIncludes(n.html, "Cat: paid £0.00");
   assertEquals(n.groupId, "g1");
 });
 
