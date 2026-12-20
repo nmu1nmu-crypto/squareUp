@@ -1225,15 +1225,18 @@ class SupabaseRepository extends SquaredRepository {
     final groups = await loadAllGroups();
     if (groups.isEmpty) return [];
     final ids = [for (final g in groups) g.summary.id];
+    final (clearedAt, dismissed) = await _clearedNotifications();
+    var query = _db
+        .from('activity')
+        .select('id, group_id, actor_id, kind, summary, created_at')
+        .inFilter('group_id', ids)
+        .inFilter('kind', AppNotification.kinds.toList())
+        .neq('actor_id', _uid);
+    if (clearedAt != null) {
+      query = query.gt('created_at', clearedAt.toUtc().toIso8601String());
+    }
     final results = await Future.wait<_Rows>([
-      _db
-          .from('activity')
-          .select('id, group_id, actor_id, kind, summary, created_at')
-          .inFilter('group_id', ids)
-          .inFilter('kind', AppNotification.kinds.toList())
-          .neq('actor_id', _uid)
-          .order('created_at', ascending: false)
-          .limit(100),
+      query.order('created_at', ascending: false).limit(100),
       _db
           .from('activity_reads')
           .select('group_id, last_read_at')
@@ -1246,9 +1249,52 @@ class SupabaseRepository extends SquaredRepository {
     final byId = {for (final g in groups) g.summary.id: g};
     return [
       for (final r in results[0])
-        if (byId[r['group_id']] case final g? when !g.summary.hidden)
+        if (byId[r['group_id']] case final g?
+            when !g.summary.hidden && !dismissed.contains('${r['id']}'))
           notificationFromRow(r, g, readAt[g.summary.id]),
     ];
+  }
+
+  /// When I last pressed Clear all, and the ones I cleared one by one.
+  Future<(DateTime?, Set<String>)> _clearedNotifications() async {
+    try {
+      final results = await Future.wait<Object?>([
+        _db
+            .from('profiles')
+            .select('notifications_cleared_at')
+            .eq('id', _uid)
+            .single(),
+        _db
+            .from('notification_dismissals')
+            .select('activity_id')
+            .eq('user_id', _uid),
+      ]);
+      final at =
+          (results[0]! as Map<String, dynamic>)['notifications_cleared_at']
+              as String?;
+      return (
+        at == null ? null : DateTime.parse(at),
+        {for (final r in results[1]! as _Rows) '${r['activity_id']}'},
+      );
+    } on PostgrestException {
+      // Arrives with migration 20261220000019.
+      return (null, <String>{});
+    }
+  }
+
+  @override
+  Future<void> dismissNotification(String id) async {
+    await _db.from('notification_dismissals').upsert({
+      'user_id': _uid,
+      'activity_id': int.parse(id),
+    }, ignoreDuplicates: true);
+    notifyOnly(['notifications']);
+  }
+
+  @override
+  Future<void> clearNotifications() async {
+    await _db.rpc('clear_notifications');
+    notifyOnly(['notifications']);
   }
 
   @override

@@ -358,6 +358,13 @@ abstract class SquaredRepository extends ChangeNotifier {
   /// Clears the bell: everything up to now counts as read.
   Future<void> markAllRead();
 
+  /// Takes one notification off my list (the X). Others still see it.
+  Future<void> dismissNotification(String id);
+
+  /// Takes every notification so far off my list (Clear all), and clears
+  /// the badge. New ones still arrive.
+  Future<void> clearNotifications();
+
   /// Which pushes I want.
   Future<NotifySettings> loadNotifySettings();
   Future<void> setNotifySettings({bool? expenses, bool? payments, bool? email});

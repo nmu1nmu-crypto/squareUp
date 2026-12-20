@@ -9,7 +9,8 @@ import '../widgets/common.dart';
 
 /// What other members did in my groups, newest first. Opening it clears
 /// the bell's badge; the ones that were new stay highlighted until the
-/// list is reloaded.
+/// list is reloaded. Each one can be cleared with its X (or a swipe), or
+/// all at once with Clear all. Clearing only hides them for me.
 class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({super.key});
 
@@ -19,6 +20,10 @@ class NotificationsScreen extends StatefulWidget {
 
 class _NotificationsScreenState extends State<NotificationsScreen> {
   Future<List<AppNotification>>? _items;
+
+  /// Cleared on this screen, hidden straight away while the server catches up.
+  final _cleared = <String>{};
+  bool _clearedAll = false;
 
   @override
   void didChangeDependencies() {
@@ -40,50 +45,136 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   Future<void> _reload() async {
     AppScope.of(context).repository.refresh();
     final next = _load();
-    setState(() => _items = next);
+    setState(() {
+      _items = next;
+      _cleared.clear();
+      _clearedAll = false;
+    });
     await next;
+  }
+
+  Future<void> _dismiss(AppNotification n) async {
+    final repo = AppScope.of(context).repository;
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _cleared.add(n.id));
+    try {
+      await repo.dismissNotification(n.id);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _cleared.remove(n.id));
+      messenger.showSnackBar(
+        const SnackBar(content: Text("Couldn't clear that. Try again.")),
+      );
+    }
+  }
+
+  Future<void> _clearAll() async {
+    final repo = AppScope.of(context).repository;
+    final messenger = ScaffoldMessenger.of(context);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Clear all notifications?'),
+        content: const Text(
+          'They are only cleared for you. New ones will still show up here.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            key: const Key('confirm-clear-all'),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Clear all'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _clearedAll = true);
+    PushService.current?.setBadge(0);
+    try {
+      await repo.clearNotifications();
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _clearedAll = false);
+      messenger.showSnackBar(
+        const SnackBar(content: Text("Couldn't clear them. Try again.")),
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    return FutureBuilder<List<AppNotification>>(
+      future: _items,
+      builder: (context, snap) {
+        final items = _clearedAll
+            ? const <AppNotification>[]
+            : [
+                for (final n in snap.data ?? const <AppNotification>[])
+                  if (!_cleared.contains(n.id)) n,
+              ];
+        return Scaffold(
+          appBar: AppBar(
+            title: const Text('Notifications'),
+            actions: [
+              if (items.isNotEmpty)
+                TextButton(
+                  key: const Key('clear-all-notifications'),
+                  onPressed: _clearAll,
+                  child: const Text('Clear all'),
+                ),
+            ],
+          ),
+          body: _body(context, snap, items),
+        );
+      },
+    );
+  }
+
+  Widget _body(
+    BuildContext context,
+    AsyncSnapshot<List<AppNotification>> snap,
+    List<AppNotification> items,
+  ) {
     final text = Theme.of(context).textTheme;
-    return Scaffold(
-      appBar: AppBar(title: const Text('Notifications')),
-      body: FutureBuilder<List<AppNotification>>(
-        future: _items,
-        builder: (context, snap) {
-          if (!snap.hasData) return LoadingOrError(snap);
-          final items = snap.data!;
-          if (items.isEmpty) {
-            return RefreshIndicator(
-              onRefresh: _reload,
-              child: ListView(
-                children: [
-                  const SizedBox(height: 120),
-                  Icon(
-                    Icons.notifications_none_rounded,
-                    size: 56,
-                    color: context.sq.mutedInk,
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    "You're all caught up.\nWhen friends add or delete "
-                    'expenses, you\'ll see it here.',
-                    textAlign: TextAlign.center,
-                    style: text.bodyLarge?.copyWith(color: context.sq.mutedInk),
-                  ),
-                ],
-              ),
-            );
-          }
-          return RefreshIndicator(
-            onRefresh: _reload,
-            child: ListView.separated(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
-              itemCount: items.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 10),
-              itemBuilder: (context, i) => _NotificationTile(items[i]),
+    if (!snap.hasData) return LoadingOrError(snap);
+    if (items.isEmpty) {
+      return RefreshIndicator(
+        onRefresh: _reload,
+        child: ListView(
+          children: [
+            const SizedBox(height: 120),
+            Icon(
+              Icons.notifications_none_rounded,
+              size: 56,
+              color: context.sq.mutedInk,
             ),
+            const SizedBox(height: 12),
+            Text(
+              "You're all caught up.\nWhen friends add or delete "
+              'expenses, you\'ll see it here.',
+              textAlign: TextAlign.center,
+              style: text.bodyLarge?.copyWith(color: context.sq.mutedInk),
+            ),
+          ],
+        ),
+      );
+    }
+    return RefreshIndicator(
+      onRefresh: _reload,
+      child: ListView.separated(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+        itemCount: items.length,
+        separatorBuilder: (_, _) => const SizedBox(height: 10),
+        itemBuilder: (context, i) {
+          final n = items[i];
+          return Dismissible(
+            key: ValueKey('dismiss-${n.id}'),
+            onDismissed: (_) => _dismiss(n),
+            child: _NotificationTile(n, onClear: () => _dismiss(n)),
           );
         },
       ),
@@ -92,8 +183,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 }
 
 class _NotificationTile extends StatelessWidget {
-  const _NotificationTile(this.n);
+  const _NotificationTile(this.n, {required this.onClear});
   final AppNotification n;
+  final VoidCallback onClear;
 
   @override
   Widget build(BuildContext context) {
@@ -110,7 +202,7 @@ class _NotificationTile extends StatelessWidget {
     };
     return SoftCard(
       key: Key('notification-${n.id}'),
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.fromLTRB(14, 14, 4, 14),
       color: n.unread ? sq.mint : null,
       onTap: () => context.go('/groups/${n.groupId}'),
       child: Row(
@@ -146,6 +238,13 @@ class _NotificationTile extends StatelessWidget {
                 shape: BoxShape.circle,
               ),
             ),
+          IconButton(
+            key: Key('clear-notification-${n.id}'),
+            tooltip: 'Clear',
+            visualDensity: VisualDensity.compact,
+            onPressed: onClear,
+            icon: Icon(Icons.close_rounded, size: 20, color: sq.mutedInk),
+          ),
         ],
       ),
     );
