@@ -478,7 +478,7 @@ class _SettingRow extends StatelessWidget {
   }
 }
 
-/// "Sue pays You £30.00 · 2 groups   [Settle up]", with each group's part
+/// "Sue owes You £30.00 · 2 groups   [Settle up]", with each group's part
 /// underneath.
 class _CombinedRow extends StatelessWidget {
   const _CombinedRow(this.c);
@@ -497,7 +497,7 @@ class _CombinedRow extends StatelessWidget {
     String name(Member m) => m.isMe ? 'You' : m.name;
     final title = c.isEven
         ? 'You and ${c.other.name} are even'
-        : '${name(c.from)} ${c.from.isMe ? 'pay' : 'pays'} ${name(c.to)}';
+        : '${name(c.from)} ${c.from.isMe ? 'owe' : 'owes'} ${name(c.to)}';
     final color = c.isEven
         ? sq.mutedInk
         : c.from.isMe

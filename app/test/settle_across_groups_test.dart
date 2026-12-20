@@ -24,8 +24,8 @@ void main() {
     await openSettleUp(tester);
 
     // Off: one row per group.
-    expect(find.text('James pays You'), findsOneWidget);
-    expect(find.text('You pay James'), findsOneWidget);
+    expect(find.text('James owes You'), findsOneWidget);
+    expect(find.text('You owe James'), findsOneWidget);
     expect(
       find.textContaining('You and James owe each other in '),
       findsOneWidget,
@@ -34,12 +34,12 @@ void main() {
     await tester.tap(find.byKey(const Key('settle-across')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('settle-combined-james')), findsOneWidget);
-    expect(find.text('James pays You'), findsNothing);
+    expect(find.text('James owes You'), findsNothing);
     expect(find.text('£7.33 · 2 groups'), findsOneWidget);
     expect(find.text('Greece Trip: owes you £14.67'), findsOneWidget);
     expect(find.text('Golf Weekend: you owe £22.00'), findsOneWidget);
     // Placeholders and one-group people stay as they were.
-    expect(find.text('Priya pays You'), findsOneWidget);
+    expect(find.text('Priya owes You'), findsOneWidget);
     // Remembered on this phone.
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getBool('settle_across_groups'), isTrue);
@@ -87,18 +87,18 @@ void main() {
       'house',
     );
     await tester.pumpAndSettle();
-    expect(find.text('Priya pays You'), findsOneWidget);
-    expect(find.text('Sam pays You'), findsOneWidget);
-    expect(find.text('You pay James'), findsNothing);
+    expect(find.text('Priya owes You'), findsOneWidget);
+    expect(find.text('Sam owes You'), findsOneWidget);
+    expect(find.text('You owe James'), findsNothing);
 
     await tester.enterText(
       find.byKey(const Key('settle-search-field')),
       'james',
     );
     await tester.pumpAndSettle();
-    expect(find.text('James pays You'), findsOneWidget);
-    expect(find.text('You pay James'), findsOneWidget);
-    expect(find.text('Priya pays You'), findsNothing);
+    expect(find.text('James owes You'), findsOneWidget);
+    expect(find.text('You owe James'), findsOneWidget);
+    expect(find.text('Priya owes You'), findsNothing);
 
     // Close search, then pick one group.
     await tester.tap(find.byKey(const Key('settle-search')));
@@ -109,8 +109,8 @@ void main() {
       find.widgetWithText(CheckedPopupMenuItem<String>, 'Golf Weekend'),
     );
     await tester.pumpAndSettle();
-    expect(find.text('You pay James'), findsOneWidget);
-    expect(find.text('James pays You'), findsNothing);
+    expect(find.text('You owe James'), findsOneWidget);
+    expect(find.text('James owes You'), findsNothing);
     // Netting needs every group, so the switch hides.
     expect(find.byKey(const Key('settle-across')), findsNothing);
   });
@@ -133,20 +133,20 @@ void main() {
 
     await tester.tap(find.byKey(const Key('settle-tab-owe')));
     await tester.pumpAndSettle();
-    expect(find.text('You pay James'), findsOneWidget);
-    expect(find.text('James pays You'), findsNothing);
-    expect(find.text('Priya pays You'), findsNothing);
+    expect(find.text('You owe James'), findsOneWidget);
+    expect(find.text('James owes You'), findsNothing);
+    expect(find.text('Priya owes You'), findsNothing);
 
     await tester.tap(find.byKey(const Key('settle-tab-owed')));
     await tester.pumpAndSettle();
-    expect(find.text('You pay James'), findsNothing);
-    expect(find.text('James pays You'), findsOneWidget);
-    expect(find.text('Priya pays You'), findsOneWidget);
+    expect(find.text('You owe James'), findsNothing);
+    expect(find.text('James owes You'), findsOneWidget);
+    expect(find.text('Priya owes You'), findsOneWidget);
 
     // Tapping the picked tab again shows everyone.
     await tester.tap(find.byKey(const Key('settle-tab-owed')));
     await tester.pumpAndSettle();
-    expect(find.text('You pay James'), findsOneWidget);
-    expect(find.text('James pays You'), findsOneWidget);
+    expect(find.text('You owe James'), findsOneWidget);
+    expect(find.text('James owes You'), findsOneWidget);
   });
 }
