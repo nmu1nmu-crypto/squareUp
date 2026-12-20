@@ -251,9 +251,8 @@ class _HomeBodyState extends State<_HomeBody> {
         if (!_swiped.contains(g.summary.id)) g,
     ], pinned).take(4).toList();
     final pinHint = pinHintFor(context, cards, groups.length);
-    final overall = OverallBalance.from([
-      for (final g in groups) g.summary,
-    ], view);
+    // The cards add up the same payments their breakdown windows list.
+    final overall = OverallBalance.fromPayments(data.payments, view.currency);
     final main = overall.isEmpty
         ? OverallBalance(Money.zero(view.currency), Money.zero(view.currency))
         : overall.first;
