@@ -146,8 +146,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('add-members-next')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('send-invite-Jo')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('invites-done')));
+    expect(find.text('Send Invite'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('invites-send')));
     await tester.pumpAndSettle();
     expect(find.text('J'), findsOneWidget); // Jo's avatar
 
@@ -203,8 +203,8 @@ void main() {
     expect(find.text('People to add'), findsOneWidget);
     await tester.tap(find.byKey(const Key('add-members-next')));
     await tester.pumpAndSettle();
-    expect(find.text('Email'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('invites-done')));
+    expect(find.text('mia@example.com'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('invites-send')));
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('only-you-card')), findsNothing);

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
@@ -47,7 +49,6 @@ class _AddMembersScreenState extends State<AddMembersScreen>
   List<Member>? _known;
   int _recentCount = 0;
   String _groupName = '';
-  bool _saving = false;
 
   /// The phone's address book, listed after people from my groups.
   ContactsAccess _contactsAccess = ContactsAccess.unavailable;
@@ -57,8 +58,8 @@ class _AddMembersScreenState extends State<AddMembersScreen>
   /// contacts don't repeat them.
   Set<String> _shownNames = const {};
 
-  /// Set once Next has added everyone: their new member ids, for invites.
-  List<(PersonToAdd, String)>? _added;
+  /// After Next: checking who's being added, before Send adds and invites.
+  bool _reviewing = false;
 
   @override
   void didChangeDependencies() {
@@ -195,44 +196,25 @@ class _AddMembersScreenState extends State<AddMembersScreen>
     });
   }
 
-  Future<void> _next() async {
+  /// Adds everyone picked; returns each one's new member id.
+  Future<List<(PersonToAdd, String)>> _addAll() async {
     final repo = AppScope.of(context).repository;
-    setState(() => _saving = true);
-    try {
-      final added = <(PersonToAdd, String)>[];
-      for (final p in _picked) {
-        added.add((p, await repo.addMember(widget.groupId, p.name)));
-      }
-      if (mounted) setState(() => _added = added);
-    } catch (e) {
-      if (mounted) {
-        setState(() => _saving = false);
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Could not add everyone: $e')));
-      }
+    final added = <(PersonToAdd, String)>[];
+    for (final p in _picked) {
+      added.add((p, await repo.addMember(widget.groupId, p.name)));
     }
+    return added;
   }
 
   @override
   Widget build(BuildContext context) {
-    final added = _added;
-    if (added != null) {
+    if (_reviewing) {
       return _InviteStep(
-        groupId: widget.groupId,
         groupName: _groupName,
-        added: added,
-        // Everyone shown is already in the group: back starts a fresh pick,
-        // and they no longer show in the lists.
-        onBack: () {
-          setState(() {
-            _added = null;
-            _picked.clear();
-            _saving = false;
-            _known = null;
-          });
-          _load();
-        },
+        people: List.of(_picked),
+        addAll: _addAll,
+        // Nobody is added yet, so back keeps the picks to add more.
+        onBack: () => setState(() => _reviewing = false),
       );
     }
     final text = Theme.of(context).textTheme;
@@ -417,8 +399,8 @@ class _AddMembersScreenState extends State<AddMembersScreen>
                 width: double.infinity,
                 child: FilledButton(
                   key: const Key('add-members-next'),
-                  onPressed: _saving ? null : _next,
-                  child: Text(_saving ? 'Adding…' : 'Next'),
+                  onPressed: () => setState(() => _reviewing = true),
+                  child: const Text('Next'),
                 ),
               ),
             ),
@@ -609,75 +591,93 @@ class _AddPersonScreenState extends State<AddPersonScreen> {
   }
 }
 
-/// After Next: everyone's in, and each can get their own invite link, which
-/// lets them take over their spot with everything already split.
-class _InviteStep extends StatelessWidget {
+/// After Next: who's about to be added. Send adds them all and opens the
+/// invite straight away (their own text or email for one person, one shared
+/// message with everyone's own link for several), then back to the group.
+class _InviteStep extends StatefulWidget {
   const _InviteStep({
-    required this.groupId,
     required this.groupName,
-    required this.added,
+    required this.people,
+    required this.addAll,
     required this.onBack,
   });
 
-  final String groupId;
   final String groupName;
-  final List<(PersonToAdd, String)> added;
+  final List<PersonToAdd> people;
+  final Future<List<(PersonToAdd, String)>> Function() addAll;
   final VoidCallback onBack;
 
-  /// Everyone at once: one person goes by their own text, email or share;
-  /// several share one message with each person's own link (for a group
-  /// chat). Then back to the group.
-  Future<void> _sendAll(BuildContext context) async {
-    if (added.length == 1) {
-      final (p, id) = added.single;
-      await _send(context, p, id);
-    } else {
-      final repo = AppScope.of(context).repository;
-      final box = context.findRenderObject() as RenderBox?;
-      final lines = <String>[];
-      try {
-        for (final (p, id) in added) {
-          lines.add('${p.name}: ${await repo.memberInviteLink(id)}');
-        }
-      } catch (e) {
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Could not make the invite links: $e')),
-          );
-        }
-        return;
-      }
-      await SharePlus.instance.share(
-        ShareParams(
-          text:
-              'Join "$groupName" on squareUp to see what you owe and split '
-              'costs with me. Tap your own link:\n\n${lines.join('\n')}',
-          subject: 'Join $groupName on squareUp',
-          sharePositionOrigin: box == null
-              ? null
-              : box.localToGlobal(Offset.zero) & box.size,
-        ),
-      );
-    }
-    if (context.mounted) context.pop();
-  }
+  @override
+  State<_InviteStep> createState() => _InviteStepState();
+}
 
-  Future<void> _send(BuildContext context, PersonToAdd p, String id) async {
+class _InviteStepState extends State<_InviteStep> {
+  bool _sending = false;
+
+  String get _groupName => widget.groupName;
+
+  void _toast(String text) => ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(text)));
+
+  Future<void> _sendAll(BuildContext button) async {
     final repo = AppScope.of(context).repository;
-    final box = context.findRenderObject() as RenderBox?;
-    Uri link;
+    final messenger = ScaffoldMessenger.of(context);
+    final box = button.findRenderObject() as RenderBox?;
+    final origin = box == null
+        ? null
+        : box.localToGlobal(Offset.zero) & box.size;
+    setState(() => _sending = true);
+    final List<(PersonToAdd, String)> added;
     try {
-      link = await repo.memberInviteLink(id);
+      added = await widget.addAll();
     } catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not make an invite link: $e')),
-        );
+      if (mounted) {
+        setState(() => _sending = false);
+        _toast('Could not add everyone: $e');
       }
       return;
     }
+    // They're in the group now, whatever happens with the invite. Back to
+    // the group first, then the invite opens over it, so finishing (or
+    // cancelling) it lands on the group.
+    try {
+      final links = [
+        for (final (_, id) in added) await repo.memberInviteLink(id),
+      ];
+      if (mounted) context.pop();
+      if (added.length == 1) {
+        unawaited(_send(added.single.$1, links.single, origin));
+      } else {
+        final lines = [
+          for (final (i, (p, _)) in added.indexed) '${p.name}: ${links[i]}',
+        ];
+        unawaited(
+          SharePlus.instance
+              .share(
+                ShareParams(
+                  text:
+                      'Join "$_groupName" on squareUp to see what you owe and '
+                      'split costs with me. Tap your own link:\n\n'
+                      '${lines.join('\n')}',
+                  subject: 'Join $_groupName on squareUp',
+                  sharePositionOrigin: origin,
+                ),
+              )
+              .then((_) {}, onError: (_) {}),
+        );
+      }
+    } catch (e) {
+      if (mounted) context.pop();
+      messenger.showSnackBar(
+        SnackBar(content: Text('Added. Invite them later from People: $e')),
+      );
+    }
+  }
+
+  Future<void> _send(PersonToAdd p, Uri link, Rect? origin) async {
     final message =
-        'Hi ${p.name}, join "$groupName" on squareUp to see what you owe '
+        'Hi ${p.name}, join "$_groupName" on squareUp to see what you owe '
         'and split costs with me: $link';
     final c = p.contact;
     if (c != null) {
@@ -686,7 +686,7 @@ class _InviteStep extends StatelessWidget {
               scheme: 'mailto',
               path: c,
               query:
-                  'subject=${Uri.encodeComponent('Join $groupName on squareUp')}'
+                  'subject=${Uri.encodeComponent('Join $_groupName on squareUp')}'
                   '&body=${Uri.encodeComponent(message)}',
             )
           : Uri.parse(
@@ -697,21 +697,23 @@ class _InviteStep extends StatelessWidget {
         if (await launchUrl(uri)) return;
       } catch (_) {}
     }
-    await SharePlus.instance.share(
-      ShareParams(
-        text: message,
-        subject: 'Join $groupName on squareUp',
-        sharePositionOrigin: box == null
-            ? null
-            : box.localToGlobal(Offset.zero) & box.size,
-      ),
-    );
+    try {
+      await SharePlus.instance.share(
+        ShareParams(
+          text: message,
+          subject: 'Join $_groupName on squareUp',
+          sharePositionOrigin: origin,
+        ),
+      );
+    } catch (_) {}
   }
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final sq = context.sq;
+    final people = widget.people;
+    final one = people.length == 1;
     return Scaffold(
       backgroundColor: sq.card,
       appBar: AppBar(
@@ -720,64 +722,36 @@ class _InviteStep extends StatelessWidget {
           key: const Key('invites-back'),
           tooltip: 'Add more people',
           icon: const Icon(Icons.arrow_back_rounded),
-          onPressed: onBack,
+          onPressed: _sending ? null : widget.onBack,
         ),
-        title: Text(added.length == 1 ? 'Send invite' : 'Send invites'),
-        actions: [
-          TextButton(
-            key: const Key('invites-done'),
-            onPressed: () => context.pop(),
-            child: const Text('Later'),
-          ),
-        ],
+        title: Text(one ? 'Send invite' : 'Send invites'),
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
         children: [
           Text(
-            '${added.length == 1 ? '${added.first.$1.name} is' : "They're"} '
-            'in the group, so you can add expenses with '
-            'them straight away. Send '
-            '${added.length == 1 ? 'their' : 'each one their'} own link: '
-            "when they join, they take over their spot with everything "
-            'already split.',
+            one
+                ? '${people.first.name} joins the group now, so you can add '
+                      'expenses with them straight away. Their own link '
+                      'lets them take over their spot with everything '
+                      'already split.'
+                : 'They join the group now, so you can add expenses with '
+                      'them straight away. Each gets their own link to take '
+                      'over their spot with everything already split.',
             style: text.bodyMedium?.copyWith(color: sq.mutedInk),
           ),
           const SizedBox(height: 12),
-          for (final (p, id) in added)
+          for (final p in people)
             ListTile(
+              key: Key('invitee-${p.name}'),
               contentPadding: EdgeInsets.zero,
               leading: MemberAvatar(
-                p.from ?? Member(id: id, name: p.name),
+                p.from ?? Member(id: p.name, name: p.name),
                 radius: 22,
               ),
               title: Text(p.name, style: text.bodyLarge),
-              subtitle: Text(p.contact ?? 'Share their link'),
-              trailing: Builder(
-                builder: (context) => OutlinedButton.icon(
-                  key: Key('send-invite-${p.name}'),
-                  onPressed: () => _send(context, p, id),
-                  // The theme makes buttons full width; this one sits in a row.
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(0, 40),
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                  ),
-                  icon: Icon(
-                    p.contact == null
-                        ? Icons.ios_share_rounded
-                        : p.isEmail
-                        ? Icons.mail_outline_rounded
-                        : Icons.sms_outlined,
-                    size: 18,
-                  ),
-                  label: Text(
-                    p.contact == null
-                        ? 'Share'
-                        : p.isEmail
-                        ? 'Email'
-                        : 'Text',
-                  ),
-                ),
+              subtitle: Text(
+                one ? p.contact ?? 'Share their link' : 'In the group message',
               ),
             ),
         ],
@@ -786,10 +760,16 @@ class _InviteStep extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
           child: Builder(
-            builder: (context) => FilledButton(
+            builder: (button) => FilledButton(
               key: const Key('invites-send'),
-              onPressed: () => _sendAll(context),
-              child: Text(added.length == 1 ? 'Send Invite' : 'Send Invites'),
+              onPressed: _sending ? null : () => _sendAll(button),
+              child: Text(
+                _sending
+                    ? 'Adding…'
+                    : one
+                    ? 'Send Invite'
+                    : 'Send Invites',
+              ),
             ),
           ),
         ),

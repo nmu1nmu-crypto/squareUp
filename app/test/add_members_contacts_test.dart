@@ -83,7 +83,8 @@ void main() {
 
     // Their email came along for the invite.
     expect(find.text('omar@example.com'), findsOneWidget);
-    expect(find.text('Email'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('invites-send')));
+    await tester.pumpAndSettle();
     final g = await repo.loadGroup(id);
     expect(g.members.map((m) => m.name), contains('Omar Khan'));
   });

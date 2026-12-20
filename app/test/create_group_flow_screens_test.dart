@@ -164,11 +164,10 @@ void main() {
       await t.pumpAndSettle();
       await _shot(t, '${mode.name}-6-send-invites');
       expect(find.text('Send Invites'), findsOneWidget);
-      // Back to add more: the people just added no longer show.
+      // Back to add more: nobody is added yet, so the picks stay.
       await t.tap(find.byKey(const Key('invites-back')));
       await t.pumpAndSettle();
-      expect(find.text('People to add'), findsNothing);
-      expect(find.byKey(const Key('add-new-person')), findsOneWidget);
+      expect(find.text('People to add'), findsOneWidget);
       await t.tap(find.byKey(const Key('add-new-person')));
       await t.pumpAndSettle();
       await t.enterText(find.byKey(const Key('member-name')), 'Ana');
@@ -178,9 +177,11 @@ void main() {
       expect(find.text('Next'), findsOneWidget);
       await t.tap(find.byKey(const Key('add-members-next')));
       await t.pumpAndSettle();
-      expect(find.text('Send Invite'), findsOneWidget);
-      await _shot(t, '${mode.name}-6b-send-invite');
-      await t.tap(find.byKey(const Key('invites-done')));
+      expect(find.text('Send Invites'), findsOneWidget);
+      expect(find.byKey(const Key('invitee-Ana')), findsOneWidget);
+      await _shot(t, '${mode.name}-6b-send-invites-4');
+      // Send adds everyone and opens the invite, then back to the group.
+      await t.tap(find.byKey(const Key('invites-send')));
       await t.pumpAndSettle();
       expect(find.byKey(const Key('only-you-card')), findsNothing);
       expect(find.byKey(const Key('chip-settle')), findsOneWidget);
