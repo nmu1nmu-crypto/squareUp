@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:squared/src/app.dart';
 import 'package:squared/src/appearance.dart';
 import 'package:squared/src/auth/auth_service.dart';
+import 'package:squared/src/contacts/phone_contacts.dart';
 import 'package:squared/src/data/demo_repository.dart';
 
 /// Walks the create group flow (create, "only one here", add members, add
@@ -49,8 +50,24 @@ Future<void> _shot(WidgetTester t, String name) async {
   });
 }
 
+class _Contacts extends PhoneContacts {
+  @override
+  Future<ContactsAccess> access() async => ContactsAccess.granted;
+
+  @override
+  Future<List<PhoneContact>> load() async => const [
+    PhoneContact(name: 'Bella Rossi', contact: '+44 7700 900123'),
+    PhoneContact(name: 'Omar Khan', contact: 'omar@example.com'),
+    PhoneContact(name: 'Zoe Hart', contact: '+44 7700 900456'),
+  ];
+}
+
 void main() {
-  setUp(() => SharedPreferences.setMockInitialValues({}));
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    PhoneContacts.instance = _Contacts();
+  });
+  tearDown(() => PhoneContacts.instance = PhoneContacts());
   for (final mode in [ThemeMode.light, ThemeMode.dark]) {
     testWidgets('create group flow ${mode.name}', (t) async {
       if (_shots != null) await t.runAsync(_fonts);
@@ -110,6 +127,16 @@ void main() {
       await t.tap(find.byKey(const Key('only-you-add')));
       await t.pumpAndSettle();
       await _shot(t, '${mode.name}-3-add-members');
+      await t.scrollUntilVisible(
+        find.text('From your contacts'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await t.drag(find.byType(Scrollable).first, const Offset(0, -200));
+      await t.pumpAndSettle();
+      await _shot(t, '${mode.name}-3b-contacts');
+      await t.drag(find.byType(Scrollable).first, const Offset(0, 3000));
+      await t.pumpAndSettle();
 
       await t.tap(find.byKey(const Key('add-new-person')));
       await t.pumpAndSettle();

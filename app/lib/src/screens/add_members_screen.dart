@@ -4,6 +4,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../app_scope.dart';
+import '../contacts/phone_contacts.dart';
 import '../data/models.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -37,7 +38,8 @@ class AddMembersScreen extends StatefulWidget {
   State<AddMembersScreen> createState() => _AddMembersScreenState();
 }
 
-class _AddMembersScreenState extends State<AddMembersScreen> {
+class _AddMembersScreenState extends State<AddMembersScreen>
+    with WidgetsBindingObserver {
   final _search = TextEditingController();
   final _picked = <PersonToAdd>[];
 
@@ -46,6 +48,14 @@ class _AddMembersScreenState extends State<AddMembersScreen> {
   int _recentCount = 0;
   String _groupName = '';
   bool _saving = false;
+
+  /// The phone's address book, listed after people from my groups.
+  ContactsAccess _contactsAccess = ContactsAccess.unavailable;
+  List<PhoneContact> _contacts = const [];
+
+  /// Lower-case names already in this group or listed from my groups, so
+  /// contacts don't repeat them.
+  Set<String> _shownNames = const {};
 
   /// Set once Next has added everyone: their new member ids, for invites.
   List<(PersonToAdd, String)>? _added;
@@ -57,12 +67,45 @@ class _AddMembersScreenState extends State<AddMembersScreen> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  /// Back from Settings, where they may have just allowed contacts.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        _contactsAccess == ContactsAccess.denied) {
+      _loadContacts();
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _search.dispose();
     super.dispose();
   }
 
+  Future<void> _loadContacts({bool ask = false}) async {
+    final phone = PhoneContacts.instance;
+    final access = ask ? await phone.request() : await phone.access();
+    var contacts = const <PhoneContact>[];
+    if (access == ContactsAccess.granted) {
+      try {
+        contacts = await phone.load();
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    setState(() {
+      _contactsAccess = access;
+      _contacts = contacts;
+    });
+  }
+
   Future<void> _load() async {
+    _loadContacts();
     final repo = AppScope.of(context).repository;
     final groups = await repo.loadAllGroups();
     final here = groups
@@ -97,6 +140,10 @@ class _AddMembersScreenState extends State<AddMembersScreen> {
     }
     if (!mounted) return;
     setState(() {
+      _shownNames = {
+        ...inGroup.map((n) => n.toLowerCase()),
+        for (final m in known) m.name.toLowerCase(),
+      };
       _groupName = here?.summary.name ?? '';
       _recentCount = recent.clamp(0, 5);
       // Recent first, then everyone else A to Z.
@@ -108,6 +155,18 @@ class _AddMembersScreenState extends State<AddMembersScreen> {
       ];
     });
   }
+
+  bool _contactPicked(PhoneContact c) =>
+      _picked.any((p) => p.key == c.name.toLowerCase());
+
+  void _toggleContact(PhoneContact c) => setState(() {
+    final key = c.name.toLowerCase();
+    if (!_picked.any((p) => p.key == key)) {
+      _picked.add(PersonToAdd(name: c.name, contact: c.contact));
+    } else {
+      _picked.removeWhere((p) => p.key == key);
+    }
+  });
 
   bool _isPicked(Member m) =>
       _picked.any((p) => p.key == (m.userId ?? m.name).toLowerCase());
@@ -173,6 +232,13 @@ class _AddMembersScreenState extends State<AddMembersScreen> {
         .toList();
     final recent = q.isEmpty ? known.take(_recentCount).toList() : <Member>[];
     final rest = q.isEmpty ? known.skip(_recentCount).toList() : known;
+    final contacts = _contacts
+        .where(
+          (c) =>
+              !_shownNames.contains(c.name.toLowerCase()) &&
+              (q.isEmpty || c.name.toLowerCase().contains(q)),
+        )
+        .toList();
 
     Widget row(Member m) => ListTile(
       key: Key('known-${m.id}'),
@@ -279,6 +345,55 @@ class _AddMembersScreenState extends State<AddMembersScreen> {
               style: text.titleSmall,
             ),
             for (final m in rest) row(m),
+          ],
+          if (_contactsAccess != ContactsAccess.unavailable &&
+              (q.isEmpty || contacts.isNotEmpty)) ...[
+            const SizedBox(height: 14),
+            Text('From your contacts', style: text.titleSmall),
+            if (_contactsAccess == ContactsAccess.notAsked)
+              ListTile(
+                key: const Key('contacts-allow'),
+                contentPadding: EdgeInsets.zero,
+                leading: CircleAvatar(
+                  radius: 22,
+                  backgroundColor: sq.mint,
+                  child: Icon(Icons.contacts_rounded, color: sq.greenDark),
+                ),
+                title: Text(
+                  'Show my phone contacts',
+                  style: text.bodyLarge?.copyWith(fontWeight: FontWeight.w600),
+                ),
+                subtitle: const Text('They stay on your phone'),
+                onTap: () => _loadContacts(ask: true),
+              ),
+            if (_contactsAccess == ContactsAccess.denied)
+              ListTile(
+                key: const Key('contacts-settings'),
+                contentPadding: EdgeInsets.zero,
+                leading: CircleAvatar(
+                  radius: 22,
+                  backgroundColor: sq.canvas,
+                  child: Icon(Icons.contacts_outlined, color: sq.mutedInk),
+                ),
+                title: const Text('Allow contacts in Settings'),
+                subtitle: const Text('squareUp can\'t see your contacts yet'),
+                onTap: () async {
+                  await PhoneContacts.instance.openSettings();
+                },
+              ),
+            for (final c in contacts)
+              ListTile(
+                key: Key('contact-${c.name}'),
+                contentPadding: EdgeInsets.zero,
+                leading: MemberAvatar(
+                  Member(id: 'contact-${c.name}', name: c.name),
+                  radius: 22,
+                ),
+                title: Text(c.name, style: text.bodyLarge),
+                subtitle: c.contact == null ? null : Text(c.contact!),
+                trailing: _Tick(on: _contactPicked(c)),
+                onTap: () => _toggleContact(c),
+              ),
           ],
         ],
       ),
