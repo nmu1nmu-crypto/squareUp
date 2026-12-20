@@ -247,6 +247,21 @@ class _AddMembersScreenState extends State<AddMembersScreen> {
             subtitle: const Text('Name, plus phone or email to invite them'),
             onTap: _addNew,
           ),
+          ListTile(
+            key: const Key('share-group-link'),
+            contentPadding: EdgeInsets.zero,
+            leading: CircleAvatar(
+              radius: 22,
+              backgroundColor: sq.mint,
+              child: Icon(Icons.link_rounded, color: sq.greenDark),
+            ),
+            title: Text(
+              'Share a group link',
+              style: text.bodyLarge?.copyWith(fontWeight: FontWeight.w600),
+            ),
+            subtitle: const Text('Anyone with it can join'),
+            onTap: () => context.push('/groups/${widget.groupId}/invite'),
+          ),
           if (_known == null)
             const Padding(
               padding: EdgeInsets.all(24),
@@ -547,11 +562,12 @@ class _InviteStep extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
         children: [
           Text(
-            added.length == 1
-                ? '${added.first.$1.name} is in the group. Send them their '
-                      'own link so they can see it too.'
-                : "They're in the group. Send each one their own link so "
-                      'they can see it too.',
+            '${added.length == 1 ? '${added.first.$1.name} is' : "They're"} '
+            'in the group, so you can add expenses with '
+            'them straight away. Send '
+            '${added.length == 1 ? 'their' : 'each one their'} own link: '
+            "when they join, they take over their spot with everything "
+            'already split.',
             style: text.bodyMedium?.copyWith(color: sq.mutedInk),
           ),
           const SizedBox(height: 12),
