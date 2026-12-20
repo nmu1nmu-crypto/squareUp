@@ -112,4 +112,49 @@ void main() {
     expect(find.text('You pay Manoj'), findsNothing);
     expect(find.text("You don't owe anyone. Nice."), findsOneWidget);
   });
+
+  testWidgets('Nothing to simplify: no calculations, just a note', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({'settle_show_calculations': true});
+    final repo = await start(tester);
+    final id = await repo.createGroup(
+      name: 'Lunch',
+      kind: GroupKind.friends,
+      currency: 'GBP',
+    );
+    await repo.addMember(id, 'Sue');
+    final g = await repo.loadGroup(id);
+    final me = g.members.firstWhere((x) => x.isMe).id;
+    final sue = g.members.firstWhere((x) => x.name == 'Sue').id;
+    await repo.addExpense(
+      NewExpense(
+        groupId: id,
+        description: 'Lunch',
+        currency: 'GBP',
+        amountMinor: 2000,
+        method: SplitMethod.equal,
+        categoryId: 'general',
+        paid: {me: 2000},
+        owed: {me: 1000, sue: 1000},
+      ),
+    );
+
+    GoRouter.of(tester.element(find.byType(Scaffold).first)).go('/settle');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settle-group-filter')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.widgetWithText(CheckedPopupMenuItem<String>, 'Lunch'),
+    );
+    await tester.pumpAndSettle();
+
+    // Simplify stays, but says there's nothing to do; no calculations card
+    // repeating the one payment below.
+    expect(find.byKey(const Key('settle-simplify')), findsOneWidget);
+    expect(find.textContaining('Nothing to simplify here'), findsOneWidget);
+    expect(find.byKey(const Key('settle-maths')), findsNothing);
+    expect(find.byKey(Key('settle-maths-$id')), findsNothing);
+    expect(find.text('Sue pays You'), findsOneWidget);
+  });
 }

@@ -34,6 +34,21 @@ class SettleMathsCard extends StatelessWidget {
     return (copy(false).payments(g), copy(true).payments(g));
   }
 
+  /// Whether simplifying changes anything in [g]. When it doesn't, the
+  /// payments from the bills are the payments, so there's nothing to explain.
+  static bool simplifies(GroupDetail g, SettleView view) {
+    final (direct, simple) = plans(g, view);
+    if (direct.length != simple.length) return true;
+    String key(SettlePayment p) =>
+        '${p.currency}|${p.transfer.from}|${p.transfer.to}|${p.transfer.amount}';
+    final a = direct.map(key).toList()..sort();
+    final b = simple.map(key).toList()..sort();
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return true;
+    }
+    return false;
+  }
+
   @override
   Widget build(BuildContext context) {
     final sq = context.sq;
@@ -94,7 +109,24 @@ class SettleMathsCard extends StatelessWidget {
           ),
           label('Where everyone stands'),
           for (final e in nets.entries)
-            _NetBars(group: group, currency: e.key, nets: e.value),
+            _NetBars(
+              group: group,
+              currency: e.key,
+              // People who are already square have nothing to show.
+              nets: {
+                for (final n in e.value.entries)
+                  if (n.value != 0) n.key: n.value,
+              },
+            ),
+          if (_square(nets).isNotEmpty)
+            Padding(
+              key: Key('settle-maths-square-${group.summary.id}'),
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                'Already square: ${_square(nets).join(', ')}',
+                style: text.bodySmall?.copyWith(color: sq.mutedInk),
+              ),
+            ),
           label('From the bills', trailing: _count(direct.length)),
           for (final p in direct)
             _PaymentLine(
@@ -110,8 +142,8 @@ class SettleMathsCard extends StatelessWidget {
             saved > 0
                 ? 'Both ways leave everyone on zero. Simplifying just routes '
                       'the money through fewer people.'
-                : 'Nothing to simplify here: the bills already need the '
-                      'fewest payments.',
+                : 'Same number of payments, just routed differently. '
+                      'Both ways leave everyone on zero.',
             key: Key('settle-maths-note-${group.summary.id}'),
             style: text.bodySmall?.copyWith(color: sq.mutedInk),
           ),
@@ -119,6 +151,13 @@ class SettleMathsCard extends StatelessWidget {
       ),
     );
   }
+
+  /// Names of members who are square in every currency shown.
+  List<String> _square(Map<String, Map<String, int>> nets) => [
+    for (final m in group.members)
+      if (nets.isNotEmpty && nets.values.every((n) => (n[m.id] ?? 0) == 0))
+        m.isMe ? 'You' : m.name,
+  ];
 
   static String _count(int n) => n == 1 ? '1 payment' : '$n payments';
 }
