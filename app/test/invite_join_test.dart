@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -11,7 +13,28 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   test('invite links use our own site, not squareup.pages.dev', () {
-    expect(AppConfig.inviteBaseUrl, 'https://squareup-split.pages.dev');
+    expect(AppConfig.inviteBaseUrl, 'https://squareup365.com');
+    expect(AppConfig.inviteHost, isNot(AppConfig.blockedInviteHost));
+  });
+
+  // squareup.pages.dev is a stranger's gambling site. Only the guards that
+  // refuse it may name it.
+  test('no app code links to squareup.pages.dev', () {
+    const allowed = {'config.dart', 'build.gradle.kts'};
+    final hits = [
+      for (final dir in ['lib', 'android', 'ios', 'web'])
+        if (Directory(dir).existsSync())
+          for (final f in Directory(dir).listSync(recursive: true))
+            if (f is File &&
+                !allowed.contains(f.uri.pathSegments.last) &&
+                !f.path.contains('/build/') &&
+                !f.path.contains('/Pods/') &&
+                RegExp(r'\.(dart|kts|xml|plist|entitlements|html|js|json)$')
+                    .hasMatch(f.path) &&
+                f.readAsStringSync().contains('squareup.pages.dev'))
+              f.path,
+    ];
+    expect(hits, isEmpty);
   });
 
   testWidgets('an invite link opened while signed out joins after sign-in', (
@@ -28,7 +51,7 @@ void main() {
     final groups = await repo.loadGroups();
     final greece = groups.firstWhere((g) => g.name == 'Greece Trip');
     final link = await repo.inviteLink(greece.id);
-    expect(link.host, 'squareup-split.pages.dev');
+    expect(link.host, 'squareup365.com');
 
     GoRouter.of(tester.element(find.byType(Scaffold).first)).go(link.path);
     await tester.pumpAndSettle();

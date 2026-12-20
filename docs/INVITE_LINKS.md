@@ -1,6 +1,8 @@
 # Invite links
 
-Invite links look like `https://squareup-split.pages.dev/join/<token>`.
+Invite links look like `https://squareup365.com/join/<token>`, served by the
+website's Node server (`website/server.js`). Links sent before 20 Dec 2026
+used `squareup-split.pages.dev`, which still works and still opens the app.
 
 > Never use `squareup.pages.dev`. That Cloudflare Pages name belongs to
 > someone else (it showed a gambling site), not to squareUp.
@@ -19,7 +21,8 @@ Invite links look like `https://squareup-split.pages.dev/join/<token>`.
   `accept_invitation`). If you're signed out, you sign in first and then
   land on the join screen.
 - The host is set once: dart-define / repository variable `INVITE_HOST`
-  (default `squareup-split.pages.dev`). The iOS entitlement
+  (default `squareup365.com`). `squareup.pages.dev` is refused everywhere:
+  the app falls back to the default and the iOS build fails. The iOS entitlement
   (`applinks:`) and the Android intent filter use the same value in CI.
 
 ## Setup (once)

@@ -81,7 +81,7 @@ jobs:
         env:
           SUPABASE_URL: ${{ vars.SUPABASE_URL }}
           SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
-          # Invite link host; leave unset to use squareup-split.pages.dev.
+          # Invite link host; leave unset to use squareup365.com.
           INVITE_HOST: ${{ vars.INVITE_HOST }}
         run: |
           flutter pub get
