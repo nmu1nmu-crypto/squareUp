@@ -4,6 +4,7 @@ import 'package:in_app_review/in_app_review.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:squared_core/squared_core.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../app_scope.dart';
 import '../config.dart';
@@ -395,6 +396,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       trailing: const Icon(Icons.chevron_right_rounded),
                       onTap: _rate,
                     ),
+                    ListTile(
+                      key: const Key('website'),
+                      leading: const _RowIcon(Icons.language_rounded),
+                      title: const Text('squareUp365.com'),
+                      subtitle: const Text(
+                        'Our website, to share squareUp with friends',
+                      ),
+                      trailing: const Icon(Icons.open_in_new_rounded),
+                      onTap: () => launchUrl(
+                        Uri.parse(AppConfig.websiteUrl),
+                        mode: LaunchMode.externalApplication,
+                      ),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 24),
@@ -406,8 +420,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 const SizedBox(height: 16),
                 Text(
                   _version.isEmpty
-                      ? 'squareUp · free, no ads'
-                      : 'squareUp $_version · free, no ads',
+                      ? 'squareUp by squareUp365 · free, no ads'
+                      : 'squareUp $_version by squareUp365 · free, no ads',
                   textAlign: TextAlign.center,
                   style: text.bodySmall?.copyWith(color: muted),
                 ),
