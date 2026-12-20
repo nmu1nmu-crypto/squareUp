@@ -8,7 +8,8 @@ import '../data/repository.dart';
 import '../data/settle_view.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
-import 'home_screen.dart' show GroupCard, GroupSwipe, liftedCard, moveGroup;
+import 'home_screen.dart'
+    show GroupCard, GroupSwipe, liftedCard, moveGroup, pinHintFor;
 
 enum GroupFilter {
   all('All groups'),
@@ -135,6 +136,13 @@ class _GroupsScreenState extends State<GroupsScreen> {
     // Same order as Home: pinned first, then latest activity.
     final shown = orderGroups(groups.where(keep).toList(), pinned);
     final archivedView = _filter == GroupFilter.archived;
+    final pinHint = archivedView
+        ? null
+        : pinHintFor(
+            context,
+            shown,
+            groups.where((g) => !g.summary.hidden).length,
+          );
 
     Widget card(GroupDetail g) => _swipe(
       context,
@@ -145,6 +153,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
         view: view,
         settled: g.isSettled,
         archiveHint: g.isSettled && !g.summary.hidden,
+        pinHint: g.summary.id == pinHint,
         pinned: !archivedView && pinned.contains(g.summary.id),
         // I'm square but others still owe: show what's outstanding.
         details: g.summary.iAmSquare

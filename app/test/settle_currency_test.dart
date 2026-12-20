@@ -30,7 +30,8 @@ final _vertical = find
     .first;
 
 void main() {
-  setUp(() => SharedPreferences.setMockInitialValues({}));
+  // The "Swipe right to pin" tip is already used, so all Home cards fit.
+  setUp(() => SharedPreferences.setMockInitialValues({'pin_used': true}));
 
   testWidgets('settle currency follows the phone\'s country', (tester) async {
     final repo = await startDemo(tester, const Locale('fr', 'FR'));

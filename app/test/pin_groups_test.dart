@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:squared/src/data/local_prefs.dart';
 import 'package:squared/src/data/models.dart';
 import 'package:squared/src/data/repository.dart';
+import 'package:squared/src/screens/home_screen.dart' show pinHintGroup;
 import 'package:squared_core/squared_core.dart';
 
 import 'free_features_test.dart' show start;
@@ -193,5 +194,54 @@ void main() {
     );
     expect(after[0].summary.id, pinned.id);
     expect(after[1].summary.id, owing.summary.id);
+  });
+
+  testWidgets('"Swipe right to pin" shows until a group is first pinned', (
+    tester,
+  ) async {
+    final repo = await start(tester);
+    expect((await repo.loadAllGroups()).length, greaterThanOrEqualTo(3));
+    final hint = find.byKey(const Key('pin-hint'));
+
+    // Home and Groups each show it once.
+    expect(hint, findsOneWidget);
+    expect(find.text('Swipe right to pin this group'), findsOneWidget);
+    await tester.tap(find.text('Groups').last);
+    await tester.pumpAndSettle();
+    expect(hint, findsOneWidget);
+
+    // Pin, then unpin: the tip stays gone, also after a restart.
+    final id = orderGroups(
+      await repo.loadAllGroups(),
+      const [],
+    ).first.summary.id;
+    await repo.setPinned(id, true);
+    await tester.pumpAndSettle();
+    expect(hint, findsNothing);
+    await repo.setPinned(id, false);
+    await tester.pumpAndSettle();
+    expect(hint, findsNothing);
+    expect(await LocalPrefs.pinUsed(), isTrue);
+  });
+
+  testWidgets('pin tip needs 3 or more groups and goes on an unsettled one', (
+    tester,
+  ) async {
+    final repo = await start(tester);
+    final groups = orderGroups(await repo.loadAllGroups(), const []);
+    final settled = groups.where((g) => g.isSettled).toList();
+    final open = groups.firstWhere((g) => !g.isSettled);
+    expect(settled, isNotEmpty);
+
+    expect(pinHintGroup(groups, count: 2, due: true), isNull);
+    expect(pinHintGroup(groups, count: 3, due: false), isNull);
+    expect(
+      pinHintGroup([...settled, ...groups], count: 3, due: true),
+      open.summary.id,
+    );
+    expect(
+      pinHintGroup(settled, count: 3, due: true),
+      settled.first.summary.id,
+    );
   });
 }

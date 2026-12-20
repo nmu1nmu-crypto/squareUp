@@ -14,7 +14,8 @@ final _vertical = find
     .first;
 
 void main() {
-  setUp(() => SharedPreferences.setMockInitialValues({}));
+  // The "Swipe right to pin" tip is already used, so all Home cards fit.
+  setUp(() => SharedPreferences.setMockInitialValues({'pin_used': true}));
 
   testWidgets('demo: sign in, see balances, settle up, add an expense', (
     tester,

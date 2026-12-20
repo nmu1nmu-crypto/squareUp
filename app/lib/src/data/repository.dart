@@ -113,8 +113,20 @@ abstract class SquaredRepository extends ChangeNotifier {
   List<String>? _pinned;
 
   /// Groups pinned to the top, in the order I put them. Kept on this phone.
-  Future<List<String>> pinnedGroups() async =>
-      _pinned ??= await LocalPrefs.pinnedGroups();
+  Future<List<String>> pinnedGroups() async {
+    if (_pinned == null) {
+      final ids = await LocalPrefs.pinnedGroups();
+      // Pins saved before the tip existed also count as having used it.
+      _pinUsed = ids.isNotEmpty || await LocalPrefs.pinUsed();
+      _pinned ??= ids;
+    }
+    return _pinned!;
+  }
+
+  bool _pinUsed = false;
+
+  /// Show "Swipe right to pin" until I pin a group for the first time.
+  bool get showPinHint => _pinned != null && _pinned!.isEmpty && !_pinUsed;
 
   /// The pinned groups if already read, so screens can sort straight away.
   List<String>? get loadedPinnedGroups => _pinned;
@@ -123,8 +135,11 @@ abstract class SquaredRepository extends ChangeNotifier {
   /// groups from the server.
   Future<void> setPinnedGroups(List<String> ids) async {
     _pinned = List.unmodifiable(ids);
+    final firstPin = ids.isNotEmpty && !_pinUsed;
+    if (firstPin) _pinUsed = true;
     notifyOnly(const []);
     await LocalPrefs.setPinnedGroups(ids);
+    if (firstPin) await LocalPrefs.setPinUsed();
   }
 
   Future<void> setPinned(String groupId, bool pinned) async {
