@@ -2,7 +2,6 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 
-process.env.SUPPORT_EMAIL = "help@example.com";
 const { handle, storeFor } = await import("../server.js");
 
 let server;
@@ -16,12 +15,12 @@ after(() => server.close());
 
 const get = (path, headers = {}) => fetch(base + path, { redirect: "manual", headers });
 
-test("home page is served with the support email filled in", async () => {
+test("home page is served with the contact email", async () => {
   const res = await get("/");
   assert.equal(res.status, 200);
   const html = await res.text();
   assert.match(html, /squared up for free/);
-  assert.match(html, /help@example\.com/);
+  assert.match(html, /info@squareup365\.com/);
   assert.doesNotMatch(html, /\{\{SUPPORT_EMAIL\}\}/);
 });
 

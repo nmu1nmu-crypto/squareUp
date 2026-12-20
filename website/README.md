@@ -33,13 +33,14 @@ The "Build squareUp365 website" GitHub workflow pushes a ready-to-run bundle
 2. Build settings: framework **Other**, Node **22**, root directory **`/`**,
    entry file **`server.js`**. There is no build command.
 3. Environment variables (all optional):
-   - `SUPPORT_EMAIL` the contact address shown on the pages, if the
-     repository variable isn't set
    - `CANONICAL_HOST=squareup365.com` sends www.squareup365.com there
    - `APP_STORE_URL`, `PLAY_URL` if the store links ever change
 4. Point the domain at the app in hPanel and turn on SSL.
 
 The server reads `PORT` from the environment, which Hostinger sets.
+
+The public contact address, info@squareup365.com, is written into the pages
+in `site/`. Change it there.
 
 ## What the server does
 
