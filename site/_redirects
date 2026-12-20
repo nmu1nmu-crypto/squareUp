@@ -1,3 +1,6 @@
 # Every invite (squareup-split.pages.dev/join/<token>) is served by join.html.
 # If the app is installed, iOS and Android open it straight away instead.
 /join/*  /join.html  200
+# The QR code on the home page. Cloudflare can't pick a store by phone, so
+# it goes to the home page, which shows phones the download card.
+/get  /  302
