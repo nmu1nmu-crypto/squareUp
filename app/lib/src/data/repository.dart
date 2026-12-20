@@ -586,6 +586,35 @@ class OverallBalance {
         OverallBalance(Money(owed[c] ?? 0, c), Money(owe[c] ?? 0, c)),
     ];
   }
+
+  /// Home's two cards: the sum of the payments I'm part of, so each card
+  /// adds up to the rows its breakdown window lists. With "Simplify
+  /// payments" off I can owe one person and be owed by others in the same
+  /// group; a group's net balance would hide that, these totals don't.
+  /// Same shape as [from]: settle currency first, then any currency that
+  /// could not be converted.
+  static List<OverallBalance> fromPayments(
+    List<PendingPayment> payments,
+    String settleCurrency,
+  ) {
+    final owed = <String, int>{};
+    final owe = <String, int>{};
+    for (final p in payments) {
+      final m = p.amount;
+      if (p.to.isMe) owed[m.currency] = (owed[m.currency] ?? 0) + m.minor;
+      if (p.from.isMe) owe[m.currency] = (owe[m.currency] ?? 0) + m.minor;
+    }
+    final currencies = {...owed.keys, ...owe.keys}.toList()
+      ..sort(
+        (a, b) => a == settleCurrency
+            ? -1
+            : (b == settleCurrency ? 1 : a.compareTo(b)),
+      );
+    return [
+      for (final c in currencies)
+        OverallBalance(Money(owed[c] ?? 0, c), Money(owe[c] ?? 0, c)),
+    ];
+  }
 }
 
 /// Home and Groups order: pinned groups first, in the order they were put
