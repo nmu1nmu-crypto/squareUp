@@ -28,7 +28,7 @@ class _SettledGroupsScreenState extends State<SettledGroupsScreen> {
   Widget build(BuildContext context) {
     final repo = AppScope.of(context).repository;
     return Scaffold(
-      appBar: AppBar(title: const Text('Settled groups')),
+      appBar: AppBar(title: const Text('Archived groups')),
       body: ListenableBuilder(
         listenable: repo,
         builder: (context, _) => FutureBuilder<List<GroupDetail>>(

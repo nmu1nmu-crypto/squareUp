@@ -326,10 +326,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ListTile(
                       key: const Key('settled-groups'),
                       leading: const _RowIcon(Icons.inventory_2_outlined),
-                      title: const Text('Settled groups'),
-                      subtitle: const Text(
-                        'Archive or delete groups that are all square',
-                      ),
+                      title: const Text('Archived groups'),
+                      subtitle: const Text('Settled groups you have archived'),
                       trailing: const Icon(Icons.chevron_right_rounded),
                       onTap: () => context.push('/settled-groups'),
                     ),
