@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart' show Key;
+import 'package:material_ui/material_ui.dart' show Key, Scrollable;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'free_features_test.dart' show start;
@@ -35,6 +35,13 @@ void main() {
   ) async {
     await start(tester);
     await tester.scrollUntilVisible(find.text('House Bills'), 200);
+    // Bring it to the middle: at the very bottom edge the floating + button
+    // and tab bar can cover it, depending on how much Home shows above.
+    await Scrollable.ensureVisible(
+      tester.element(find.text('House Bills')),
+      alignment: 0.5,
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.text('House Bills'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('chip-settle')), findsOneWidget);
