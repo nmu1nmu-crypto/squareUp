@@ -547,6 +547,26 @@ reset role;
 select test.ok(public.unread_notification_count('00000000-0000-0000-0000-00000000000c') = 0,
   'clearing the bell zeroes the badge count');
 
+-- A fix run straight on the database (no one signed in) stays quiet.
+select set_config('test.sent_before', (select count(*) from net.sent)::text, false);
+select set_config('request.jwt.claim.sub', '', false);
+update public.expenses set category_id = category_id
+  where id = (select v from test.ids where k='snacks')::uuid;
+select test.ok((select count(*) from net.sent) = current_setting('test.sent_before')::bigint,
+  'a system change queues no push');
+select test.ok(public.unread_notification_count('00000000-0000-0000-0000-00000000000c') = 0,
+  'a system change does not raise the badge');
+select test.ok((select count(*) from public.push_targets(
+    (select max(id) from public.activity where actor_id is null))) = 0,
+  'a system change has no push targets');
+select test.ok((select count(*) from public.push_devices_for(
+    array['00000000-0000-0000-0000-00000000000c']::uuid[])) >= 1,
+  'push_devices_for lists a person''s phones');
+select test.as_user('00000000-0000-0000-0000-00000000000c');
+select test.fails($$select * from public.push_devices_for(array[auth.uid()])$$,
+  'app users cannot list phones');
+reset role;
+
 -- A broken push setup never blocks saving.
 update vault.decrypted_secrets set decrypted_secret = 'not a url' where name = 'push_function_url';
 alter function net.http_post(text, jsonb, jsonb, jsonb, int) rename to http_post_off;

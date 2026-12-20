@@ -81,15 +81,18 @@ provider once there is an Apple Developer account.
 ## Push notifications
 
 When someone adds, edits or deletes an expense (or records a payment, or
-joins), everyone else in the group gets an iPhone notification, and the bell
-in the app shows a badge until it's opened.
+joins), everyone else in the group gets a phone notification (iPhone and
+Android), and the bell in the app shows a badge until it's opened. Changes
+made with nobody signed in (a fix run on the database) send nothing and
+don't count on the badge (migration `20261220000018`).
 
 How it works: a new `activity` row fires `queue_push()` (migration
 `20261218000011_push_notifications.sql`), which POSTs `{activity_id}` with
 pg_net to the `send-push` Edge Function. That function reads
 `push_targets()` (other members, their phones, their on/off switches and the
-unread count for the app icon badge) and sends straight to Apple (APNs,
-token auth, no Firebase). Android phones are skipped until FCM is added.
+unread count for the app icon badge) and sends iPhones straight to Apple
+(APNs, token auth, no Firebase) and Android phones through Firebase Cloud
+Messaging (HTTP v1). A platform whose secrets aren't set is skipped.
 
 Setup, once:
 
@@ -112,6 +115,20 @@ select vault.create_secret(encode(gen_random_bytes(32), 'hex'), 'push_webhook_se
 Until step 4 nothing is sent and nothing breaks. TestFlight and App Store
 builds use Apple's production push service; for an Xcode debug build set
 `APNS_SANDBOX=true`.
+
+Android (Firebase Cloud Messaging, free), once:
+
+1. console.firebase.google.com > Add project (Analytics not needed).
+2. Add app > Android, package name `app.squareup.split`, download
+   `google-services.json`.
+3. GitHub > repo Settings > Secrets and variables > Actions > New repository
+   secret `GOOGLE_SERVICES_JSON` = the whole file. The Android release build
+   reads it (app/android/app/build.gradle.kts); without it Android builds
+   simply have no push. For local builds put the file at
+   `app/android/app/google-services.json` (git-ignored).
+4. Firebase > Project settings > Service accounts > Generate new private
+   key. Supabase > Edge Functions > Secrets: `FCM_SERVICE_ACCOUNT_JSON` = the
+   whole downloaded file. Then redeploy `send-push`.
 
 ## Settle-up notices and end-of-trip reminders
 

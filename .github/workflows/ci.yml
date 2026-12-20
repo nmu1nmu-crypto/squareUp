@@ -36,6 +36,34 @@ jobs:
       - run: flutter analyze
       - run: flutter test
 
+  android:
+    name: Android build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      # A made-up Firebase config, so the push setup in build.gradle.kts is
+      # exercised. The real one only lives in the GOOGLE_SERVICES_JSON secret.
+      - name: Build a debug APK
+        env:
+          GOOGLE_SERVICES_JSON: >-
+            {"project_info":{"project_number":"123456789012","project_id":"ci-test"},
+            "client":[{"client_info":{"mobilesdk_app_id":"1:123456789012:android:0123456789abcdef",
+            "android_client_info":{"package_name":"app.squareup.split"}},
+            "api_key":[{"current_key":"ci-test-key"}]}]}
+        run: flutter build apk --debug
+
   database:
     name: Database schema and security rules
     runs-on: ubuntu-latest

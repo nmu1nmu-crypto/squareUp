@@ -83,6 +83,9 @@ jobs:
           SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
           # Invite link host; leave unset to use squareup365.com.
           INVITE_HOST: ${{ vars.INVITE_HOST }}
+          # Firebase config for Android push (google-services.json contents).
+          # Unset: the app is built without push on Android.
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
           flutter pub get
           flutter build appbundle --release \
