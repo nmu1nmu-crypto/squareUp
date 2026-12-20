@@ -89,6 +89,24 @@ class _AddMembersScreenState extends State<AddMembersScreen>
     super.dispose();
   }
 
+  /// One row per name. Address books often hold the same name twice, and
+  /// rows are keyed (and picked) by name: two rows with one key broke the
+  /// whole list on the next tap, leaving a blank screen.
+  static List<PhoneContact> _oneEach(List<PhoneContact> all) {
+    final byName = <String, PhoneContact>{};
+    for (final c in all) {
+      final key = c.name.toLowerCase();
+      final had = byName[key];
+      if (had == null || (had.contact == null && c.contact != null)) {
+        byName[key] = c;
+      }
+    }
+    return [
+      for (final c in all)
+        if (identical(byName[c.name.toLowerCase()], c)) c,
+    ];
+  }
+
   Future<void> _loadContacts({bool ask = false}) async {
     final phone = PhoneContacts.instance;
     final access = ask ? await phone.request() : await phone.access();
@@ -101,7 +119,7 @@ class _AddMembersScreenState extends State<AddMembersScreen>
     if (!mounted) return;
     setState(() {
       _contactsAccess = access;
-      _contacts = contacts;
+      _contacts = _oneEach(contacts);
     });
   }
 
