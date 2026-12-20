@@ -2,6 +2,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Android 13+: asked once after sign-in, like on iPhone. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Add group members lists your contacts; they stay on the phone. -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
     <application
         android:label="squareUp"
         android:name=".SquareUpApplication"

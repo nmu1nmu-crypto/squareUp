@@ -182,7 +182,15 @@ ThemeData buildTheme([Brightness brightness = Brightness.light]) {
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       centerTitle: true,
-      titleTextStyle: text.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+      // The text theme has no sizes yet at this point (they're merged in
+      // later), so without one every sub-page title fell back to 14pt.
+      // 22pt matches Material's titleLarge; tabs use headlineMedium.
+      titleTextStyle: text.titleLarge?.copyWith(
+        fontSize: 22,
+        height: 1.27,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.3,
+      ),
     ),
     cardTheme: CardThemeData(
       color: c.card,
