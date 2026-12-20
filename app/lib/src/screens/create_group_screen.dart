@@ -240,7 +240,8 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
             physics: const NeverScrollableScrollPhysics(),
             mainAxisSpacing: 10,
             crossAxisSpacing: 10,
-            childAspectRatio: 1.25,
+            // 20% shorter than square-ish 1.25; the box above gets the room.
+            childAspectRatio: _tileAspect,
             children: [
               for (final k in GroupKind.pickable)
                 GroupTypeTile(
@@ -349,6 +350,16 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
 /// Full-width box with the group's picture faded right down behind the
 /// name field: the photo they picked, else the cover its type (or the sport
 /// in its name) will get. The camera pill picks a photo.
+const _oldTileAspect = 1.25;
+const _tileAspect = _oldTileAspect / 0.8;
+
+/// Height the two rows of type tiles gave up when they got 20% shorter.
+double _savedByTiles(BuildContext context) {
+  final width = MediaQuery.sizeOf(context).width - 40; // page padding
+  final tile = (width - 20) / 3; // three across, 10pt gaps
+  return 2 * (tile / _oldTileAspect - tile / _tileAspect);
+}
+
 class _CoverNameBox extends StatelessWidget {
   const _CoverNameBox({
     required this.kind,
@@ -446,7 +457,8 @@ class _CoverNameBox extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 14),
+                // Taller by what the shorter type tiles saved.
+                SizedBox(height: 14 + _savedByTiles(context)),
                 field,
               ],
             ),
