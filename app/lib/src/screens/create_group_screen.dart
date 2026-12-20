@@ -26,37 +26,18 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
   static const _defaultKind = GroupKind.trip;
   GroupKind _kind = _defaultKind;
 
-  /// Picked sport while [_kind] is Sport.
-  Sport _sport = Sport.other;
+  /// The sport the name suggests ("padel", "5-a-side"). Picks a Sport
+  /// group's cover photo; there's no sport picker.
+  Sport? _nameSport;
 
-  /// The person tapped a type or sport, so the name no longer picks it.
+  Sport get _sport => _nameSport ?? Sport.other;
+
+  /// The person tapped a type, so the name no longer picks it.
   bool _typePicked = false;
 
   /// The type shown came from the name.
   bool _guessed = false;
 
-  final _sportKeys = {for (final s in Sport.values) s: GlobalKey()};
-
-  final _sportScroll = ScrollController();
-
-  /// Slides the sport row (only that row) so the picked sport is centred.
-  void _revealSport() => WidgetsBinding.instance.addPostFrameCallback((_) {
-    final chip = _sportKeys[_sport]?.currentContext?.findRenderObject();
-    if (chip is! RenderBox || !_sportScroll.hasClients) return;
-    final pos = _sportScroll.position;
-    final row = pos.context.storageContext.findRenderObject() as RenderBox;
-    final x = chip.localToGlobal(Offset.zero, ancestor: row).dx;
-    final target =
-        (pos.pixels + x - (pos.viewportDimension - chip.size.width) / 2).clamp(
-          pos.minScrollExtent,
-          pos.maxScrollExtent,
-        );
-    _sportScroll.animateTo(
-      target,
-      duration: const Duration(milliseconds: 250),
-      curve: Curves.easeOutCubic,
-    );
-  });
   Uint8List? _photo;
   String? _currency;
   bool _saving = false;
@@ -78,7 +59,6 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
   void dispose() {
     _name.dispose();
     _friend.dispose();
-    _sportScroll.dispose();
     super.dispose();
   }
 
@@ -93,16 +73,14 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
 
   void _nameChanged(String name) {
     setState(() {
-      if (_typePicked) return;
       final g = guessGroupType(name);
+      // The name always picks the sport photo, even after Sport was tapped.
+      _nameSport = g?.sport;
+      if (_typePicked) return;
       _guessed = g != null;
       _kind = g?.kind.isSport == true
           ? GroupKind.sport
           : g?.kind ?? _defaultKind;
-      if (g?.sport != null && g!.sport != _sport) {
-        _sport = g.sport!;
-        _revealSport();
-      }
     });
   }
 
@@ -268,65 +246,12 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                     color: _kind == k ? Colors.white : context.sq.ink,
                     fontWeight: FontWeight.w600,
                   ),
-                  onSelected: (_) {
-                    setState(() {
-                      _kind = k;
-                      _typePicked = true;
-                    });
-                    if (k == GroupKind.sport) _revealSport();
-                  },
+                  onSelected: (_) => setState(() {
+                    _kind = k;
+                    _typePicked = true;
+                  }),
                 ),
             ],
-          ),
-          // Sports slide out under the types when Sport is picked.
-          AnimatedSize(
-            duration: const Duration(milliseconds: 250),
-            curve: Curves.easeOutCubic,
-            alignment: Alignment.topCenter,
-            child: _kind != GroupKind.sport
-                ? const SizedBox(width: double.infinity)
-                : Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: SingleChildScrollView(
-                      key: const Key('sport-chips'),
-                      controller: _sportScroll,
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: [
-                          for (final sp in Sport.values)
-                            Padding(
-                              key: _sportKeys[sp],
-                              padding: const EdgeInsets.only(right: 8),
-                              child: ChoiceChip(
-                                key: Key('sport-${sp.name}'),
-                                showCheckmark: false,
-                                avatar: Icon(
-                                  sp.icon,
-                                  size: 18,
-                                  color: _sport == sp
-                                      ? Colors.white
-                                      : context.sq.mutedInk,
-                                ),
-                                label: Text(sp.shortLabel),
-                                selected: _sport == sp,
-                                selectedColor: context.sq.greenDark,
-                                backgroundColor: context.sq.canvas,
-                                labelStyle: TextStyle(
-                                  color: _sport == sp
-                                      ? Colors.white
-                                      : context.sq.ink,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                                onSelected: (_) => setState(() {
-                                  _sport = sp;
-                                  _typePicked = true;
-                                }),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
           ),
           const SizedBox(height: 18),
           _Label('Dates (optional)'),

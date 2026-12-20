@@ -253,10 +253,6 @@ abstract class SquaredRepository extends ChangeNotifier {
   /// Replaces the group's cover photo (JPEG bytes).
   Future<void> setGroupPhoto(String groupId, Uint8List photo);
 
-  /// Switches a Sport group to another sport and its bundled cover photo
-  /// (replacing any photo of its own).
-  Future<void> setGroupSport(String groupId, Sport sport);
-
   Future<UserSettings> loadSettings();
 
   /// Name and photo shown on the Profile tab.
