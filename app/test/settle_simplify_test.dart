@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:squared/src/data/models.dart';
+import 'package:squared/src/screens/settle_up_screen.dart';
 import 'package:squared_core/squared_core.dart';
 
 import 'free_features_test.dart' show start;
@@ -14,6 +15,8 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   testWidgets('Simplify payments off shows what I owe Manoj', (tester) async {
+    SettleUpScreen.tabsFrom = 1;
+    addTearDown(() => SettleUpScreen.tabsFrom = 6);
     final repo = await start(tester);
     final id = await repo.createGroup(
       name: 'Christmas Meal',
@@ -51,6 +54,32 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    // Show calculations: Manoj's £10 from me is crossed out, Sue covers it.
+    await tester.tap(find.byKey(const Key('settle-maths')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(Key('settle-maths-$id')), findsOneWidget);
+    expect(find.text('Where everyone stands'.toUpperCase()), findsOneWidget);
+    expect(
+      find.byKey(Key('settle-maths-bill-$me-${m('Manoj')}')),
+      findsOneWidget,
+    );
+    expect(find.byKey(Key('settle-maths-pay-$me-${m('Manoj')}')), findsNothing);
+    expect(
+      find.byKey(Key('settle-maths-pay-${m('Sue')}-${m('Manoj')}')),
+      findsOneWidget,
+    );
+    expect(find.text('+£50.00'), findsOneWidget);
+    expect(find.text('−£70.00'), findsOneWidget);
+    expect(
+      (await SharedPreferences.getInstance()).getBool(
+        'settle_show_calculations',
+      ),
+      isTrue,
+    );
+    await tester.tap(find.byKey(const Key('settle-maths')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(Key('settle-maths-$id')), findsNothing);
+
     // Simplified (the default).
     expect(find.text('Sue pays You'), findsOneWidget);
     expect(find.text('£50.00 · Christmas Meal'), findsOneWidget);
@@ -63,13 +92,11 @@ void main() {
     expect(find.text('£10.00 · Christmas Meal'), findsOneWidget);
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getBool('simplify_debts'), isFalse);
+    // Nothing to explain once payments aren't simplified.
+    expect(find.byKey(const Key('settle-maths')), findsNothing);
 
     // "You owe" keeps just Manoj.
-    await tester.tap(find.byKey(const Key('settle-direction-filter')));
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find.widgetWithText(CheckedPopupMenuItem<String>, 'You owe'),
-    );
+    await tester.tap(find.byKey(const Key('settle-tab-owe')));
     await tester.pumpAndSettle();
     expect(find.text('You pay Manoj'), findsOneWidget);
     expect(find.text('Sue pays You'), findsNothing);

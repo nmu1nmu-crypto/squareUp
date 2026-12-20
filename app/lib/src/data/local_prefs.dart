@@ -95,6 +95,15 @@ class LocalPrefs {
   static Future<void> setSettleAcrossGroups(bool on) async =>
       (await _prefs())?.setBool(_acrossKey, on);
 
+  static const _mathsKey = 'settle_show_calculations';
+
+  /// Settle up shows how simplifying worked out each group's payments.
+  static Future<bool> settleShowCalculations() async =>
+      (await _prefs())?.getBool(_mathsKey) ?? false;
+
+  static Future<void> setSettleShowCalculations(bool on) async =>
+      (await _prefs())?.setBool(_mathsKey, on);
+
   static const _calendarKey = 'calendar_added_expenses';
 
   /// Bookings (expense ids) already added to this phone's calendar.

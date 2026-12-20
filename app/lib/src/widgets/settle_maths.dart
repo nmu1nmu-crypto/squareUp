@@ -1,0 +1,392 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:squared_core/squared_core.dart';
+
+import '../data/models.dart';
+import '../data/settle_view.dart';
+import '../theme.dart';
+import 'common.dart';
+
+/// How "Simplify payments" got from the bills to the fewest payments, for
+/// one group. Three steps:
+///
+/// 1. Where everyone stands: each person's net (paid minus their share) as a
+///    bar left (owes) or right (is owed) of a centre line.
+/// 2. From the bills: who owes whom straight from the expenses. Debts that
+///    simplifying removes are crossed out.
+/// 3. Simplified: the payments that bring everyone to zero.
+class SettleMathsCard extends StatelessWidget {
+  const SettleMathsCard({super.key, required this.group, required this.view});
+
+  final GroupDetail group;
+  final SettleView view;
+
+  /// Payments with and without simplifying, in the currency shown.
+  static (List<SettlePayment>, List<SettlePayment>) plans(
+    GroupDetail g,
+    SettleView view,
+  ) {
+    SettleView copy(bool simplify) => SettleView(
+      currency: view.currency,
+      rates: view.rates,
+      sampleRates: view.sampleRates,
+      simplify: simplify,
+    );
+    return (copy(false).payments(g), copy(true).payments(g));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sq = context.sq;
+    final text = Theme.of(context).textTheme;
+    final (direct, simple) = plans(group, view);
+    final saved = direct.length - simple.length;
+
+    // Net per currency shown, then member: what the simplified payments move.
+    final nets = <String, Map<String, int>>{};
+    for (final p in simple) {
+      final n = nets[p.currency] ??= {for (final m in group.members) m.id: 0};
+      n[p.transfer.to] = (n[p.transfer.to] ?? 0) + p.transfer.amount;
+      n[p.transfer.from] = (n[p.transfer.from] ?? 0) - p.transfer.amount;
+    }
+    final kept = {for (final p in simple) (p.transfer.from, p.transfer.to)};
+
+    Widget label(String s, {String? trailing}) => Padding(
+      padding: const EdgeInsets.only(top: 18, bottom: 8),
+      child: Row(
+        children: [
+          Text(
+            s.toUpperCase(),
+            style: text.labelSmall?.copyWith(
+              color: sq.mutedInk,
+              letterSpacing: 1.1,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const Spacer(),
+          if (trailing != null)
+            Text(
+              trailing,
+              style: text.labelSmall?.copyWith(color: sq.mutedInk),
+            ),
+        ],
+      ),
+    );
+
+    return SoftCard(
+      key: Key('settle-maths-${group.summary.id}'),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.calculate_rounded, color: sq.greenDark, size: 22),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  group.summary.name,
+                  style: text.titleMedium,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              _SavedPill(saved: saved, before: direct.length),
+            ],
+          ),
+          label('Where everyone stands'),
+          for (final e in nets.entries)
+            _NetBars(group: group, currency: e.key, nets: e.value),
+          label('From the bills', trailing: _count(direct.length)),
+          for (final p in direct)
+            _PaymentLine(
+              group: group,
+              payment: p,
+              struck: !kept.contains((p.transfer.from, p.transfer.to)),
+              muted: true,
+            ),
+          label('Simplified', trailing: _count(simple.length)),
+          for (final p in simple) _PaymentLine(group: group, payment: p),
+          const SizedBox(height: 10),
+          Text(
+            saved > 0
+                ? 'Both ways leave everyone on zero. Simplifying just routes '
+                      'the money through fewer people.'
+                : 'Nothing to simplify here: the bills already need the '
+                      'fewest payments.',
+            key: Key('settle-maths-note-${group.summary.id}'),
+            style: text.bodySmall?.copyWith(color: sq.mutedInk),
+          ),
+        ],
+      ),
+    );
+  }
+
+  static String _count(int n) => n == 1 ? '1 payment' : '$n payments';
+}
+
+/// "7 → 3" pill: payments from the bills against simplified.
+class _SavedPill extends StatelessWidget {
+  const _SavedPill({required this.saved, required this.before});
+
+  final int saved;
+  final int before;
+
+  @override
+  Widget build(BuildContext context) {
+    final sq = context.sq;
+    final text = Theme.of(context).textTheme;
+    final active = saved > 0;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: active ? sq.mint : sq.canvas,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: active ? sq.mintStrong : sq.line),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            '$before',
+            style: text.labelMedium?.copyWith(
+              color: sq.mutedInk,
+              decoration: active ? TextDecoration.lineThrough : null,
+            ),
+          ),
+          if (active) ...[
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Icon(
+                Icons.arrow_forward_rounded,
+                size: 14,
+                color: sq.greenDark,
+              ),
+            ),
+            Text(
+              '${before - saved}',
+              style: text.labelMedium?.copyWith(
+                color: sq.greenDark,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ],
+          const SizedBox(width: 4),
+          Text(
+            active ? 'payments' : 'payments, as is',
+            style: text.labelMedium?.copyWith(
+              color: active ? sq.greenDark : sq.mutedInk,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One bar per person from a centre line: left and red when they owe,
+/// right and green when they're owed, a dot when they're square.
+class _NetBars extends StatelessWidget {
+  const _NetBars({
+    required this.group,
+    required this.currency,
+    required this.nets,
+  });
+
+  final GroupDetail group;
+  final String currency;
+  final Map<String, int> nets;
+
+  @override
+  Widget build(BuildContext context) {
+    final sq = context.sq;
+    final text = Theme.of(context).textTheme;
+    final entries = nets.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    final most = entries.fold<int>(
+      1,
+      (m, e) => e.value.abs() > m ? e.value.abs() : m,
+    );
+
+    return Column(
+      children: [
+        for (final e in entries)
+          Padding(
+            key: Key('settle-maths-net-${e.key}'),
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Row(
+              children: [
+                MemberAvatar(group.member(e.key), radius: 12),
+                const SizedBox(width: 8),
+                SizedBox(
+                  width: 64,
+                  child: Text(
+                    group.member(e.key).isMe ? 'You' : group.member(e.key).name,
+                    style: text.bodySmall?.copyWith(
+                      fontWeight: group.member(e.key).isMe
+                          ? FontWeight.w700
+                          : null,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, box) {
+                      final half = box.maxWidth / 2;
+                      final w = half * e.value.abs() / most;
+                      final up = e.value > 0;
+                      final colour = up ? sq.greenDark : sq.owe;
+                      final amount = Money(e.value, currency);
+                      final tag = Text(
+                        e.value == 0
+                            ? 'square'
+                            : '${up ? '+' : '−'}${amount.abs().format()}',
+                        style: text.labelSmall?.copyWith(
+                          color: e.value == 0 ? sq.mutedInk : colour,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      );
+                      return SizedBox(
+                        height: 22,
+                        child: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            // Centre line.
+                            Positioned(
+                              left: half - 0.5,
+                              top: 0,
+                              bottom: 0,
+                              child: Container(width: 1, color: sq.line),
+                            ),
+                            if (e.value == 0)
+                              Positioned(
+                                left: half - 3,
+                                top: 8,
+                                child: CircleAvatar(
+                                  radius: 3,
+                                  backgroundColor: sq.mutedInk,
+                                ),
+                              )
+                            else
+                              Positioned(
+                                left: up ? half : half - w,
+                                top: 4,
+                                child: Container(
+                                  width: w,
+                                  height: 14,
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      begin: up
+                                          ? Alignment.centerLeft
+                                          : Alignment.centerRight,
+                                      end: up
+                                          ? Alignment.centerRight
+                                          : Alignment.centerLeft,
+                                      colors: [
+                                        colour.withValues(alpha: 0.35),
+                                        colour,
+                                      ],
+                                    ),
+                                    borderRadius: BorderRadius.horizontal(
+                                      left: Radius.circular(up ? 2 : 7),
+                                      right: Radius.circular(up ? 7 : 2),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            // Amount sits on the empty side of the line.
+                            Positioned(
+                              top: 3,
+                              left: up || e.value == 0 ? null : half + 6,
+                              right: up || e.value == 0 ? half + 6 : null,
+                              child: tag,
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// "Manoj pays Sue  £10.00", crossed out when simplifying removes it.
+class _PaymentLine extends StatelessWidget {
+  const _PaymentLine({
+    required this.group,
+    required this.payment,
+    this.struck = false,
+    this.muted = false,
+  });
+
+  final GroupDetail group;
+  final SettlePayment payment;
+  final bool struck;
+  final bool muted;
+
+  @override
+  Widget build(BuildContext context) {
+    final sq = context.sq;
+    final text = Theme.of(context).textTheme;
+    final from = group.member(payment.transfer.from);
+    final to = group.member(payment.transfer.to);
+    final mine = from.isMe || to.isMe;
+    String name(Member m) => m.isMe ? 'You' : m.name;
+    final colour = struck
+        ? sq.mutedInk
+        : from.isMe
+        ? sq.owe
+        : to.isMe
+        ? sq.greenDark
+        : (muted ? sq.mutedInk : sq.ink);
+    final style = text.bodyMedium?.copyWith(
+      color: struck || muted ? sq.mutedInk : sq.ink,
+      fontWeight: mine && !struck && !muted ? FontWeight.w600 : null,
+      decoration: struck ? TextDecoration.lineThrough : null,
+      decorationColor: sq.mutedInk,
+    );
+    return Padding(
+      key: Key(
+        '${muted ? 'settle-maths-bill' : 'settle-maths-pay'}-'
+        '${payment.transfer.from}-${payment.transfer.to}',
+      ),
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Opacity(
+        opacity: struck ? 0.6 : 1,
+        child: Row(
+          children: [
+            MemberAvatar(from, radius: 10),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Icon(
+                Icons.arrow_forward_rounded,
+                size: 14,
+                color: struck ? sq.mutedInk : sq.greenDark,
+              ),
+            ),
+            MemberAvatar(to, radius: 10),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                '${name(from)} ${from.isMe ? 'pay' : 'pays'} ${name(to)}',
+                style: style,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            Text(
+              Money(payment.transfer.amount, payment.currency).format(),
+              style: style?.copyWith(
+                color: colour,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

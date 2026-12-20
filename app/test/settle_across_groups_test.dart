@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:squared/src/data/repository.dart';
+import 'package:squared/src/screens/settle_up_screen.dart';
 
 import 'free_features_test.dart' show start;
 
@@ -70,6 +71,9 @@ void main() {
       isEmpty,
     );
     expect(find.byKey(const Key('settle-combined-james')), findsNothing);
+    // Nobody left in two groups, so the switch hides.
+    expect(find.byKey(const Key('settle-across')), findsNothing);
+    expect(find.byKey(const Key('settle-simplify')), findsOneWidget);
   });
 
   testWidgets('search and group filter narrow the list', (tester) async {
@@ -107,35 +111,42 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('You pay James'), findsOneWidget);
     expect(find.text('James pays You'), findsNothing);
-    expect(find.text('Choose All groups to combine payments.'), findsOneWidget);
-    expect(
-      tester.widget<Switch>(find.byKey(const Key('settle-across'))).onChanged,
-      isNull,
-    );
+    // Netting needs every group, so the switch hides.
+    expect(find.byKey(const Key('settle-across')), findsNothing);
+  });
+
+  testWidgets('short lists have no You owe / Owed to you tabs', (tester) async {
+    SettleUpScreen.tabsFrom = 100;
+    addTearDown(() => SettleUpScreen.tabsFrom = 6);
+    await start(tester);
+    await openSettleUp(tester);
+    expect(find.byKey(const Key('settle-tab-owe')), findsNothing);
+    expect(find.byKey(const Key('settle-tab-owed')), findsNothing);
+    expect(find.text('Everyone'), findsNothing);
   });
 
   testWidgets('"You owe" shows only what I pay', (tester) async {
+    SettleUpScreen.tabsFrom = 1;
+    addTearDown(() => SettleUpScreen.tabsFrom = 6);
     await start(tester);
     await openSettleUp(tester);
 
-    await tester.tap(find.byKey(const Key('settle-direction-filter')));
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find.widgetWithText(CheckedPopupMenuItem<String>, 'You owe'),
-    );
+    await tester.tap(find.byKey(const Key('settle-tab-owe')));
     await tester.pumpAndSettle();
     expect(find.text('You pay James'), findsOneWidget);
     expect(find.text('James pays You'), findsNothing);
     expect(find.text('Priya pays You'), findsNothing);
 
-    await tester.tap(find.byKey(const Key('settle-direction-filter')));
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find.widgetWithText(CheckedPopupMenuItem<String>, 'Owed to you'),
-    );
+    await tester.tap(find.byKey(const Key('settle-tab-owed')));
     await tester.pumpAndSettle();
     expect(find.text('You pay James'), findsNothing);
     expect(find.text('James pays You'), findsOneWidget);
     expect(find.text('Priya pays You'), findsOneWidget);
+
+    // Tapping the picked tab again shows everyone.
+    await tester.tap(find.byKey(const Key('settle-tab-owed')));
+    await tester.pumpAndSettle();
+    expect(find.text('You pay James'), findsOneWidget);
+    expect(find.text('James pays You'), findsOneWidget);
   });
 }
