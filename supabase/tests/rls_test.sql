@@ -248,6 +248,14 @@ select test.ok((select balance_minor from public.member_balances
 select test.as_user('00000000-0000-0000-0000-00000000000d');
 select test.fails($$select public.accept_invitation(current_setting('test.sarah_token'))$$,
   'a placeholder invite is single-use');
+reset role;
+select test.ok((select display_name from public.group_members
+  where id = (select v from test.ids where k='sarah_m')) = 'Carol',
+  'the claimed spot now shows the joiner''s profile name');
+update public.profiles set display_name = 'Carol Jones' where id = '00000000-0000-0000-0000-00000000000c';
+select test.ok((select display_name from public.group_members
+  where id = (select v from test.ids where k='sarah_m')) = 'Carol Jones',
+  'renaming your profile renames you in your groups');
 
 -- ---------------------------------------------------------------- Storage
 select test.as_user('00000000-0000-0000-0000-00000000000a');
