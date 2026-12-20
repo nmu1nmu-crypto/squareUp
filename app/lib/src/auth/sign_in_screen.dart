@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app_scope.dart';
 import '../theme.dart';
+import 'auth_errors.dart';
 import 'auth_service.dart';
 
 class SignInScreen extends StatefulWidget {
@@ -30,9 +31,17 @@ class _SignInScreenState extends State<SignInScreen> {
     try {
       await action();
     } catch (e) {
-      if (mounted) {
+      final message = friendlySignInError(e);
+      if (mounted && message != null) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Could not sign in: $e')));
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              key: const Key('sign-in-error'),
+              behavior: SnackBarBehavior.floating,
+              content: Text(message),
+            ),
+          );
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -156,13 +165,20 @@ class _SignInScreenState extends State<SignInScreen> {
                       onPressed: _busy
                           ? null
                           : _usePassword
-                          ? () => _run(
-                              () => auth.signInWithPassword(
+                          ? () => _run(() {
+                              checkEmail(_email.text);
+                              if (_password.text.isEmpty) {
+                                throw const SignInInputError(
+                                  'Please enter your password.',
+                                );
+                              }
+                              return auth.signInWithPassword(
                                 _email.text,
                                 _password.text,
-                              ),
-                            )
+                              );
+                            })
                           : () => _run(() async {
+                              checkEmail(_email.text);
                               await auth.sendMagicLink(_email.text);
                               setState(() => _linkSent = true);
                             }),
