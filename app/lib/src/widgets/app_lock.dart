@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -39,7 +40,7 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
   }
 
   Future<void> _lockIfEnabled({bool ask = true}) async {
-    if (!await LocalPrefs.appLock()) return;
+    if (kIsWeb || !await LocalPrefs.appLock()) return;
     if (!mounted) return;
     setState(() => _locked = true);
     if (ask) await _unlock();

@@ -199,7 +199,7 @@ class SupabaseRepository extends SquaredRepository {
   Future<void> changeEmail(String email) async {
     await _db.auth.updateUser(
       UserAttributes(email: email),
-      emailRedirectTo: AppConfig.authRedirectUrl,
+      emailRedirectTo: AppConfig.redirectUrl,
     );
     // Show "waiting for confirmation" right away.
     notifyListeners();

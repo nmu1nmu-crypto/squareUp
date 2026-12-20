@@ -15,6 +15,7 @@ import '../data/repository.dart';
 import '../theme.dart';
 import '../widgets/app_lock.dart';
 import '../widgets/common.dart';
+import '../widgets/export_sheet.dart';
 import '../widgets/photo_picker.dart';
 
 /// Names for the currencies people are most likely to pick. Anything else is
@@ -127,6 +128,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
   /// no App Store ID: Apple shows it at most 3 times a year, never in
   /// TestFlight, and asks apps not to use it behind a button.
   Future<void> _rate() async {
+    if (kIsWeb) {
+      // A browser has no store sheet: open the App Store page instead.
+      await launchUrl(
+        Uri.parse('https://apps.apple.com/app/id${AppConfig.appStoreId}'),
+        webOnlyWindowName: '_blank',
+      );
+      return;
+    }
     final review = InAppReview.instance;
     final hasStoreId =
         AppConfig.appStoreId.isNotEmpty ||
@@ -336,24 +345,35 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       trailing: const Icon(Icons.chevron_right_rounded),
                       onTap: () => context.push('/search'),
                     ),
+                    ListTile(
+                      key: const Key('export-data'),
+                      leading: const _RowIcon(Icons.download_rounded),
+                      title: const Text('Download your data'),
+                      subtitle: const Text(
+                        'All groups and expenses as Excel or CSV',
+                      ),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => showExportSheet(context),
+                    ),
                   ],
                 ),
                 const _Section('Privacy & security'),
                 _Group(
                   children: [
-                    SwitchListTile(
-                      key: const Key('app-lock'),
-                      secondary: const _RowIcon(Icons.face_rounded),
-                      title: const Text('Lock with Face ID'),
-                      subtitle: Text(
-                        _lockAvailable
-                            ? 'Ask for Face ID or your passcode when opening squareUp'
-                            : 'Set up Face ID or a passcode on this phone first',
+                    if (!kIsWeb)
+                      SwitchListTile(
+                        key: const Key('app-lock'),
+                        secondary: const _RowIcon(Icons.face_rounded),
+                        title: const Text('Lock with Face ID'),
+                        subtitle: Text(
+                          _lockAvailable
+                              ? 'Ask for Face ID or your passcode when opening squareUp'
+                              : 'Set up Face ID or a passcode on this phone first',
+                        ),
+                        activeThumbColor: context.sq.green,
+                        value: _lock ?? false,
+                        onChanged: _lockAvailable ? _toggleLock : null,
                       ),
-                      activeThumbColor: context.sq.green,
-                      value: _lock ?? false,
-                      onChanged: _lockAvailable ? _toggleLock : null,
-                    ),
                     ListTile(
                       leading: const _RowIcon(Icons.privacy_tip_outlined),
                       title: const Text('Privacy'),

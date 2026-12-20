@@ -47,120 +47,145 @@ class _SignInScreenState extends State<SignInScreen> {
 
     return Scaffold(
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(24, 48, 24, 24),
-          children: [
-            const Align(alignment: Alignment.centerLeft, child: SquaredLogo()),
-            const SizedBox(height: 28),
-            Wordmark(style: text.displaySmall),
-            const SizedBox(height: 8),
-            Text(
-              'Split costs with friends.\nFree, simple, no ads.',
-              style: text.titleMedium?.copyWith(color: scheme.onSurfaceVariant),
-            ),
-            const SizedBox(height: 48),
-            if (auth.isDemo) ...[
-              FilledButton(
-                onPressed: () => (auth as DemoAuthService).enterDemo(),
-                child: const Text('Try the demo'),
+        // A phone-width column, also on a wide browser window.
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: ListView(
+              padding: EdgeInsets.fromLTRB(
+                24,
+                MediaQuery.sizeOf(context).height > 800 ? 96 : 48,
+                24,
+                24,
               ),
-              const SizedBox(height: 12),
-              Text(
-                'Demo mode: no server is connected yet, so you will see '
-                'sample groups. Nothing is saved.',
-                textAlign: TextAlign.center,
-                style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-              ),
-            ] else ...[
-              if (auth.appleAvailable)
-                FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: scheme.brightness == Brightness.dark
-                        ? Colors.white
-                        : Colors.black,
-                    foregroundColor: scheme.brightness == Brightness.dark
-                        ? Colors.black
-                        : Colors.white,
-                  ),
-                  onPressed: _busy ? null : () => _run(auth.signInWithApple),
-                  icon: const Icon(Icons.apple),
-                  label: const Text('Continue with Apple'),
+              children: [
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: SquaredLogo(),
                 ),
-              if (auth.googleAvailable) ...[
-                const SizedBox(height: 12),
-                OutlinedButton.icon(
-                  onPressed: _busy ? null : () => _run(auth.signInWithGoogle),
-                  icon: const _GoogleG(),
-                  label: const Text('Continue with Google'),
-                ),
-              ],
-              const SizedBox(height: 24),
-              Row(
-                children: [
-                  const Expanded(child: Divider()),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    child: Text('or', style: text.bodySmall),
-                  ),
-                  const Expanded(child: Divider()),
-                ],
-              ),
-              const SizedBox(height: 24),
-              if (_linkSent)
+                const SizedBox(height: 28),
+                Wordmark(style: text.displaySmall),
+                const SizedBox(height: 8),
                 Text(
-                  'Check your inbox. We sent a sign-in link to ${_email.text}.',
-                  style: text.bodyLarge,
-                )
-              else ...[
-                TextField(
-                  controller: _email,
-                  keyboardType: TextInputType.emailAddress,
-                  autofillHints: const [AutofillHints.email],
-                  decoration: const InputDecoration(hintText: 'Email address'),
+                  'Split costs with friends.\nFree, simple, no ads.',
+                  style: text.titleMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
                 ),
-                if (_usePassword) ...[
+                const SizedBox(height: 48),
+                if (auth.isDemo) ...[
+                  FilledButton(
+                    onPressed: () => (auth as DemoAuthService).enterDemo(),
+                    child: const Text('Try the demo'),
+                  ),
                   const SizedBox(height: 12),
-                  TextField(
-                    key: const Key('password'),
-                    controller: _password,
-                    obscureText: true,
-                    autofillHints: const [AutofillHints.password],
-                    decoration: const InputDecoration(hintText: 'Password'),
+                  Text(
+                    'Demo mode: no server is connected yet, so you will see '
+                    'sample groups. Nothing is saved.',
+                    textAlign: TextAlign.center,
+                    style: text.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
                   ),
+                ] else ...[
+                  if (auth.appleAvailable)
+                    FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: scheme.brightness == Brightness.dark
+                            ? Colors.white
+                            : Colors.black,
+                        foregroundColor: scheme.brightness == Brightness.dark
+                            ? Colors.black
+                            : Colors.white,
+                      ),
+                      onPressed: _busy
+                          ? null
+                          : () => _run(auth.signInWithApple),
+                      icon: const Icon(Icons.apple),
+                      label: const Text('Continue with Apple'),
+                    ),
+                  if (auth.googleAvailable) ...[
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                      onPressed: _busy
+                          ? null
+                          : () => _run(auth.signInWithGoogle),
+                      icon: const _GoogleG(),
+                      label: const Text('Continue with Google'),
+                    ),
+                  ],
+                  const SizedBox(height: 24),
+                  Row(
+                    children: [
+                      const Expanded(child: Divider()),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: Text('or', style: text.bodySmall),
+                      ),
+                      const Expanded(child: Divider()),
+                    ],
+                  ),
+                  const SizedBox(height: 24),
+                  if (_linkSent)
+                    Text(
+                      'Check your inbox. We sent a sign-in link to ${_email.text}.',
+                      style: text.bodyLarge,
+                    )
+                  else ...[
+                    TextField(
+                      controller: _email,
+                      keyboardType: TextInputType.emailAddress,
+                      autofillHints: const [AutofillHints.email],
+                      decoration: const InputDecoration(
+                        hintText: 'Email address',
+                      ),
+                    ),
+                    if (_usePassword) ...[
+                      const SizedBox(height: 12),
+                      TextField(
+                        key: const Key('password'),
+                        controller: _password,
+                        obscureText: true,
+                        autofillHints: const [AutofillHints.password],
+                        decoration: const InputDecoration(hintText: 'Password'),
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    OutlinedButton(
+                      onPressed: _busy
+                          ? null
+                          : _usePassword
+                          ? () => _run(
+                              () => auth.signInWithPassword(
+                                _email.text,
+                                _password.text,
+                              ),
+                            )
+                          : () => _run(() async {
+                              await auth.sendMagicLink(_email.text);
+                              setState(() => _linkSent = true);
+                            }),
+                      child: Text(
+                        _usePassword ? 'Sign in' : 'Email me a sign-in link',
+                      ),
+                    ),
+                    TextButton(
+                      key: const Key('toggle-password'),
+                      onPressed: _busy
+                          ? null
+                          : () => setState(() => _usePassword = !_usePassword),
+                      child: Text(
+                        _usePassword
+                            ? 'Email me a link instead'
+                            : 'Sign in with a password',
+                      ),
+                    ),
+                  ],
                 ],
-                const SizedBox(height: 12),
-                OutlinedButton(
-                  onPressed: _busy
-                      ? null
-                      : _usePassword
-                      ? () => _run(
-                          () => auth.signInWithPassword(
-                            _email.text,
-                            _password.text,
-                          ),
-                        )
-                      : () => _run(() async {
-                          await auth.sendMagicLink(_email.text);
-                          setState(() => _linkSent = true);
-                        }),
-                  child: Text(
-                    _usePassword ? 'Sign in' : 'Email me a sign-in link',
-                  ),
-                ),
-                TextButton(
-                  key: const Key('toggle-password'),
-                  onPressed: _busy
-                      ? null
-                      : () => setState(() => _usePassword = !_usePassword),
-                  child: Text(
-                    _usePassword
-                        ? 'Email me a link instead'
-                        : 'Sign in with a password',
-                  ),
-                ),
               ],
-            ],
-          ],
+            ),
+          ),
         ),
       ),
     );

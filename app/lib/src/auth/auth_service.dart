@@ -19,7 +19,9 @@ abstract class AuthService extends ChangeNotifier {
 
   /// Google sign-in is set up for iPhone. Android needs its own OAuth client
   /// (tied to the app's signing key) before the button can show there.
-  bool get googleAvailable => defaultTargetPlatform == TargetPlatform.iOS;
+  /// In a browser it uses Google's web sign-in through Supabase.
+  bool get googleAvailable =>
+      kIsWeb || defaultTargetPlatform == TargetPlatform.iOS;
 
   /// Email of the signed-in account, if known.
   String? get email => null;
@@ -90,11 +92,20 @@ class SupabaseAuthService extends AuthService {
   String? get email => _client.auth.currentUser?.email;
 
   bool get _isApplePlatform =>
-      defaultTargetPlatform == TargetPlatform.iOS ||
-      defaultTargetPlatform == TargetPlatform.macOS;
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.iOS ||
+          defaultTargetPlatform == TargetPlatform.macOS);
 
   @override
   Future<void> signInWithApple() async {
+    if (kIsWeb) {
+      // Browser: Apple's web page, coming back to this same page.
+      await _client.auth.signInWithOAuth(
+        OAuthProvider.apple,
+        redirectTo: AppConfig.redirectUrl,
+      );
+      return;
+    }
     if (!_isApplePlatform) {
       // Android: Apple's web flow via Supabase, returning through the deep link.
       await _client.auth.signInWithOAuth(
@@ -139,6 +150,13 @@ class SupabaseAuthService extends AuthService {
 
   @override
   Future<void> signInWithGoogle() async {
+    if (kIsWeb) {
+      await _client.auth.signInWithOAuth(
+        OAuthProvider.google,
+        redirectTo: AppConfig.redirectUrl,
+      );
+      return;
+    }
     final google = GoogleSignIn.instance;
     _googleReady ??= google.initialize(
       clientId: _isApplePlatform ? AppConfig.googleIosClientId : null,
@@ -167,7 +185,7 @@ class SupabaseAuthService extends AuthService {
   @override
   Future<void> sendMagicLink(String email) => _client.auth.signInWithOtp(
     email: email.trim(),
-    emailRedirectTo: AppConfig.authRedirectUrl,
+    emailRedirectTo: AppConfig.redirectUrl,
     // New accounts start with the currency of the phone's country.
     data: {
       'settle_currency': currencyForCountry(

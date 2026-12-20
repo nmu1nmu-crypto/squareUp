@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:add_2_calendar/add_2_calendar.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -25,7 +26,9 @@ class CalendarAdded extends ValueNotifier<Set<String>> {
   }
 
   /// Can the app still offer to add [e] to the calendar?
-  bool canAdd(ExpenseItem e) => e.booking != null && !value.contains(e.id);
+  /// Browsers have no calendar sheet, so never there.
+  bool canAdd(ExpenseItem e) =>
+      !kIsWeb && e.booking != null && !value.contains(e.id);
 
   Future<void> add(String expenseId) async {
     value = {...value, expenseId};
