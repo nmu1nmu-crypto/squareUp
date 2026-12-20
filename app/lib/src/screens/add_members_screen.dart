@@ -610,7 +610,7 @@ class _AddPersonScreenState extends State<AddPersonScreen> {
 }
 
 /// Sends invites. Tests swap [instance] so nothing waits on a real share
-/// sheet or Messages app.
+/// sheet, WhatsApp or Messages.
 class InviteSender {
   static InviteSender instance = InviteSender();
 
@@ -622,15 +622,67 @@ class InviteSender {
     return r.status != ShareResultStatus.dismissed;
   }
 
-  /// Opens Messages or Mail. True when the app opened.
+  /// Opens WhatsApp, Messages or Mail. True when the app opened.
   Future<bool> open(Uri uri) => launchUrl(uri);
 }
 
-/// After Next: who's about to be added. Send adds them all and opens the
-/// invite straight away (their own text or email for one person, one shared
-/// message with everyone's own link for several). Once it's sent we go back
-/// to the group; closing the share sheet without sending stays here, so they
-/// can send it again.
+/// Calling codes for local numbers ("07700 900123") in WhatsApp links,
+/// which need the full international number. Countries not listed fall
+/// back to Messages, which understands local numbers.
+const _callingCodes = {
+  'GB': '44',
+  'IE': '353',
+  'US': '1',
+  'CA': '1',
+  'AU': '61',
+  'NZ': '64',
+  'IN': '91',
+  'PK': '92',
+  'BD': '880',
+  'AE': '971',
+  'SA': '966',
+  'DE': '49',
+  'FR': '33',
+  'ES': '34',
+  'IT': '39',
+  'NL': '31',
+  'BE': '32',
+  'PT': '351',
+  'CH': '41',
+  'AT': '43',
+  'SE': '46',
+  'NO': '47',
+  'DK': '45',
+  'PL': '48',
+  'GR': '30',
+  'TR': '90',
+  'ZA': '27',
+  'NG': '234',
+  'KE': '254',
+  'SG': '65',
+  'MY': '60',
+  'HK': '852',
+  'PH': '63',
+};
+
+/// [phone] as international digits for WhatsApp (no +), or null if we
+/// can't be sure which country a local number is in.
+String? whatsAppNumber(String phone, String? country) {
+  var digits = phone.replaceAll(RegExp(r'[^0-9+]'), '');
+  if (digits.startsWith('+')) return digits.substring(1);
+  if (digits.startsWith('00')) return digits.substring(2);
+  final code = _callingCodes[country?.toUpperCase()];
+  if (code == null || digits.isEmpty) return null;
+  if (digits.startsWith('0')) digits = digits.substring(1);
+  return '$code$digits';
+}
+
+/// After Next: who's about to be added. Send adds them all, then invites
+/// them one at a time, each with only their own link, so nobody can take
+/// someone else's spot. Someone with a phone number gets a WhatsApp chat
+/// opened straight to them with the message ready (Messages if there's no
+/// WhatsApp); back in squareUp, the next person opens by itself. Done,
+/// back to the group. Closing the share sheet without sending stays here.
 class _InviteStep extends StatefulWidget {
   const _InviteStep({
     required this.groupName,
@@ -648,14 +700,45 @@ class _InviteStep extends StatefulWidget {
   State<_InviteStep> createState() => _InviteStepState();
 }
 
-class _InviteStepState extends State<_InviteStep> {
+class _InviteStepState extends State<_InviteStep> with WidgetsBindingObserver {
   bool _sending = false;
 
-  /// Everyone added so far with their own link. Set once they're in the
-  /// group, so sending again only reopens the invite.
+  /// Everyone added with their own link. Set once they're in the group, so
+  /// sending again only reopens the invites.
   List<(PersonToAdd, Uri)>? _added;
 
+  /// How many have been sent their invite so far.
+  int _done = 0;
+
+  /// WhatsApp, Messages or Mail is open for someone: when they come back to
+  /// squareUp, the next person's invite opens.
+  bool _awayInApp = false;
+  Rect? _origin;
+
   String get _groupName => widget.groupName;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _awayInApp) {
+      _awayInApp = false;
+      // A moment to land back on the page before the next one opens.
+      Future<void>.delayed(const Duration(milliseconds: 500), () {
+        if (mounted) _sendNext();
+      });
+    }
+  }
 
   void _toast(String text) => ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
@@ -665,12 +748,9 @@ class _InviteStepState extends State<_InviteStep> {
     final repo = AppScope.of(context).repository;
     final messenger = ScaffoldMessenger.of(context);
     final box = button.findRenderObject() as RenderBox?;
-    final origin = box == null
-        ? null
-        : box.localToGlobal(Offset.zero) & box.size;
+    _origin = box == null ? null : box.localToGlobal(Offset.zero) & box.size;
     setState(() => _sending = true);
-    var added = _added;
-    if (added == null) {
+    if (_added == null) {
       final List<(PersonToAdd, String)> ids;
       try {
         ids = await widget.addAll();
@@ -681,6 +761,7 @@ class _InviteStepState extends State<_InviteStep> {
         }
         return;
       }
+      final List<(PersonToAdd, Uri)> added;
       try {
         added = [
           for (final (p, id) in ids) (p, await repo.memberInviteLink(id)),
@@ -696,54 +777,77 @@ class _InviteStepState extends State<_InviteStep> {
       if (!mounted) return;
       setState(() => _added = added);
     }
-    var sent = false;
+    await _sendNext();
+  }
+
+  /// Invites the next person; back to the group once everyone has one.
+  Future<void> _sendNext() async {
+    final added = _added!;
+    if (_done >= added.length) {
+      if (mounted) context.pop();
+      return;
+    }
+    setState(() => _sending = true);
+    final (p, link) = added[_done];
+    _Sent how;
     try {
-      sent = await _invite(added, origin);
-    } catch (_) {}
+      how = await _invite(p, link);
+    } catch (_) {
+      how = _Sent.notSent;
+    }
     if (!mounted) return;
-    if (sent) {
-      context.pop();
-    } else {
-      setState(() => _sending = false);
+    switch (how) {
+      case _Sent.inApp:
+        // Counted as sent; the next one opens when they come back.
+        setState(() {
+          _done++;
+          _awayInApp = true;
+          _sending = false;
+        });
+      case _Sent.viaSheet:
+        setState(() => _done++);
+        await _sendNext();
+      case _Sent.notSent:
+        setState(() => _sending = false);
     }
   }
 
-  /// True once the invite went out (or an app opened to send it).
-  Future<bool> _invite(List<(PersonToAdd, Uri)> added, Rect? origin) async {
+  Future<_Sent> _invite(PersonToAdd p, Uri link) async {
     final sender = InviteSender.instance;
     final subject = 'Join $_groupName on squareUp';
-    if (added.length == 1) {
-      final (p, link) = added.single;
-      final message =
-          'Hi ${p.name}, join "$_groupName" on squareUp to see what you owe '
-          'and split costs with me: $link';
-      final c = p.contact;
-      if (c != null) {
-        final uri = p.isEmail
-            ? Uri(
-                scheme: 'mailto',
-                path: c,
-                query:
-                    'subject=${Uri.encodeComponent(subject)}'
-                    '&body=${Uri.encodeComponent(message)}',
-              )
-            : Uri.parse(
-                'sms:${c.replaceAll(RegExp(r'[^0-9+]'), '')}'
-                '?&body=${Uri.encodeComponent(message)}',
-              );
+    final message =
+        'Hi ${p.name}, join "$_groupName" on squareUp to see what you owe '
+        'and split costs with me: $link';
+    final c = p.contact;
+    if (c != null) {
+      final body = Uri.encodeComponent(message);
+      final List<Uri> tries;
+      if (p.isEmail) {
+        tries = [
+          Uri.parse(
+            'mailto:$c?subject=${Uri.encodeComponent(subject)}&body=$body',
+          ),
+        ];
+      } else {
+        final wa = whatsAppNumber(
+          c,
+          WidgetsBinding.instance.platformDispatcher.locale.countryCode,
+        );
+        tries = [
+          if (wa != null) Uri.parse('whatsapp://send?phone=$wa&text=$body'),
+          Uri.parse('sms:${c.replaceAll(RegExp(r'[^0-9+]'), '')}?&body=$body'),
+        ];
+      }
+      for (final uri in tries) {
         try {
-          if (await sender.open(uri)) return true;
+          if (await sender.open(uri)) return _Sent.inApp;
         } catch (_) {}
       }
-      return sender.share(message, subject, origin);
     }
-    final lines = [for (final (p, link) in added) '${p.name}: $link'];
-    return sender.share(
-      'Join "$_groupName" on squareUp to see what you owe and split costs '
-      'with me. Tap your own link:\n\n${lines.join('\n')}',
-      subject,
-      origin,
-    );
+    // No number or email (or nothing opened): pick where to send it.
+    return await sender.share(message, subject, _origin)
+        ? _Sent.viaSheet
+        : _Sent.notSent;
   }
 
   @override
@@ -753,6 +857,26 @@ class _InviteStepState extends State<_InviteStep> {
     final people = widget.people;
     final one = people.length == 1;
     final added = _added != null;
+    final next = _done < people.length ? people[_done] : null;
+    final String intro;
+    if (!added) {
+      intro = one
+          ? '${people.first.name} joins the group now, so you can add '
+                'expenses with them straight away. Their own link lets them '
+                'take over their spot with everything already split.'
+          : 'They join the group now, so you can add expenses with them '
+                'straight away. Each one gets their own message with their '
+                'own link, one after another.';
+    } else if (_done == 0) {
+      intro = one
+          ? '${people.first.name} is in the group. Send the invite whenever '
+                'you\'re ready.'
+          : 'They\'re in the group. Send the invites whenever you\'re ready.';
+    } else {
+      intro =
+          'Sent to ${people.take(_done).map((p) => p.name).join(', ')}. '
+          '${next == null ? '' : 'Next: ${next.name}.'}';
+    }
     return Scaffold(
       backgroundColor: sq.card,
       appBar: AppBar(
@@ -774,25 +898,12 @@ class _InviteStepState extends State<_InviteStep> {
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
         children: [
           Text(
-            added
-                ? (one
-                      ? '${people.first.name} is in the group. Send the '
-                            'invite whenever you\'re ready.'
-                      : 'They\'re in the group. Send the invites whenever '
-                            'you\'re ready.')
-                : one
-                ? '${people.first.name} joins the group now, so you can add '
-                      'expenses with them straight away. Their own link '
-                      'lets them take over their spot with everything '
-                      'already split.'
-                : 'They join the group now, so you can add expenses with '
-                      'them straight away. Each gets their own link to take '
-                      'over their spot with everything already split.',
+            intro,
             key: const Key('invites-intro'),
             style: text.bodyMedium?.copyWith(color: sq.mutedInk),
           ),
           const SizedBox(height: 12),
-          for (final p in people)
+          for (final (i, p) in people.indexed)
             ListTile(
               key: Key('invitee-${p.name}'),
               contentPadding: EdgeInsets.zero,
@@ -801,9 +912,14 @@ class _InviteStepState extends State<_InviteStep> {
                 radius: 22,
               ),
               title: Text(p.name, style: text.bodyLarge),
-              subtitle: Text(
-                one ? p.contact ?? 'Share their link' : 'In the group message',
-              ),
+              subtitle: Text(_how(p)),
+              trailing: i < _done
+                  ? Icon(
+                      Icons.check_circle_rounded,
+                      key: Key('invite-sent-${p.name}'),
+                      color: sq.green,
+                    )
+                  : null,
             ),
         ],
       ),
@@ -817,6 +933,8 @@ class _InviteStepState extends State<_InviteStep> {
               child: Text(
                 _sending && !added
                     ? 'Adding…'
+                    : _done > 0 && next != null
+                    ? 'Send to ${next.name}'
                     : one
                     ? 'Send Invite'
                     : 'Send Invites',
@@ -827,4 +945,24 @@ class _InviteStepState extends State<_InviteStep> {
       ),
     );
   }
+
+  /// How their invite will go, under their name.
+  String _how(PersonToAdd p) {
+    final c = p.contact;
+    if (c == null) return 'Pick a chat for their link';
+    if (p.isEmail) return 'Email to $c';
+    return 'WhatsApp or text to $c';
+  }
+}
+
+/// How one person's invite went.
+enum _Sent {
+  /// WhatsApp, Messages or Mail opened with it.
+  inApp,
+
+  /// Sent from the share sheet.
+  viaSheet,
+
+  /// The share sheet was closed without sending.
+  notSent,
 }

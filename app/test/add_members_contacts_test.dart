@@ -62,8 +62,15 @@ class FakeInviteSender extends InviteSender {
     return sent;
   }
 
+  /// Apps that "open": a link starting with one of these opens.
+  final apps = <String>[];
+  final opened = <Uri>[];
   @override
-  Future<bool> open(Uri uri) async => false;
+  Future<bool> open(Uri uri) async {
+    if (!apps.any((a) => uri.toString().startsWith(a))) return false;
+    opened.add(uri);
+    return true;
+  }
 }
 
 void main() {
@@ -100,7 +107,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // Their email came along for the invite.
-    expect(find.text('omar@example.com'), findsOneWidget);
+    expect(find.text('Email to omar@example.com'), findsOneWidget);
     await tester.tap(find.byKey(const Key('invites-send')));
     await tester.pumpAndSettle();
     final g = await repo.loadGroup(id);
@@ -130,6 +137,67 @@ void main() {
       scrollable: list,
     );
     expect(find.byKey(const Key('contacts-allow')), findsNothing);
+  });
+
+  test('WhatsApp numbers are international', () {
+    expect(whatsAppNumber('+44 7700 900123', 'US'), '447700900123');
+    expect(whatsAppNumber('0044 7700 900123', null), '447700900123');
+    expect(whatsAppNumber('07700 900123', 'GB'), '447700900123');
+    expect(whatsAppNumber('(415) 555-0100', 'US'), '14155550100');
+    expect(whatsAppNumber('07700 900123', 'XX'), isNull);
+  });
+
+  testWidgets('Send Invites goes one person at a time, each with only their '
+      'own link: WhatsApp straight to a number, the share sheet otherwise', (
+    tester,
+  ) async {
+    PhoneContacts.instance = FakeContacts(ContactsAccess.denied);
+    tester.platformDispatcher.localeTestValue = const Locale('en', 'GB');
+    addTearDown(tester.platformDispatcher.clearLocaleTestValue);
+    final sender = FakeInviteSender()..apps.add('whatsapp:');
+    InviteSender.instance = sender;
+    final repo = DemoRepository();
+    await _openAddMembers(tester, repo);
+    for (final (name, phone) in [('Sabu', '07700 900123'), ('Kim', null)]) {
+      await tester.tap(find.byKey(const Key('add-new-person')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('member-name')), name);
+      if (phone != null) {
+        await tester.enterText(find.byKey(const Key('member-contact')), phone);
+      }
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('member-add')));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(find.byKey(const Key('add-members-next')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('invites-send')));
+    await tester.pumpAndSettle();
+
+    // Sabu: WhatsApp opens straight to his number, with only his link.
+    expect(sender.opened, hasLength(1));
+    final wa = sender.opened.single;
+    expect(wa.scheme, 'whatsapp');
+    expect(wa.queryParameters['phone'], '447700900123');
+    expect(wa.queryParameters['text'], contains('Hi Sabu'));
+    expect(
+      RegExp('/join/').allMatches(wa.queryParameters['text']!),
+      hasLength(1),
+    );
+    expect(sender.shared, isEmpty);
+    expect(find.byKey(const Key('invite-sent-Sabu')), findsOneWidget);
+    expect(find.text('Send to Kim'), findsOneWidget);
+
+    // Back in squareUp: Kim's invite opens by itself, just her link.
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pumpAndSettle();
+    expect(sender.shared, hasLength(1));
+    expect(sender.shared.single, contains('Hi Kim'));
+    expect(RegExp('/join/').allMatches(sender.shared.single), hasLength(1));
+    // Everyone has theirs: back on the group.
+    expect(find.byKey(const Key('invites-send')), findsNothing);
   });
 
   testWidgets('closing the share sheet without sending stays on Send invite '

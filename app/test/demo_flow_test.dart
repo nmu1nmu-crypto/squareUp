@@ -221,7 +221,7 @@ void main() {
     expect(find.text('People to add'), findsOneWidget);
     await tester.tap(find.byKey(const Key('add-members-next')));
     await tester.pumpAndSettle();
-    expect(find.text('mia@example.com'), findsOneWidget);
+    expect(find.text('Email to mia@example.com'), findsOneWidget);
     await tester.tap(find.byKey(const Key('invites-send')));
     await tester.pumpAndSettle();
 
