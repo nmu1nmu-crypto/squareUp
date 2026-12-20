@@ -196,6 +196,12 @@ a:hover { color: var(--color-brand-hover); }
 }
 .nav ul a:hover { color: var(--color-on-deep); }
 .nav .button { min-height: 44px; }
+.on-deep .button.quiet { background: transparent; color: var(--color-on-deep); border-color: var(--color-mint); }
+.on-deep .button.quiet:hover { background: var(--color-deep-2); color: var(--color-on-deep); }
+.nav-actions { display: flex; gap: var(--space-2); align-items: center; }
+.web-app { margin-top: var(--space-3); }
+.web-app a { font-weight: 600; color: var(--color-mint); }
+.web-app a:hover { color: var(--color-on-deep); }
 
 .hero-grid {
   display: grid;

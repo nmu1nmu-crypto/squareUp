@@ -3,8 +3,8 @@
 // A small static server with no dependencies, made for Hostinger's Node.js
 // hosting (or any host that runs `npm start`). It serves the pages in
 // ../site (or ./public in a deploy bundle) with clean URLs, the group invite
-// page, the app-link files phones read, and /get, which sends a phone
-// straight to its app store.
+// page, the app-link files phones read, /get, which sends a phone
+// straight to its app store, and /app/, squareUp built for browsers.
 //
 // Settings, all optional, from environment variables:
 //   PORT                       port to listen on (default 3000)
@@ -25,6 +25,7 @@ import { readFile, stat } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createHash } from "node:crypto";
 import { gzipSync } from "node:zlib";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
@@ -50,8 +51,20 @@ const TYPES = {
   ".woff2": "font/woff2",
   ".txt": "text/plain; charset=utf-8",
   ".xml": "application/xml; charset=utf-8",
+  ".wasm": "application/wasm",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".otf": "font/otf",
+  ".ttf": "font/ttf",
 };
 const TEXT = new Set([".html", ".css", ".js", ".json", ".svg", ".txt", ".xml", ""]);
+// Worth compressing on the way out (text, plus the app's engine and fonts).
+const COMPRESS = new Set([...TEXT, ".mjs", ".wasm", ".otf", ".ttf"]);
+
+// The browser app lives in /app/ and has its own rules: no placeholders,
+// no clean-URL redirects, and every file re-checked (its names aren't
+// hashed, so a new deploy must show up straight away).
+const APP_DIR = join(root, "app");
+const inApp = (file) => file === APP_DIR || file.startsWith(APP_DIR + sep);
 
 // Placeholders the pages carry until they are published.
 function substitutions() {
@@ -76,14 +89,15 @@ async function load(file) {
   if (hit) return hit;
   let body = await readFile(file);
   const ext = extname(file);
-  if (TEXT.has(ext)) {
+  if (TEXT.has(ext) && !inApp(file)) {
     let text = body.toString("utf8");
     for (const [k, v] of Object.entries(SUBS)) text = text.split(k).join(v);
     body = Buffer.from(text);
   }
   const entry = {
     body,
-    gz: TEXT.has(ext) && body.length > 1024 ? gzipSync(body) : null,
+    gz: COMPRESS.has(ext) && body.length > 1024 ? gzipSync(body) : null,
+    etag: `"${createHash("sha1").update(body).digest("base64url").slice(0, 22)}"`,
     type: file.includes(`${sep}.well-known${sep}`) ? TYPES[".json"] : TYPES[ext] || "application/octet-stream",
     ext,
   };
@@ -152,13 +166,18 @@ export async function handle(req, res) {
     res.writeHead(301, { ...headers, Location: `https://${canonical}${url.pathname}${url.search}` });
     return res.end();
   }
+  if (url.pathname === "/app") {
+    res.writeHead(301, { ...headers, Location: "/app/" + url.search });
+    return res.end();
+  }
+  const isApp = url.pathname.startsWith("/app/");
   if (url.pathname === "/get") {
     res.writeHead(302, { ...headers, Location: storeFor(req.headers["user-agent"]), "Cache-Control": "no-store" });
     return res.end();
   }
   // /privacy.html and /privacy/ both become /privacy.
   const m = url.pathname.match(/^(.+?)(?:\.html|\/)$/);
-  if (m && m[1] !== "" && !url.pathname.startsWith("/join") && url.pathname !== "/index.html") {
+  if (m && m[1] !== "" && !isApp && !url.pathname.startsWith("/join") && url.pathname !== "/index.html") {
     const target = m[1] === "/index" ? "/" : m[1];
     if (await resolvePath(target)) {
       res.writeHead(301, { ...headers, Location: target + url.search });
@@ -186,15 +205,31 @@ export async function handle(req, res) {
 
   headers["Content-Type"] = entry.type;
   headers["Cache-Control"] =
-    entry.ext === ".html" || file.includes(`${sep}.well-known${sep}`)
+    entry.ext === ".html" || file.includes(`${sep}.well-known${sep}`) || inApp(file)
       ? "no-cache"
       : "public, max-age=604800";
-  if (entry.ext === ".html") {
+  headers["ETag"] = entry.etag;
+  if (inApp(file) && entry.ext === ".html") {
+    // Flutter needs inline styles, WebAssembly and blob: workers. The app
+    // talks only to Supabase and the free place search (photon.komoot.io).
+    headers["Content-Security-Policy"] =
+      "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; " +
+      "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co; " +
+      "font-src 'self' data:; connect-src 'self' blob: data: https://*.supabase.co wss://*.supabase.co " +
+      "https://photon.komoot.io; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'";
+    headers["X-Robots-Tag"] = "noindex";
+  } else if (entry.ext === ".html") {
     headers["Content-Security-Policy"] =
       "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self' 'unsafe-inline'; " +
       "connect-src 'self' https://*.supabase.co; font-src 'self'; frame-ancestors 'none'; base-uri 'self'";
   }
   if (url.pathname.startsWith("/join")) headers["X-Robots-Tag"] = "noindex";
+
+  if (status === 200 && req.headers["if-none-match"] === entry.etag) {
+    delete headers["Content-Type"];
+    res.writeHead(304, headers);
+    return res.end();
+  }
 
   let body = entry.body;
   if (entry.gz && /\bgzip\b/.test(req.headers["accept-encoding"] || "")) {

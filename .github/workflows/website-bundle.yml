@@ -1,7 +1,8 @@
 # Builds the squareUp365.com website for Hostinger's Node.js hosting.
 #
-# Takes site/ (the pages) and website/ (a small Node server with no
-# dependencies), fills in the support email and app-link IDs the same way as
+# Takes site/ (the pages), website/ (a small Node server with no
+# dependencies) and the squareUp app built for browsers (app/, served at
+# squareup365.com/app/), fills in the support email and app-link IDs the same way as
 # "Deploy website", and pushes the result to the branch `website-live`.
 # In Hostinger, deploy that branch with the framework "Other", root directory
 # "/", entry file server.js (or start command `npm start`). The same bundle is
@@ -12,7 +13,12 @@ name: Build squareUp365 website
 on:
   push:
     branches: [main]
-    paths: [site/**, website/**, .github/workflows/website-bundle.yml]
+    paths:
+      - site/**
+      - website/**
+      - app/**
+      - packages/**
+      - .github/workflows/website-bundle.yml
   workflow_dispatch:
 
 permissions:
@@ -35,6 +41,28 @@ jobs:
       - name: Test the server
         working-directory: website
         run: npm test
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Build the browser app
+        working-directory: app
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+          INVITE_HOST: ${{ vars.INVITE_HOST }}
+        run: |
+          if [ -z "$SUPABASE_URL" ]; then
+            echo "::warning::SUPABASE_URL is not set, so the browser app runs on sample data."
+          fi
+          flutter pub get
+          # Everything served from squareup365.com itself: no Google CDN.
+          flutter build web --release --no-web-resources-cdn --base-href /app/ \
+            --dart-define=SUPABASE_URL="$SUPABASE_URL" \
+            --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY" \
+            ${INVITE_HOST:+--dart-define=INVITE_HOST="$INVITE_HOST"}
 
       - name: Fill in the support email
         env:
@@ -63,6 +91,8 @@ jobs:
           cp website/server.js website/package.json website/README.md dist/
           cp -r site dist/public
           rm -f dist/public/fill-app-links.sh dist/public/_headers dist/public/_redirects
+          cp -r app/build/web dist/public/app
+          rm -f dist/public/app/*.map
           (cd dist && zip -qr ../squareup365-website.zip .)
 
       - uses: actions/upload-artifact@v4

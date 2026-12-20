@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 /// Build-time configuration, passed with --dart-define (or
 /// --dart-define-from-file=config/dev.json). Nothing secret lives here: the
 /// Supabase publishable key (sb_publishable_...) is designed to ship inside
@@ -46,6 +48,14 @@ class AppConfig {
     'AUTH_REDIRECT_URL',
     defaultValue: 'app.squared://login-callback',
   );
+
+  /// Where the browser version lives: squareup365.com/app/.
+  static const webAppPath = '/app/';
+
+  /// The sign-in return address for this build: the deep link on phones,
+  /// the browser app's own page on the web (so localhost works in testing).
+  static String get redirectUrl =>
+      kIsWeb ? '${Uri.base.origin}$webAppPath' : authRedirectUrl;
 
   /// Google sign-in OAuth clients (Google Cloud project "squareUp"). Client
   /// IDs are public by design; the Web client's secret lives only in Supabase.
