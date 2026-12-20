@@ -361,6 +361,12 @@ class SupabaseRepository extends SquaredRepository {
   }
 
   @override
+  Future<void> leaveGroup(String groupId) async {
+    await _db.rpc('leave_group', params: {'gid': groupId});
+    notifyListeners();
+  }
+
+  @override
   Future<void> unarchiveGroups(Iterable<String> groupIds) async {
     final ids = groupIds.toList();
     if (ids.isEmpty) return;
@@ -491,7 +497,7 @@ class SupabaseRepository extends SquaredRepository {
         .from('group_members')
         .select(
           'id, group_id, groups(id, name, kind, image_path, created_at, '
-          'start_date, end_date, description)',
+          'created_by, start_date, end_date, description)',
         )
         .eq('user_id', _uid)
         .isFilter('left_at', null),
@@ -555,6 +561,7 @@ class SupabaseRepository extends SquaredRepository {
           memberCount: memberCounts[r['group_id']] ?? 0,
           myMemberId: r['id'] as String,
           archived: archived.contains(r['group_id']),
+          createdByMe: (r['groups'] as Map)['created_by'] == _uid,
           startDate: _date((r['groups'] as Map)['start_date']),
           endDate: _date((r['groups'] as Map)['end_date']),
           notes: (r['groups'] as Map)['description'] as String?,
@@ -690,7 +697,7 @@ class SupabaseRepository extends SquaredRepository {
           .from('groups')
           .select(
             'id, name, kind, image_path, default_currency, created_at, '
-            'start_date, end_date, description',
+            'created_by, start_date, end_date, description',
           )
           .inFilter('id', ids),
       _db
@@ -875,6 +882,7 @@ class SupabaseRepository extends SquaredRepository {
         balances: balances,
         myMemberId: me?.id,
         archived: archived,
+        createdByMe: group['created_by'] == _uid,
         startDate: _date(group['start_date']),
         endDate: _date(group['end_date']),
         notes: group['description'] as String?,

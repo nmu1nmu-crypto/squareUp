@@ -183,6 +183,7 @@ class DemoRepository extends SquaredRepository {
         const Member(id: 'priya4', name: 'Priya', userId: 'priya'),
       ],
     );
+    party.createdByMe = false; // Priya made it.
     party.add(
       _id('e'),
       'Party food',
@@ -521,6 +522,14 @@ class DemoRepository extends SquaredRepository {
   }
 
   @override
+  Future<void> leaveGroup(String groupId) async {
+    // Gone from my account; in real use the others keep it.
+    _groups.remove(groupId);
+    _archived.remove(groupId);
+    notifyListeners();
+  }
+
+  @override
   Future<void> unarchiveGroups(Iterable<String> groupIds) async {
     _archived.removeAll(groupIds);
     notifyListeners();
@@ -801,6 +810,9 @@ class _DemoGroup {
   DateTime? startDate;
   DateTime? endDate;
   String? notes;
+
+  /// Someone else made it, so I can leave it but not delete it.
+  bool createdByMe = true;
   final expenses = <_DemoExpense>[];
   final payments = <PaymentItem>[];
 
@@ -862,6 +874,7 @@ class _DemoGroup {
     balances: balances(),
     myMemberId: meId,
     archived: archived,
+    createdByMe: createdByMe,
     startDate: startDate,
     endDate: endDate,
     notes: notes,

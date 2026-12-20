@@ -244,6 +244,54 @@ void main() {
     expect(find.byKey(const Key('no-archived-groups')), findsOneWidget);
   });
 
+  testWidgets("a group someone else made can be left, not deleted", (
+    tester,
+  ) async {
+    final repo = await start(tester);
+    await repo.clearSettledGroups(delete: false);
+
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('settled-groups')),
+      200,
+    );
+    await tester.ensureVisible(find.byKey(const Key('settled-groups')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settled-groups')));
+    await tester.pumpAndSettle();
+
+    Future<void> tapKey(String key) async {
+      final f = find.byKey(Key(key));
+      await tester.scrollUntilVisible(f, 200);
+      await tester.ensureVisible(f);
+      await tester.pumpAndSettle();
+      await tester.tap(f);
+      await tester.pumpAndSettle();
+    }
+
+    // Priya made Christmas Party: no bin, a Leave button instead.
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('archived-g-party')),
+      200,
+    );
+    expect(find.byKey(const Key('delete-g-party')), findsNothing);
+    expect(find.byKey(const Key('leave-g-party')), findsOneWidget);
+
+    await tapKey('leave-g-party');
+    expect(find.text('Leave Christmas Party?'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('confirm-cancel')));
+    await tester.pumpAndSettle();
+    expect((await repo.loadGroups()).any((g) => g.id == 'g-party'), isTrue);
+
+    await tapKey('leave-g-party');
+    await tester.tap(find.byKey(const Key('confirm-ok')));
+    await tester.pumpAndSettle();
+    expect((await repo.loadGroups()).any((g) => g.id == 'g-party'), isFalse);
+    expect(find.text('You left Christmas Party'), findsOneWidget);
+    expect(find.byKey(const Key('archived-g-party')), findsNothing);
+  });
+
   testWidgets("I'm square but others still owe: shows what's outstanding", (
     tester,
   ) async {

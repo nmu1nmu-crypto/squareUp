@@ -285,6 +285,11 @@ abstract class SquaredRepository extends ChangeNotifier {
   /// Archives several groups at once, with one reload instead of many.
   Future<void> archiveGroups(Iterable<String> groupIds);
 
+  /// Takes me out of a group someone else made. It disappears from my
+  /// account; everyone else keeps it, and my past expenses stay in it
+  /// under my name so its balances still add up.
+  Future<void> leaveGroup(String groupId);
+
   /// Brings several archived groups back, with one reload.
   Future<void> unarchiveGroups(Iterable<String> groupIds);
 
@@ -305,14 +310,14 @@ abstract class SquaredRepository extends ChangeNotifier {
   /// [delete], deletes them for good.
   ///
   /// A group is only deleted when nobody else on squareUp is in it (friends
-  /// added by name don't count) and I own it. Groups shared with other
+  /// added by name don't count) and I made it. Groups shared with other
   /// people are archived instead, so their history stays theirs.
   Future<SettledCleanup> clearSettledGroups({required bool delete}) async {
     final settled = await settledGroups(includeArchived: delete);
     final toArchive = <String>[];
     var deleted = 0;
     for (final g in settled) {
-      if (delete && g.onlyMe) {
+      if (delete && g.onlyMe && g.summary.createdByMe) {
         try {
           await deleteGroup(g.summary.id);
           deleted++;

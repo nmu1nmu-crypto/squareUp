@@ -201,7 +201,11 @@ class GroupSummary {
     this.notes,
     this.lastActivityAt,
     this._sport,
+    this.createdByMe = true,
   });
+
+  /// I made this group (so I own it). Others can only leave it.
+  final bool createdByMe;
 
   final Sport? _sport;
 
