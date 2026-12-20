@@ -222,6 +222,17 @@ class _AddMembersScreenState extends State<AddMembersScreen>
         groupId: widget.groupId,
         groupName: _groupName,
         added: added,
+        // Everyone shown is already in the group: back starts a fresh pick,
+        // and they no longer show in the lists.
+        onBack: () {
+          setState(() {
+            _added = null;
+            _picked.clear();
+            _saving = false;
+            _known = null;
+          });
+          _load();
+        },
       );
     }
     final text = Theme.of(context).textTheme;
@@ -407,12 +418,7 @@ class _AddMembersScreenState extends State<AddMembersScreen>
                 child: FilledButton(
                   key: const Key('add-members-next'),
                   onPressed: _saving ? null : _next,
-                  child: Text(
-                    _saving
-                        ? 'Adding…'
-                        : 'Add ${_picked.length} '
-                              '${_picked.length == 1 ? 'person' : 'people'}',
-                  ),
+                  child: Text(_saving ? 'Adding…' : 'Next'),
                 ),
               ),
             ),
@@ -610,11 +616,51 @@ class _InviteStep extends StatelessWidget {
     required this.groupId,
     required this.groupName,
     required this.added,
+    required this.onBack,
   });
 
   final String groupId;
   final String groupName;
   final List<(PersonToAdd, String)> added;
+  final VoidCallback onBack;
+
+  /// Everyone at once: one person goes by their own text, email or share;
+  /// several share one message with each person's own link (for a group
+  /// chat). Then back to the group.
+  Future<void> _sendAll(BuildContext context) async {
+    if (added.length == 1) {
+      final (p, id) = added.single;
+      await _send(context, p, id);
+    } else {
+      final repo = AppScope.of(context).repository;
+      final box = context.findRenderObject() as RenderBox?;
+      final lines = <String>[];
+      try {
+        for (final (p, id) in added) {
+          lines.add('${p.name}: ${await repo.memberInviteLink(id)}');
+        }
+      } catch (e) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Could not make the invite links: $e')),
+          );
+        }
+        return;
+      }
+      await SharePlus.instance.share(
+        ShareParams(
+          text:
+              'Join "$groupName" on squareUp to see what you owe and split '
+              'costs with me. Tap your own link:\n\n${lines.join('\n')}',
+          subject: 'Join $groupName on squareUp',
+          sharePositionOrigin: box == null
+              ? null
+              : box.localToGlobal(Offset.zero) & box.size,
+        ),
+      );
+    }
+    if (context.mounted) context.pop();
+  }
 
   Future<void> _send(BuildContext context, PersonToAdd p, String id) async {
     final repo = AppScope.of(context).repository;
@@ -670,8 +716,20 @@ class _InviteStep extends StatelessWidget {
       backgroundColor: sq.card,
       appBar: AppBar(
         backgroundColor: sq.card,
-        automaticallyImplyLeading: false,
-        title: const Text('Send invites'),
+        leading: IconButton(
+          key: const Key('invites-back'),
+          tooltip: 'Add more people',
+          icon: const Icon(Icons.arrow_back_rounded),
+          onPressed: onBack,
+        ),
+        title: Text(added.length == 1 ? 'Send invite' : 'Send invites'),
+        actions: [
+          TextButton(
+            key: const Key('invites-done'),
+            onPressed: () => context.pop(),
+            child: const Text('Later'),
+          ),
+        ],
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
@@ -727,10 +785,12 @@ class _InviteStep extends StatelessWidget {
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-          child: FilledButton(
-            key: const Key('invites-done'),
-            onPressed: () => context.pop(),
-            child: const Text('Done'),
+          child: Builder(
+            builder: (context) => FilledButton(
+              key: const Key('invites-send'),
+              onPressed: () => _sendAll(context),
+              child: Text(added.length == 1 ? 'Send Invite' : 'Send Invites'),
+            ),
           ),
         ),
       ),
