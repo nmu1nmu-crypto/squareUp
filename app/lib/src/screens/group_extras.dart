@@ -108,7 +108,7 @@ Future<void> showPeopleSheet(
                   onAddByName();
                 },
                 icon: const Icon(Icons.person_add_alt_1_rounded),
-                label: const Text('Add someone by name'),
+                label: const Text('Add members'),
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(4, 8, 4, 12),

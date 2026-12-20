@@ -259,7 +259,8 @@ abstract class SquaredRepository extends ChangeNotifier {
   Future<Uri> memberInviteLink(String memberId);
 
   /// Adds a friend by name (a placeholder until they join with an invite).
-  Future<void> addMember(String groupId, String name);
+  /// Returns their member id.
+  Future<String> addMember(String groupId, String name);
 
   /// Replaces the group's cover photo (JPEG bytes).
   Future<void> setGroupPhoto(String groupId, Uint8List photo);

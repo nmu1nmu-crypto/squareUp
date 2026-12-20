@@ -369,9 +369,11 @@ class DemoRepository extends SquaredRepository {
   }
 
   @override
-  Future<void> addMember(String groupId, String name) async {
-    _groups[groupId]!.members.add(Member(id: _id('m'), name: name));
+  Future<String> addMember(String groupId, String name) async {
+    final id = _id('m');
+    _groups[groupId]!.members.add(Member(id: id, name: name));
     notifyListeners();
+    return id;
   }
 
   @override

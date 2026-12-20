@@ -8,6 +8,7 @@ import 'package:squared/src/data/expense_icons.dart';
 import 'package:squared/src/data/group_guess.dart';
 import 'package:squared/src/data/models.dart';
 import 'package:squared/src/widgets/common.dart';
+import 'package:squared/src/screens/create_group_screen.dart';
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
@@ -95,8 +96,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('type-guessed')), findsOneWidget);
     expect(find.byKey(const Key('sport-chips')), findsNothing);
-    ChoiceChip chip(String key) =>
-        tester.widget<ChoiceChip>(find.byKey(Key(key)));
+    GroupTypeTile chip(String key) =>
+        tester.widget<GroupTypeTile>(find.byKey(Key(key)));
     expect(chip('type-sport').selected, isTrue);
     final cover = tester.widget<GroupCover>(find.byType(GroupCover).first);
     expect(cover.sport, Sport.football);
