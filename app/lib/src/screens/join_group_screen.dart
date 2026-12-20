@@ -35,7 +35,11 @@ class _JoinGroupScreenState extends State<JoinGroupScreen> {
     final repo = AppScope.of(context).repository;
     final preview = await repo.previewInvite(widget.token);
     if (preview == null) return (null, const <Member>[]);
-    return (preview, await repo.invitePlaceholders(widget.token));
+    // Without the list they can still join, just not take over a spot.
+    final names = await repo
+        .invitePlaceholders(widget.token)
+        .catchError((_) => const <Member>[]);
+    return (preview, names);
   }
 
   Future<void> _join({String? claim}) async {
