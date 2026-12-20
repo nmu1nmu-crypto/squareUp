@@ -1,0 +1,81 @@
+# Builds the squareUp365.com website for Hostinger's Node.js hosting.
+#
+# Takes site/ (the pages) and website/ (a small Node server with no
+# dependencies), fills in the support email and app-link IDs the same way as
+# "Deploy website", and pushes the result to the branch `website-live`.
+# In Hostinger, deploy that branch with the framework "Other", root directory
+# "/", entry file server.js (or start command `npm start`). The same bundle is
+# also attached to each run as squareup365-website.zip for a manual upload.
+# See website/README.md.
+name: Build squareUp365 website
+
+on:
+  push:
+    branches: [main]
+    paths: [site/**, website/**, .github/workflows/website-bundle.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: website-bundle
+  cancel-in-progress: true
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Test the server
+        working-directory: website
+        run: npm test
+
+      - name: Fill in the support email
+        env:
+          SUPPORT_EMAIL: ${{ vars.SUPPORT_EMAIL }}
+        run: |
+          if [ -z "$SUPPORT_EMAIL" ]; then
+            echo "::warning::SUPPORT_EMAIL is not set; set it here or as a Hostinger environment variable."
+          else
+            find site -name '*.html' -exec sed -i "s|{{SUPPORT_EMAIL}}|${SUPPORT_EMAIL}|g" {} +
+          fi
+
+      - name: Fill in the app link IDs and keys
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          PLAY_SIGNING_SHA256: ${{ vars.PLAY_SIGNING_SHA256 }}
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+          APP_STORE_URL: ${{ vars.APP_STORE_URL }}
+        run: bash site/fill-app-links.sh
+
+      - name: Assemble the bundle
+        run: |
+          mkdir -p dist
+          cp website/server.js website/package.json website/README.md dist/
+          cp -r site dist/public
+          rm -f dist/public/fill-app-links.sh dist/public/_headers dist/public/_redirects
+          (cd dist && zip -qr ../squareup365-website.zip .)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: squareup365-website
+          path: squareup365-website.zip
+
+      - name: Push to the website-live branch
+        run: |
+          cd dist
+          git init -q -b website-live
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -qm "squareUp365 website from ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" website-live
