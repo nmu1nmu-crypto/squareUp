@@ -259,7 +259,8 @@ class _GroupViewState extends State<_GroupView> {
               shown: shown,
               detail: detail,
               view: view,
-              menu: _menu(),
+              // A brand-new group has nothing to manage or settle yet.
+              menu: _isNew(detail) ? const SizedBox.shrink() : _menu(),
             ),
           ),
         ],
@@ -374,19 +375,20 @@ class _Header extends StatelessWidget {
                         context.canPop() ? context.pop() : context.go('/'),
                   ),
           ),
-          Positioned(
-            top: top + 8,
-            right: 16,
-            child: _MoreMenu(
-              group: g,
-              onAddMember: onAddMember,
-              onChangeCover: onChangeCover,
-              onDates: onDates,
-              onClearDates: onClearDates,
-              onSettleUp: onSettleUp,
-              onBalances: onBalances,
+          if (!_isNew(detail))
+            Positioned(
+              top: top + 8,
+              right: 16,
+              child: _MoreMenu(
+                group: g,
+                onAddMember: onAddMember,
+                onChangeCover: onChangeCover,
+                onDates: onDates,
+                onClearDates: onClearDates,
+                onSettleUp: onSettleUp,
+                onBalances: onBalances,
+              ),
             ),
-          ),
           Positioned(
             left: 20,
             right: 20,
@@ -440,12 +442,14 @@ class _Header extends StatelessWidget {
                     ],
                   ),
                 ),
-                const SizedBox(width: 8),
-                _BalanceBadge(
-                  g: g,
-                  total: total,
-                  othersOwe: view.transfers(detail).isNotEmpty,
-                ),
+                if (!_isNew(detail)) ...[
+                  const SizedBox(width: 8),
+                  _BalanceBadge(
+                    g: g,
+                    total: total,
+                    othersOwe: view.transfers(detail).isNotEmpty,
+                  ),
+                ],
               ],
             ),
           ),
@@ -473,13 +477,15 @@ class _Header extends StatelessWidget {
                   ],
                   // Jumps to the Settle up section. People are still one tap
                   // away on the avatars below.
-                  _HeaderChip(
-                    key: const Key('chip-settle'),
-                    icon: Icons.payments_rounded,
-                    label: 'Settle up',
-                    onTap: onSettleUp,
-                  ),
-                  const SizedBox(width: 8),
+                  if (!_isNew(detail)) ...[
+                    _HeaderChip(
+                      key: const Key('chip-settle'),
+                      icon: Icons.payments_rounded,
+                      label: 'Settle up',
+                      onTap: onSettleUp,
+                    ),
+                    const SizedBox(width: 8),
+                  ],
                   _HeaderChip(
                     key: const Key('chip-notes'),
                     icon: g.notes == null
@@ -588,6 +594,11 @@ class _HeaderChip extends StatelessWidget {
     );
   }
 }
+
+/// Just made: only me, and nothing spent or paid yet. The cover then hides
+/// the "..." menu, the balance pill and Settle up, which mean nothing yet.
+bool _isNew(GroupDetail d) =>
+    d.members.length < 2 && d.expenses.isEmpty && d.payments.isEmpty;
 
 /// The "..." menu on the cover and on the sticky bar.
 class _MoreMenu extends StatelessWidget {

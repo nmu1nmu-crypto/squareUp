@@ -92,6 +92,9 @@ void main() {
       await t.tap(find.byKey(const Key('create-group')));
       await t.pumpAndSettle();
       expect(find.byKey(const Key('only-you-card')), findsOneWidget);
+      // Nothing to settle or manage yet.
+      expect(find.byKey(const Key('chip-settle')), findsNothing);
+      expect(find.text('All settled up'), findsNothing);
       await _shot(t, '${mode.name}-2-only-you');
 
       await t.tap(find.byKey(const Key('only-you-add')));
@@ -126,6 +129,7 @@ void main() {
       await t.tap(find.byKey(const Key('invites-done')));
       await t.pumpAndSettle();
       expect(find.byKey(const Key('only-you-card')), findsNothing);
+      expect(find.byKey(const Key('chip-settle')), findsOneWidget);
       await _shot(t, '${mode.name}-7-group');
 
       expect(errors, isEmpty);

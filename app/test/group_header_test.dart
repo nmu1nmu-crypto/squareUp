@@ -116,11 +116,13 @@ void main() {
     tester,
   ) async {
     final repo = await start(tester);
-    await repo.createGroup(
+    final padel = await repo.createGroup(
       name: 'Tuesday Padel',
       kind: GroupKind.padel,
       currency: 'GBP',
     );
+    // A group with only me hides Settle up.
+    await repo.addMember(padel, 'Sam');
     await tester.tap(find.text('Groups').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Tuesday Padel'));
