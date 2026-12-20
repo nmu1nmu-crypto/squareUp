@@ -341,7 +341,7 @@ class _AddMembersScreenState extends State<AddMembersScreen>
           if (rest.isNotEmpty) ...[
             const SizedBox(height: 14),
             Text(
-              q.isEmpty ? 'From your groups' : 'Matches',
+              q.isEmpty ? 'Friends on squareUp' : 'Matches',
               style: text.titleSmall,
             ),
             for (final m in rest) row(m),
