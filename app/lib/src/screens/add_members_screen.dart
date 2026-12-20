@@ -591,9 +591,28 @@ class _AddPersonScreenState extends State<AddPersonScreen> {
   }
 }
 
+/// Sends invites. Tests swap [instance] so nothing waits on a real share
+/// sheet or Messages app.
+class InviteSender {
+  static InviteSender instance = InviteSender();
+
+  /// The system share sheet. False when it was closed without sending.
+  Future<bool> share(String text, String subject, Rect? origin) async {
+    final r = await SharePlus.instance.share(
+      ShareParams(text: text, subject: subject, sharePositionOrigin: origin),
+    );
+    return r.status != ShareResultStatus.dismissed;
+  }
+
+  /// Opens Messages or Mail. True when the app opened.
+  Future<bool> open(Uri uri) => launchUrl(uri);
+}
+
 /// After Next: who's about to be added. Send adds them all and opens the
 /// invite straight away (their own text or email for one person, one shared
-/// message with everyone's own link for several), then back to the group.
+/// message with everyone's own link for several). Once it's sent we go back
+/// to the group; closing the share sheet without sending stays here, so they
+/// can send it again.
 class _InviteStep extends StatefulWidget {
   const _InviteStep({
     required this.groupName,
@@ -614,6 +633,10 @@ class _InviteStep extends StatefulWidget {
 class _InviteStepState extends State<_InviteStep> {
   bool _sending = false;
 
+  /// Everyone added so far with their own link. Set once they're in the
+  /// group, so sending again only reopens the invite.
+  List<(PersonToAdd, Uri)>? _added;
+
   String get _groupName => widget.groupName;
 
   void _toast(String text) => ScaffoldMessenger.of(context)
@@ -628,84 +651,81 @@ class _InviteStepState extends State<_InviteStep> {
         ? null
         : box.localToGlobal(Offset.zero) & box.size;
     setState(() => _sending = true);
-    final List<(PersonToAdd, String)> added;
-    try {
-      added = await widget.addAll();
-    } catch (e) {
-      if (mounted) {
-        setState(() => _sending = false);
-        _toast('Could not add everyone: $e');
+    var added = _added;
+    if (added == null) {
+      final List<(PersonToAdd, String)> ids;
+      try {
+        ids = await widget.addAll();
+      } catch (e) {
+        if (mounted) {
+          setState(() => _sending = false);
+          _toast('Could not add everyone: $e');
+        }
+        return;
       }
-      return;
-    }
-    // They're in the group now, whatever happens with the invite. Back to
-    // the group first, then the invite opens over it, so finishing (or
-    // cancelling) it lands on the group.
-    try {
-      final links = [
-        for (final (_, id) in added) await repo.memberInviteLink(id),
-      ];
-      if (mounted) context.pop();
-      if (added.length == 1) {
-        unawaited(_send(added.single.$1, links.single, origin));
-      } else {
-        final lines = [
-          for (final (i, (p, _)) in added.indexed) '${p.name}: ${links[i]}',
+      try {
+        added = [
+          for (final (p, id) in ids) (p, await repo.memberInviteLink(id)),
         ];
-        unawaited(
-          SharePlus.instance
-              .share(
-                ShareParams(
-                  text:
-                      'Join "$_groupName" on squareUp to see what you owe and '
-                      'split costs with me. Tap your own link:\n\n'
-                      '${lines.join('\n')}',
-                  subject: 'Join $_groupName on squareUp',
-                  sharePositionOrigin: origin,
-                ),
-              )
-              .then((_) {}, onError: (_) {}),
+      } catch (e) {
+        // They're in the group; the links can be sent from People later.
+        if (mounted) context.pop();
+        messenger.showSnackBar(
+          SnackBar(content: Text('Added. Invite them later from People: $e')),
         );
+        return;
       }
-    } catch (e) {
-      if (mounted) context.pop();
-      messenger.showSnackBar(
-        SnackBar(content: Text('Added. Invite them later from People: $e')),
-      );
+      if (!mounted) return;
+      setState(() => _added = added);
+    }
+    var sent = false;
+    try {
+      sent = await _invite(added, origin);
+    } catch (_) {}
+    if (!mounted) return;
+    if (sent) {
+      context.pop();
+    } else {
+      setState(() => _sending = false);
     }
   }
 
-  Future<void> _send(PersonToAdd p, Uri link, Rect? origin) async {
-    final message =
-        'Hi ${p.name}, join "$_groupName" on squareUp to see what you owe '
-        'and split costs with me: $link';
-    final c = p.contact;
-    if (c != null) {
-      final uri = p.isEmail
-          ? Uri(
-              scheme: 'mailto',
-              path: c,
-              query:
-                  'subject=${Uri.encodeComponent('Join $_groupName on squareUp')}'
-                  '&body=${Uri.encodeComponent(message)}',
-            )
-          : Uri.parse(
-              'sms:${c.replaceAll(RegExp(r'[^0-9+]'), '')}'
-              '?&body=${Uri.encodeComponent(message)}',
-            );
-      try {
-        if (await launchUrl(uri)) return;
-      } catch (_) {}
+  /// True once the invite went out (or an app opened to send it).
+  Future<bool> _invite(List<(PersonToAdd, Uri)> added, Rect? origin) async {
+    final sender = InviteSender.instance;
+    final subject = 'Join $_groupName on squareUp';
+    if (added.length == 1) {
+      final (p, link) = added.single;
+      final message =
+          'Hi ${p.name}, join "$_groupName" on squareUp to see what you owe '
+          'and split costs with me: $link';
+      final c = p.contact;
+      if (c != null) {
+        final uri = p.isEmail
+            ? Uri(
+                scheme: 'mailto',
+                path: c,
+                query:
+                    'subject=${Uri.encodeComponent(subject)}'
+                    '&body=${Uri.encodeComponent(message)}',
+              )
+            : Uri.parse(
+                'sms:${c.replaceAll(RegExp(r'[^0-9+]'), '')}'
+                '?&body=${Uri.encodeComponent(message)}',
+              );
+        try {
+          if (await sender.open(uri)) return true;
+        } catch (_) {}
+      }
+      return sender.share(message, subject, origin);
     }
-    try {
-      await SharePlus.instance.share(
-        ShareParams(
-          text: message,
-          subject: 'Join $_groupName on squareUp',
-          sharePositionOrigin: origin,
-        ),
-      );
-    } catch (_) {}
+    final lines = [for (final (p, link) in added) '${p.name}: $link'];
+    return sender.share(
+      'Join "$_groupName" on squareUp to see what you owe and split costs '
+      'with me. Tap your own link:\n\n${lines.join('\n')}',
+      subject,
+      origin,
+    );
   }
 
   @override
@@ -714,15 +734,21 @@ class _InviteStepState extends State<_InviteStep> {
     final sq = context.sq;
     final people = widget.people;
     final one = people.length == 1;
+    final added = _added != null;
     return Scaffold(
       backgroundColor: sq.card,
       appBar: AppBar(
         backgroundColor: sq.card,
         leading: IconButton(
           key: const Key('invites-back'),
-          tooltip: 'Add more people',
+          // Once they're in the group, back goes to the group.
+          tooltip: added ? 'Back to the group' : 'Add more people',
           icon: const Icon(Icons.arrow_back_rounded),
-          onPressed: _sending ? null : widget.onBack,
+          onPressed: _sending
+              ? null
+              : added
+              ? () => context.pop()
+              : widget.onBack,
         ),
         title: Text(one ? 'Send invite' : 'Send invites'),
       ),
@@ -730,7 +756,13 @@ class _InviteStepState extends State<_InviteStep> {
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
         children: [
           Text(
-            one
+            added
+                ? (one
+                      ? '${people.first.name} is in the group. Send the '
+                            'invite whenever you\'re ready.'
+                      : 'They\'re in the group. Send the invites whenever '
+                            'you\'re ready.')
+                : one
                 ? '${people.first.name} joins the group now, so you can add '
                       'expenses with them straight away. Their own link '
                       'lets them take over their spot with everything '
@@ -738,6 +770,7 @@ class _InviteStepState extends State<_InviteStep> {
                 : 'They join the group now, so you can add expenses with '
                       'them straight away. Each gets their own link to take '
                       'over their spot with everything already split.',
+            key: const Key('invites-intro'),
             style: text.bodyMedium?.copyWith(color: sq.mutedInk),
           ),
           const SizedBox(height: 12),
@@ -764,7 +797,7 @@ class _InviteStepState extends State<_InviteStep> {
               key: const Key('invites-send'),
               onPressed: _sending ? null : () => _sendAll(button),
               child: Text(
-                _sending
+                _sending && !added
                     ? 'Adding…'
                     : one
                     ? 'Send Invite'
