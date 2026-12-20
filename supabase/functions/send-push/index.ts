@@ -7,7 +7,8 @@
 // {"activity_id": 123} and the shared secret in x-push-secret. It reads who
 // to tell from public.push_targets() and sends each iPhone a notification
 // straight through Apple (APNs, token auth), with the bell's unread count
-// as the app icon badge. Android phones are skipped until FCM is set up.
+// as the app icon badge, and each Android phone one through Firebase Cloud
+// Messaging (FCM HTTP v1). A platform whose secrets aren't set is skipped.
 //
 // Secrets (Supabase > Edge Functions > Secrets):
 //   PUSH_WEBHOOK_SECRET  optional; by default the Vault secret
@@ -17,6 +18,9 @@
 //   APNS_PRIVATE_KEY     contents of the AuthKey_XXXXXXXXXX.p8 file
 //   APNS_BUNDLE_ID       optional, defaults to app.squareup.split
 //   APNS_SANDBOX         optional, "true" for Xcode debug builds
+//   FCM_SERVICE_ACCOUNT_JSON  the whole service account key file from
+//                        Firebase > Project settings > Service accounts
+//                        (for Android phones)
 //   RESEND_API_KEY       optional, for emails (resend.com)
 //   EMAIL_FROM           optional, e.g. "squareUp <hello@your-domain>"
 // See supabase/README.md "Push notifications".
@@ -29,6 +33,7 @@ import {
   type SettleDetails,
   settlementNotice,
 } from "./notices.ts";
+import { apnsPayload, fcmMessage, type Push } from "./push.ts";
 
 type Target = {
   token: string;
@@ -74,26 +79,71 @@ Deno.serve(async (req) => {
   });
   if (error) return new Response(error.message, { status: 500 });
   const targets = (data ?? []) as Target[];
-  const ios = targets.filter((t) => t.platform === "ios");
-  if (ios.length === 0) return Response.json({ sent: 0 });
+  if (targets.length === 0) return Response.json({ sent: 0 });
 
-  const apns = await apnsClient();
-  if (!apns) {
-    return new Response("APNs secrets are not set", { status: 503 });
-  }
-
-  const results = await Promise.all(ios.map(async (t) => {
-    const res = await apns.send(t.token, payload(t));
-    if (res.gone) await db.rpc("forget_push_device", { p_token: t.token });
-    return res;
-  }));
-  const failed = results.filter((r) => !r.ok);
-  for (const f of failed) console.error("APNs refused:", f.status, f.reason);
+  const phones = await pushClients();
+  const results = await Promise.all(targets.map((t) =>
+    sendPush(db, phones, t, {
+      title: t.group_name,
+      body: message(t),
+      badge: t.badge,
+      groupId: t.group_id,
+      kind: t.kind,
+    })
+  ));
+  const sent = results.filter((r) => r === true).length;
+  const failed = results.filter((r) => r === false).length;
   return Response.json({
-    sent: results.length - failed.length,
-    failed: failed.length,
+    sent,
+    failed,
+    skipped: results.length - sent - failed,
   });
 });
+
+// ------------------------------------------------------------- phones
+
+type PushClients = {
+  apns: Awaited<ReturnType<typeof apnsClient>>;
+  fcm: Awaited<ReturnType<typeof fcmClient>>;
+};
+
+async function pushClients(): Promise<PushClients> {
+  const [apns, fcm] = await Promise.all([
+    apnsClient(),
+    fcmClient().catch((e) => {
+      console.error("FCM not usable:", e);
+      return null;
+    }),
+  ]);
+  return { apns, fcm };
+}
+
+/**
+ * Sends one notification to one phone. true = delivered to Apple/Google,
+ * false = refused, null = that platform isn't set up (skipped). Phones
+ * that are gone (app deleted) are forgotten.
+ */
+async function sendPush(
+  // deno-lint-ignore no-explicit-any
+  db: SupabaseClient<any>,
+  c: PushClients,
+  d: { token: string; platform: string },
+  p: Push,
+): Promise<boolean | null> {
+  let res: SendResult;
+  if (d.platform === "ios" && c.apns) {
+    res = await c.apns.send(d.token, apnsPayload(p));
+  } else if (d.platform === "android" && c.fcm) {
+    res = await c.fcm.send(d.token, p);
+  } else {
+    return null;
+  }
+  if (res.gone) await db.rpc("forget_push_device", { p_token: d.token });
+  if (!res.ok) {
+    console.error(d.platform, "push refused:", res.status, res.reason);
+  }
+  return res.ok;
+}
 
 // ------------------------------------------------- settle-ups and reminders
 
@@ -103,35 +153,46 @@ type Person = {
   wants_push: boolean;
   wants_email: boolean;
   badge: number;
-  ios_tokens: string[] | null;
 };
 
-/** Sends one notice to one person: phone (iPhones) and email. */
+type Device = { user_id: string; token: string; platform: string };
+
+/** Every phone (iPhone and Android) of these people. */
+async function devicesFor(
+  // deno-lint-ignore no-explicit-any
+  db: SupabaseClient<any>,
+  users: string[],
+): Promise<Device[]> {
+  if (users.length === 0) return [];
+  const { data, error } = await db.rpc("push_devices_for", {
+    p_users: users,
+  });
+  if (error) console.error("push_devices_for:", error.message);
+  return (data ?? []) as Device[];
+}
+
+/** Sends one notice to one person: their phones and email. */
 async function deliver(
   // deno-lint-ignore no-explicit-any
   db: SupabaseClient<any>,
-  apns: Awaited<ReturnType<typeof apnsClient>>,
+  phones: PushClients,
+  devices: Device[],
   p: Person,
   n: Notice,
   kind: string,
 ) {
   let pushed = 0;
   let emailed = false;
-  if (p.wants_push && apns) {
-    for (const token of p.ios_tokens ?? []) {
-      const res = await apns.send(token, {
-        aps: {
-          alert: { title: n.title, body: n.body },
-          badge: p.badge,
-          sound: "default",
-          "thread-id": n.groupId ?? kind,
-        },
-        group_id: n.groupId,
+  if (p.wants_push) {
+    for (const d of devices.filter((d) => d.user_id === p.user_id)) {
+      const ok = await sendPush(db, phones, d, {
+        title: n.title,
+        body: n.body,
+        badge: p.badge,
+        groupId: n.groupId ?? null,
         kind,
       });
-      if (res.gone) await db.rpc("forget_push_device", { p_token: token });
-      if (res.ok) pushed++;
-      else console.error("APNs refused:", res.status, res.reason);
+      if (ok) pushed++;
     }
   }
   if (p.wants_email && p.email) {
@@ -149,12 +210,14 @@ async function sendSettlement(db: SupabaseClient<any>, id: string) {
   const { data: people } = await db.rpc("settlement_targets", {
     p_settlement: id,
   });
-  const apns = await apnsClient();
+  const phones = await pushClients();
+  const list = (people ?? []) as Person[];
+  const devices = await devicesFor(db, list.map((p) => p.user_id));
   let pushed = 0;
   let emailed = 0;
-  for (const p of (people ?? []) as Person[]) {
+  for (const p of list) {
     const n = settlementNotice(s.details as SettleDetails, p.user_id);
-    const r = await deliver(db, apns, p, n, "settlement");
+    const r = await deliver(db, phones, devices, p, n, "settlement");
     pushed += r.pushed;
     if (r.emailed) emailed++;
   }
@@ -171,7 +234,11 @@ async function sendReminders(db: SupabaseClient<any>) {
   for (const d of (due ?? []) as { group_id: string; user_id: string }[]) {
     byGroup.set(d.group_id, [...(byGroup.get(d.group_id) ?? []), d.user_id]);
   }
-  const apns = await apnsClient();
+  const phones = await pushClients();
+  const devices = await devicesFor(
+    db,
+    [...new Set([...byGroup.values()].flat())],
+  );
   let pushed = 0;
   let emailed = 0;
   for (const [groupId, users] of byGroup) {
@@ -189,7 +256,6 @@ async function sendReminders(db: SupabaseClient<any>) {
         email: string | null;
         wants_email: boolean;
         badge: number;
-        ios_tokens: string[] | null;
       })[]).find((r) => r.user_id === userId);
       if (!g || !row) continue;
       const n = reminderNotice(
@@ -200,14 +266,20 @@ async function sendReminders(db: SupabaseClient<any>) {
         userId,
       );
       if (!n) continue;
-      const r = await deliver(db, apns, {
-        user_id: userId,
-        email: row.email,
-        wants_push: true,
-        wants_email: row.wants_email,
-        badge: row.badge,
-        ios_tokens: row.ios_tokens,
-      }, n, "settle_reminder");
+      const r = await deliver(
+        db,
+        phones,
+        devices,
+        {
+          user_id: userId,
+          email: row.email,
+          wants_push: true,
+          wants_email: row.wants_email,
+          badge: row.badge,
+        },
+        n,
+        "settle_reminder",
+      );
       pushed += r.pushed;
       if (r.emailed) emailed++;
     }
@@ -256,20 +328,6 @@ async function webhookSecret(db: SupabaseClient<any>) {
   const { data } = await db.rpc("push_webhook_secret") as { data: unknown };
   if (typeof data === "string" && data.length >= 16) cachedSecret = data;
   return cachedSecret;
-}
-
-/** The notification: group name as the title, "Sam added Balls (£12.50)". */
-export function payload(t: Target) {
-  return {
-    aps: {
-      alert: { title: t.group_name, body: message(t) },
-      badge: t.badge,
-      sound: "default",
-      "thread-id": t.group_id,
-    },
-    group_id: t.group_id,
-    kind: t.kind,
-  };
 }
 
 /** Same wording as AppNotification.message in the app. */
@@ -362,6 +420,95 @@ async function apnsClient() {
       return { ok: false, gone, status: res.status, reason };
     },
   };
+}
+
+/**
+ * Firebase Cloud Messaging, HTTP v1. Needs the secret
+ * FCM_SERVICE_ACCOUNT_JSON (the service account key file). Without it,
+ * Android phones are skipped.
+ */
+async function fcmClient() {
+  const raw = Deno.env.get("FCM_SERVICE_ACCOUNT_JSON");
+  if (!raw) return null;
+  const sa = JSON.parse(raw) as {
+    project_id: string;
+    client_email: string;
+    private_key: string;
+  };
+  const access = await googleAccessToken(sa.client_email, sa.private_key);
+  const url =
+    `https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`;
+  return {
+    async send(token: string, p: Push): Promise<SendResult> {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${access}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify(fcmMessage(token, p)),
+      });
+      if (res.ok) {
+        await res.body?.cancel();
+        return { ok: true, gone: false, status: res.status };
+      }
+      const err = (await res.json().catch(() => ({}))).error ?? {};
+      const codes = ((err.details ?? []) as { errorCode?: string }[])
+        .map((d) => d.errorCode);
+      // The app was uninstalled or the token was replaced.
+      const gone = res.status === 404 || codes.includes("UNREGISTERED");
+      return {
+        ok: false,
+        gone,
+        status: res.status,
+        reason: codes.find(Boolean) ?? err.status ?? err.message,
+      };
+    },
+  };
+}
+
+/** OAuth access token for a Google service account (RS256 JWT grant). */
+async function googleAccessToken(email: string, pem: string) {
+  const der = Uint8Array.from(
+    atob(pem.replace(/-----[^-]+-----/g, "").replace(/\s+/g, "")),
+    (c) => c.charCodeAt(0),
+  );
+  const key = await crypto.subtle.importKey(
+    "pkcs8",
+    der,
+    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const enc = (o: unknown) =>
+    b64url(new TextEncoder().encode(JSON.stringify(o)));
+  const now = Math.floor(Date.now() / 1000);
+  const unsigned = `${enc({ alg: "RS256", typ: "JWT" })}.${
+    enc({
+      iss: email,
+      scope: "https://www.googleapis.com/auth/firebase.messaging",
+      aud: "https://oauth2.googleapis.com/token",
+      iat: now,
+      exp: now + 3600,
+    })
+  }`;
+  const sig = await crypto.subtle.sign(
+    "RSASSA-PKCS1-v1_5",
+    key,
+    new TextEncoder().encode(unsigned),
+  );
+  const res = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      assertion: `${unsigned}.${b64url(new Uint8Array(sig))}`,
+    }),
+  });
+  if (!res.ok) {
+    throw new Error(`Google token refused: ${res.status} ${await res.text()}`);
+  }
+  return (await res.json()).access_token as string;
 }
 
 /** Provider token for APNs: an ES256 JWT signed with the .p8 key. */

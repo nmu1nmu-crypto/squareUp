@@ -1,8 +1,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Android 13+: asked once after sign-in, like on iPhone. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application
         android:label="squareUp"
-        android:name="${applicationName}"
+        android:name=".SquareUpApplication"
         android:icon="@mipmap/ic_launcher">
         <activity
             android:name=".MainActivity"
@@ -50,6 +52,29 @@
                 <data android:scheme="app.squared" android:host="open" />
             </intent-filter>
         </activity>
+        <!-- Push: what other members do in your groups (PushPlugin.kt). -->
+        <service
+            android:name=".SquareUpMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="activity" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_notification" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_color"
+            android:resource="@color/notification_green" />
+        <!-- Firebase project, filled in from google-services.json at build
+             time (see app/build.gradle.kts). Empty = no push on Android. -->
+        <meta-data android:name="squareup.firebase_app_id" android:value="${firebaseAppId}" />
+        <meta-data android:name="squareup.firebase_api_key" android:value="${firebaseApiKey}" />
+        <meta-data android:name="squareup.firebase_project_id" android:value="${firebaseProjectId}" />
+        <meta-data android:name="squareup.firebase_sender_id" android:value="id:${firebaseSenderId}" />
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

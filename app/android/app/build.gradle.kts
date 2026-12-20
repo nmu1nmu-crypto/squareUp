@@ -16,6 +16,36 @@ if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(FileInputStream(keystorePropertiesFile))
 }
 
+// Android push (Firebase Cloud Messaging). The Firebase config comes from
+// the google-services.json file Firebase gives you: CI passes its contents
+// in the GOOGLE_SERVICES_JSON variable; locally, drop the file next to this
+// one (it is git-ignored). Without it the app builds and runs as before,
+// just with no push on Android. We read the four values ourselves instead
+// of using the google-services Gradle plugin, so a missing file never
+// breaks the build.
+@Suppress("UNCHECKED_CAST")
+val firebaseConfig: Map<String, String> = run {
+    val text = System.getenv("GOOGLE_SERVICES_JSON")?.takeIf { it.isNotBlank() }
+        ?: file("google-services.json").takeIf { it.exists() }?.readText()
+        ?: return@run emptyMap()
+    val json = groovy.json.JsonSlurper().parseText(text) as Map<String, Any?>
+    val project = json["project_info"] as Map<String, Any?>
+    val clients = json["client"] as List<Map<String, Any?>>
+    val client = clients.firstOrNull {
+        val info = it["client_info"] as Map<String, Any?>
+        val android = info["android_client_info"] as Map<String, Any?>
+        android["package_name"] == "app.squareup.split"
+    } ?: error("google-services.json has no Android app app.squareup.split")
+    val info = client["client_info"] as Map<String, Any?>
+    val keys = client["api_key"] as List<Map<String, Any?>>
+    mapOf(
+        "firebaseAppId" to info["mobilesdk_app_id"].toString(),
+        "firebaseApiKey" to keys.first()["current_key"].toString(),
+        "firebaseProjectId" to project["project_id"].toString(),
+        "firebaseSenderId" to project["project_number"].toString(),
+    )
+}
+
 android {
     namespace = "app.squared.squared"
     compileSdk = flutter.compileSdkVersion
@@ -45,6 +75,9 @@ android {
             System.getenv("INVITE_HOST")
                 ?.takeIf { it.isNotBlank() && it != "squareup.pages.dev" }
                 ?: "squareup365.com"
+        for (k in listOf("firebaseAppId", "firebaseApiKey", "firebaseProjectId", "firebaseSenderId")) {
+            manifestPlaceholders[k] = firebaseConfig[k] ?: ""
+        }
     }
 
     signingConfigs {
@@ -77,4 +110,10 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    implementation(platform("com.google.firebase:firebase-bom:35.1.0"))
+    implementation("com.google.firebase:firebase-messaging")
+    implementation("androidx.core:core-ktx:1.13.1")
 }

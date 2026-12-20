@@ -1,6 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:squared/src/data/demo_repository.dart';
 import 'package:squared/src/data/models.dart';
@@ -160,6 +160,8 @@ void main() {
     tearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
     test('asks once, saves the phone, and opens a tapped group', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
       final calls = <String>[];
       messenger.setMockMethodCallHandler(channel, (call) async {
         calls.add(call.method);
@@ -196,6 +198,51 @@ void main() {
       calls.clear();
       await push.start();
       expect(calls, ['register']);
+    });
+
+    test('saves an Android phone as android', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        return switch (call.method) {
+          'status' => 'authorized',
+          _ => null,
+        };
+      });
+      final repo = DemoRepository();
+      final push = PushService(
+        repository: repo,
+        onOpen: (_) {},
+        channel: channel,
+        supported: true,
+      );
+      await push.start();
+      await messenger.handlePlatformMessage(
+        'squareup/push',
+        const StandardMethodCodec().encodeMethodCall(
+          const MethodCall('onToken', 'fcm-token-123'),
+        ),
+        (_) {},
+      );
+      expect(repo.pushTokens, {'fcm-token-123': 'android'});
+    });
+
+    test('leaves an Android build without Firebase alone', () async {
+      final calls = <String>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call.method);
+        return call.method == 'status' ? 'unavailable' : null;
+      });
+      final push = PushService(
+        repository: DemoRepository(),
+        onOpen: (_) {},
+        channel: channel,
+        supported: true,
+      );
+      await push.start();
+      expect(calls, ['status']);
+      await push.setBadge(2);
+      expect(calls, ['status']);
     });
 
     test('does nothing where push is not supported', () async {

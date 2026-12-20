@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- squareUp main green, for the notification icon. -->
+    <color name="notification_green">#065F46</color>
+</resources>
