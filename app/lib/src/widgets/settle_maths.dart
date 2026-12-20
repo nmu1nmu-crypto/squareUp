@@ -55,6 +55,9 @@ class SettleMathsCard extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final (direct, simple) = plans(group, view);
     final saved = direct.length - simple.length;
+    // When simplifying changes nothing, the bills and the payments are the
+    // same list, already shown below: show only where everyone stands.
+    final changed = simplifies(group, view);
 
     // Net per currency shown, then member: what the simplified payments move.
     final nets = <String, Map<String, int>>{};
@@ -127,19 +130,24 @@ class SettleMathsCard extends StatelessWidget {
                 style: text.bodySmall?.copyWith(color: sq.mutedInk),
               ),
             ),
-          label('From the bills', trailing: _count(direct.length)),
-          for (final p in direct)
-            _PaymentLine(
-              group: group,
-              payment: p,
-              struck: !kept.contains((p.transfer.from, p.transfer.to)),
-              muted: true,
-            ),
-          label('Simplified', trailing: _count(simple.length)),
-          for (final p in simple) _PaymentLine(group: group, payment: p),
+          if (changed) ...[
+            label('From the bills', trailing: _count(direct.length)),
+            for (final p in direct)
+              _PaymentLine(
+                group: group,
+                payment: p,
+                struck: !kept.contains((p.transfer.from, p.transfer.to)),
+                muted: true,
+              ),
+            label('Simplified', trailing: _count(simple.length)),
+            for (final p in simple) _PaymentLine(group: group, payment: p),
+          ],
           const SizedBox(height: 10),
           Text(
-            saved > 0
+            !changed
+                ? 'Nothing to rebalance: the payments below are straight '
+                      'from the bills, already the fewest.'
+                : saved > 0
                 ? 'Both ways leave everyone on zero. Simplifying just routes '
                       'the money through fewer people.'
                 : 'Same number of payments, just routed differently. '
@@ -210,7 +218,9 @@ class _SavedPill extends StatelessWidget {
           ],
           const SizedBox(width: 4),
           Text(
-            active ? 'payments' : 'payments, as is',
+            active
+                ? 'payments'
+                : (before == 1 ? 'payment, as is' : 'payments, as is'),
             style: text.labelMedium?.copyWith(
               color: active ? sq.greenDark : sq.mutedInk,
             ),

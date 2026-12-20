@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:material_ui/material_ui.dart' show ThemeMode;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:squared_core/squared_core.dart';
@@ -75,15 +76,15 @@ class LocalPrefs {
   static Future<void> setLastVenue(Venue v) async =>
       (await _prefs())?.setString(_venueKey, jsonEncode(v.toJson()));
 
-  static const _simplifyKey = 'simplify_debts';
+  /// Settle up always shows the fewest payments. Tests can turn this off to
+  /// check the person-to-person debts straight from the bills.
+  @visibleForTesting
+  static bool simplifyForTests = true;
 
-  /// Settle up shows the fewest payments (on) or each person-to-person debt
-  /// from the bills (off).
-  static Future<bool> simplifyDebts() async =>
-      (await _prefs())?.getBool(_simplifyKey) ?? true;
+  static Future<bool> simplifyDebts() async => simplifyForTests;
 
-  static Future<void> setSimplifyDebts(bool on) async =>
-      (await _prefs())?.setBool(_simplifyKey, on);
+  @visibleForTesting
+  static Future<void> setSimplifyDebts(bool on) async => simplifyForTests = on;
 
   static const _acrossKey = 'settle_across_groups';
 

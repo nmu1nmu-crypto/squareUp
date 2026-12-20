@@ -57,13 +57,6 @@ abstract class SquaredRepository extends ChangeNotifier {
   /// when the app comes back to the front.
   void refresh() => notifyListeners();
 
-  /// Settle up shows the fewest payments (on) or each person-to-person debt
-  /// (off). Kept on this phone.
-  Future<void> setSimplifyDebts(bool on) async {
-    await LocalPrefs.setSimplifyDebts(on);
-    notifyListeners();
-  }
-
   /// Forgets everything kept without telling anyone.
   @protected
   void clearKept() => _kept.clear();
