@@ -9,6 +9,7 @@ import 'data/repository.dart';
 import 'screens/account_screen.dart';
 import 'screens/activity_screen.dart';
 import 'screens/add_expense_screen.dart';
+import 'screens/add_members_screen.dart';
 import 'screens/booking_emails_screen.dart';
 import 'screens/edit_split_screen.dart';
 import 'screens/create_group_screen.dart';
@@ -233,6 +234,13 @@ class _SquaredAppState extends State<SquaredApp> with WidgetsBindingObserver {
                             builder: (_, state) => InviteLinkScreen(
                               groupId: state.pathParameters['id']!,
                               memberId: state.uri.queryParameters['member'],
+                            ),
+                          ),
+                          GoRoute(
+                            path: 'add-members',
+                            parentNavigatorKey: _rootKey,
+                            builder: (_, state) => AddMembersScreen(
+                              groupId: state.pathParameters['id']!,
                             ),
                           ),
                           GoRoute(

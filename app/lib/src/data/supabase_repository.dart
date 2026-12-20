@@ -116,12 +116,14 @@ class SupabaseRepository extends SquaredRepository {
   }
 
   @override
-  Future<void> addMember(String groupId, String name) async {
-    await _db.from('group_members').insert({
-      'group_id': groupId,
-      'display_name': name,
-    });
+  Future<String> addMember(String groupId, String name) async {
+    final row = await _db
+        .from('group_members')
+        .insert({'group_id': groupId, 'display_name': name})
+        .select('id')
+        .single();
     notifyListeners();
+    return row['id'] as String;
   }
 
   @override

@@ -138,8 +138,16 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('people-add-name')));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('add-new-person')));
+    await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('member-name')), 'Jo');
+    await tester.pump();
     await tester.tap(find.byKey(const Key('member-add')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('add-members-next')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('send-invite-Jo')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('invites-done')));
     await tester.pumpAndSettle();
     expect(find.text('J'), findsOneWidget); // Jo's avatar
 
@@ -167,18 +175,39 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('new-group')));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key('group-name')), 'Ski 2027');
-    expect(find.text('Add start and end dates'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.byKey(const Key('friend-name')),
-      200,
-      scrollable: _vertical,
-    );
-    await tester.enterText(find.byKey(const Key('friend-name')), 'Mia');
+    await tester.enterText(find.byKey(const Key('group-name')), 'Lisbon 2027');
+    await tester.pump();
+    // Trip is the default type, so trip dates are offered.
+    expect(find.text('Add trip dates'), findsOneWidget);
     await tester.tap(find.byKey(const Key('create-group')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Ski 2027'), findsOneWidget);
+    // Just me so far: the group page offers to add people.
+    expect(find.text('Lisbon 2027'), findsWidgets);
+    expect(find.byKey(const Key('only-you-card')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('only-you-add')));
+    await tester.pumpAndSettle();
+
+    // People from other groups are listed; pick one and add someone new.
+    expect(find.text('Recent'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('add-new-person')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('member-name')), 'Mia');
+    await tester.enterText(
+      find.byKey(const Key('member-contact')),
+      'mia@example.com',
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('member-add')));
+    await tester.pumpAndSettle();
+    expect(find.text('People to add'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('add-members-next')));
+    await tester.pumpAndSettle();
+    expect(find.text('Email'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('invites-done')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('only-you-card')), findsNothing);
     expect(find.text('M'), findsOneWidget); // Mia's avatar
     expect(find.text('All settled up'), findsOneWidget);
   });

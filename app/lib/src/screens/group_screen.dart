@@ -154,15 +154,7 @@ class _GroupViewState extends State<_GroupView> {
 
   GroupDetail get detail => widget.detail;
 
-  Future<void> _addMember() async {
-    final name = await showDialog<String>(
-      context: context,
-      builder: (_) => const _NameDialog(),
-    );
-    if (name == null || name.trim().isEmpty || !mounted) return;
-    await AppScope.of(context).repository
-        .addMember(detail.summary.id, name.trim());
-  }
+  void _addMember() => context.push('/groups/${detail.summary.id}/add-members');
 
   Future<void> _changeCover() async {
     final photo = await pickPhoto(context);
@@ -208,6 +200,12 @@ class _GroupViewState extends State<_GroupView> {
                 padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
                 sliver: SliverList.list(
                   children: [
+                    if (detail.members.length < 2)
+                      _OnlyYouCard(
+                        onAddMembers: _addMember,
+                        onShareLink: () =>
+                            context.push('/groups/${g.id}/invite'),
+                      ),
                     const SectionHeader('Expenses'),
                     const SizedBox(height: 12),
                     if (timeline.isEmpty)
@@ -1391,45 +1389,45 @@ class _PaymentCard extends StatelessWidget {
   }
 }
 
-class _NameDialog extends StatefulWidget {
-  const _NameDialog();
-
-  @override
-  State<_NameDialog> createState() => _NameDialogState();
-}
-
-class _NameDialogState extends State<_NameDialog> {
-  final _controller = TextEditingController();
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
+/// A new group with just me in it: add people, or share the invite link.
+class _OnlyYouCard extends StatelessWidget {
+  const _OnlyYouCard({required this.onAddMembers, required this.onShareLink});
+  final VoidCallback onAddMembers;
+  final VoidCallback onShareLink;
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Add someone'),
-      content: TextField(
-        key: const Key('member-name'),
-        controller: _controller,
-        autofocus: true,
-        textCapitalization: TextCapitalization.words,
-        decoration: const InputDecoration(hintText: 'Their name'),
-        onSubmitted: (v) => Navigator.pop(context, v),
+    final text = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8, bottom: 20),
+      child: SoftCard(
+        key: const Key('only-you-card'),
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              "You're the only one here!",
+              textAlign: TextAlign.center,
+              style: text.titleMedium,
+            ),
+            const SizedBox(height: 14),
+            FilledButton.icon(
+              key: const Key('only-you-add'),
+              onPressed: onAddMembers,
+              icon: const Icon(Icons.person_add_alt_1_rounded),
+              label: const Text('Add members'),
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              key: const Key('only-you-link'),
+              onPressed: onShareLink,
+              icon: const Icon(Icons.link_rounded),
+              label: const Text('Share a link'),
+            ),
+          ],
+        ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
-        ),
-        TextButton(
-          key: const Key('member-add'),
-          onPressed: () => Navigator.pop(context, _controller.text),
-          child: const Text('Add'),
-        ),
-      ],
     );
   }
 }

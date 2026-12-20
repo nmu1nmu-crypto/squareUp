@@ -10,7 +10,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/photo_picker.dart';
 import 'add_expense_screen.dart' show expenseCurrencies;
-import 'group_extras.dart' show dateRangeLabel, pickGroupDates;
+import 'group_extras.dart' show dateRangeLabel;
 
 class CreateGroupScreen extends StatefulWidget {
   const CreateGroupScreen({super.key});
@@ -21,8 +21,6 @@ class CreateGroupScreen extends StatefulWidget {
 
 class _CreateGroupScreenState extends State<CreateGroupScreen> {
   final _name = TextEditingController();
-  final _friend = TextEditingController();
-  final _friends = <String>[];
   static const _defaultKind = GroupKind.trip;
   GroupKind _kind = _defaultKind;
 
@@ -58,17 +56,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
   @override
   void dispose() {
     _name.dispose();
-    _friend.dispose();
     super.dispose();
-  }
-
-  void _addFriend() {
-    final n = _friend.text.trim();
-    if (n.isEmpty) return;
-    setState(() {
-      _friends.add(n);
-      _friend.clear();
-    });
   }
 
   void _nameChanged(String name) {
@@ -86,7 +74,6 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
 
   Future<void> _save() async {
     final repo = AppScope.of(context).repository;
-    _addFriend();
     setState(() => _saving = true);
     try {
       final id = await repo.createGroup(
@@ -95,12 +82,10 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
         sport: _kind == GroupKind.sport ? _sport : null,
         currency: _currency!,
         photo: _photo,
-        startDate: _start,
-        endDate: _end,
+        // Only trips have dates here; others can add them later.
+        startDate: _kind == GroupKind.trip ? _start : null,
+        endDate: _kind == GroupKind.trip ? _end : null,
       );
-      for (final f in _friends) {
-        await repo.addMember(id, f);
-      }
       if (mounted) {
         context.pop();
         context.go('/groups/$id');
@@ -115,99 +100,115 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
     }
   }
 
+  Future<void> _pickDate({required bool start}) async {
+    final now = DateTime.now();
+    final first = start
+        ? DateTime(now.year - 5)
+        : (_start ?? DateTime(now.year - 5));
+    final current = start ? _start : _end;
+    final initial = current ?? (start ? now : (_start ?? now));
+    final picked = await showDatePicker(
+      context: context,
+      firstDate: first,
+      lastDate: DateTime(now.year + 5),
+      initialDate: initial.isBefore(first) ? first : initial,
+      helpText: start ? 'Start date' : 'End date',
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      if (start) {
+        _start = picked;
+        if (_end != null && _end!.isBefore(picked)) _end = null;
+      } else {
+        _end = picked;
+      }
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final sq = context.sq;
     final named = _name.text.trim().isNotEmpty;
-    final ok = named && !_saving;
-    // The bottom bar sits behind the keyboard, so while typing the button
-    // moves to the end of the form, where it can be scrolled to as soon
-    // as there's a name. No need to press Enter first.
-    final keyboardUp = MediaQuery.viewInsetsOf(context).bottom > 0;
-    final createButton = FilledButton(
-      key: const Key('create-group'),
-      onPressed: ok ? _save : null,
-      child: Text(_saving ? 'Creating…' : 'Create Group'),
-    );
+    final ok = named && !_saving && _currency != null;
+    final isTrip = _kind == GroupKind.trip;
     return Scaffold(
-      backgroundColor: context.sq.card,
+      backgroundColor: sq.card,
       appBar: AppBar(
-        backgroundColor: context.sq.card,
+        backgroundColor: sq.card,
         leading: IconButton(
           icon: const Icon(Icons.close_rounded),
           onPressed: () => context.pop(),
         ),
-        title: const Text('New Group'),
+        title: const Text('Create a group'),
+        actions: [
+          // Up here it's never behind the keyboard.
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: _saving
+                ? const SizedBox(
+                    width: 40,
+                    height: 40,
+                    child: Padding(
+                      padding: EdgeInsets.all(10),
+                      child: CircularProgressIndicator(strokeWidth: 2.5),
+                    ),
+                  )
+                : IconButton.filled(
+                    key: const Key('create-group'),
+                    tooltip: 'Create group',
+                    onPressed: ok ? _save : null,
+                    style: IconButton.styleFrom(
+                      backgroundColor: sq.green,
+                      foregroundColor: Colors.white,
+                      disabledBackgroundColor: sq.canvas,
+                    ),
+                    icon: const Icon(Icons.check_rounded),
+                  ),
+          ),
+        ],
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
         children: [
-          GestureDetector(
-            onTap: () async {
-              final p = await pickPhoto(context);
-              if (p != null) setState(() => _photo = p);
-            },
-            child: SizedBox(
-              height: 170,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  // Crossfades as the type or sport changes, so the group
-                  // looks the way it will before it's made.
-                  AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 350),
-                    child: GroupCover(
-                      key: ValueKey(
-                        _photo ??
-                            (_kind == GroupKind.sport
-                                ? _sport.coverAsset
-                                : _kind.coverAsset),
-                      ),
-                      kind: _kind,
-                      sport: _kind == GroupKind.sport ? _sport : null,
-                      image: _photo == null ? null : MemoryImage(_photo!),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                  ),
-                  Positioned(
-                    right: 12,
-                    bottom: 12,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: context.sq.card,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.photo_camera_outlined, size: 18),
-                          const SizedBox(width: 6),
-                          Text(
-                            _photo == null ? 'Add cover photo' : 'Change photo',
-                            style: text.labelLarge,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              _CoverThumb(
+                kind: _kind,
+                sport: _kind == GroupKind.sport ? _sport : null,
+                photo: _photo,
+                onTap: () async {
+                  final p = await pickPhoto(context);
+                  if (p != null) setState(() => _photo = p);
+                },
               ),
-            ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _Label('Group name'),
+                    TextField(
+                      key: const Key('group-name'),
+                      controller: _name,
+                      autofocus: true,
+                      textCapitalization: TextCapitalization.words,
+                      textInputAction: TextInputAction.done,
+                      decoration: const InputDecoration(
+                        hintText: 'e.g. Greece 2027',
+                      ),
+                      onChanged: _nameChanged,
+                      onSubmitted: (_) {
+                        if (ok) _save();
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 20),
-          _Label('Group name'),
-          TextField(
-            key: const Key('group-name'),
-            controller: _name,
-            autofocus: true,
-            textCapitalization: TextCapitalization.words,
-            decoration: const InputDecoration(hintText: 'e.g. Greece 2027'),
-            onChanged: _nameChanged,
-          ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 26),
           Row(
             children: [
               _Label('Type'),
@@ -221,163 +222,294 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                       Icon(
                         Icons.auto_awesome_rounded,
                         size: 14,
-                        color: context.sq.green,
+                        color: sq.green,
                       ),
                       const SizedBox(width: 4),
                       Text(
                         'Picked from the name',
-                        style: text.bodySmall?.copyWith(
-                          color: context.sq.green,
-                        ),
+                        style: text.bodySmall?.copyWith(color: sq.green),
                       ),
                     ],
                   ),
                 ),
             ],
           ),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
+          GridView.count(
+            crossAxisCount: 3,
+            padding: EdgeInsets.zero,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: 10,
+            crossAxisSpacing: 10,
+            childAspectRatio: 1.25,
             children: [
               for (final k in GroupKind.pickable)
-                ChoiceChip(
+                GroupTypeTile(
                   key: Key('type-${k.name}'),
-                  showCheckmark: false,
-                  avatar: Icon(
-                    k.icon,
-                    size: 18,
-                    color: _kind == k ? Colors.white : context.sq.mutedInk,
-                  ),
-                  label: Text(k.label),
+                  kind: k,
                   selected: _kind == k,
-                  selectedColor: context.sq.green,
-                  backgroundColor: context.sq.canvas,
-                  labelStyle: TextStyle(
-                    color: _kind == k ? Colors.white : context.sq.ink,
-                    fontWeight: FontWeight.w600,
-                  ),
-                  onSelected: (_) => setState(() {
+                  onTap: () => setState(() {
                     _kind = k;
                     _typePicked = true;
                   }),
                 ),
             ],
           ),
-          const SizedBox(height: 18),
-          _Label('Dates (optional)'),
-          SwitchListTile(
-            key: const Key('group-has-dates'),
-            contentPadding: EdgeInsets.zero,
-            title: Text(
-              _start == null
-                  ? 'Add start and end dates'
-                  : dateRangeLabel(_start!, _end),
-            ),
-            subtitle: Text(
-              _start == null
-                  ? 'Handy for trips and holidays. Leave off for ongoing '
-                        'groups like house bills.'
-                  : 'Tap to change',
-            ),
-            value: _start != null,
-            activeThumbColor: context.sq.green,
-            onChanged: (on) async {
-              if (!on) {
-                setState(() => _start = _end = null);
-                return;
-              }
-              final picked = await pickGroupDates(context);
-              if (picked != null && mounted) {
-                setState(() {
-                  _start = picked.$1;
-                  _end = picked.$2;
-                });
-              }
-            },
-          ),
-          if (_start != null)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                onPressed: () async {
-                  final picked = await pickGroupDates(
-                    context,
-                    start: _start,
-                    end: _end,
-                  );
-                  if (picked != null && mounted) {
-                    setState(() {
-                      _start = picked.$1;
-                      _end = picked.$2;
-                    });
-                  }
-                },
-                icon: const Icon(Icons.edit_calendar_rounded),
-                label: const Text('Change dates'),
-              ),
-            ),
-          const SizedBox(height: 18),
-          _Label('Main currency'),
-          DropdownButtonFormField<String>(
-            initialValue: _currency,
-            key: ValueKey(_currency),
-            items: [
-              for (final c in {...expenseCurrencies, ?_currency})
-                DropdownMenuItem(value: c, child: Text(c)),
-            ],
-            onChanged: (c) => setState(() => _currency = c),
-          ),
-          const SizedBox(height: 18),
-          _Label('Who is in it?'),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              const Chip(label: Text('You')),
-              for (final f in _friends)
-                InputChip(
-                  label: Text(f),
-                  onDeleted: () => setState(() => _friends.remove(f)),
+          if (isTrip) ...[
+            const SizedBox(height: 22),
+            Row(
+              children: [
+                Expanded(
+                  child: Text('Add trip dates', style: text.titleMedium),
                 ),
+                Switch(
+                  key: const Key('group-has-dates'),
+                  value: _start != null,
+                  activeThumbColor: Colors.white,
+                  activeTrackColor: sq.green,
+                  onChanged: (on) => setState(() {
+                    if (on) {
+                      final now = DateTime.now();
+                      _start = DateTime(now.year, now.month, now.day);
+                    } else {
+                      _start = _end = null;
+                    }
+                  }),
+                ),
+              ],
+            ),
+            Text(
+              'We\'ll remind everyone to add expenses and settle up when the '
+              'trip ends.',
+              style: text.bodySmall?.copyWith(color: sq.mutedInk),
+            ),
+            if (_start != null) ...[
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: _DateField(
+                      key: const Key('trip-start'),
+                      label: 'Start',
+                      date: _start,
+                      onTap: () => _pickDate(start: true),
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: _DateField(
+                      key: const Key('trip-end'),
+                      label: 'End',
+                      date: _end,
+                      onTap: () => _pickDate(start: false),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ],
+          const SizedBox(height: 22),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Main currency', style: text.titleMedium),
+                    Text(
+                      'Expenses can still be in any currency.',
+                      style: text.bodySmall?.copyWith(color: sq.mutedInk),
+                    ),
+                  ],
+                ),
+              ),
+              DropdownButton<String>(
+                key: const Key('group-currency'),
+                value: _currency,
+                underline: const SizedBox(),
+                borderRadius: BorderRadius.circular(14),
+                items: [
+                  for (final c in {...expenseCurrencies, ?_currency})
+                    DropdownMenuItem(value: c, child: Text(c)),
+                ],
+                onChanged: (c) => setState(() => _currency = c),
+              ),
             ],
           ),
-          const SizedBox(height: 10),
-          TextField(
-            key: const Key('friend-name'),
-            controller: _friend,
-            textCapitalization: TextCapitalization.words,
-            decoration: InputDecoration(
-              hintText: "Add a friend's name",
-              suffixIcon: IconButton(
-                icon: const Icon(Icons.person_add_alt_1_rounded),
-                onPressed: _addFriend,
-              ),
-            ),
-            onSubmitted: (_) => _addFriend(),
+          const SizedBox(height: 18),
+          Text(
+            'You\'ll add people next, from your other groups or by name.',
+            style: text.bodySmall?.copyWith(color: sq.mutedInk),
           ),
-          Padding(
-            padding: const EdgeInsets.only(top: 6, left: 4),
-            child: Text(
-              'Friends can join later with an invite link and take over '
-              'their place.',
-              style: text.bodySmall?.copyWith(color: context.sq.mutedInk),
-            ),
-          ),
-          if (keyboardUp && named)
-            Padding(
-              padding: const EdgeInsets.only(top: 20),
-              child: createButton,
-            ),
         ],
       ),
-      bottomNavigationBar: keyboardUp
-          ? null
-          : SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-                child: createButton,
+    );
+  }
+}
+
+/// The group's picture beside its name: the photo they picked, else the
+/// cover its type (or the sport in its name) will get. Tap to pick a photo.
+class _CoverThumb extends StatelessWidget {
+  const _CoverThumb({
+    required this.kind,
+    required this.sport,
+    required this.photo,
+    required this.onTap,
+  });
+
+  final GroupKind kind;
+  final Sport? sport;
+  final Uint8List? photo;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final sq = context.sq;
+    return Semantics(
+      button: true,
+      label: photo == null ? 'Add cover photo' : 'Change cover photo',
+      child: GestureDetector(
+        key: const Key('group-photo'),
+        onTap: onTap,
+        child: SizedBox(
+          width: 84,
+          height: 84,
+          child: Stack(
+            clipBehavior: Clip.none,
+            fit: StackFit.expand,
+            children: [
+              // Crossfades as the type or sport changes, so the group
+              // looks the way it will before it's made.
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 350),
+                child: GroupCover(
+                  key: ValueKey(
+                    photo ?? (sport?.coverAsset ?? kind.coverAsset),
+                  ),
+                  kind: kind,
+                  sport: sport,
+                  image: photo == null ? null : MemoryImage(photo!),
+                  borderRadius: BorderRadius.circular(18),
+                ),
               ),
+              Positioned(
+                right: -6,
+                bottom: -6,
+                child: Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: sq.card,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: sq.line),
+                  ),
+                  child: Icon(
+                    Icons.photo_camera_outlined,
+                    size: 16,
+                    color: sq.ink,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One of the type tiles: a big icon over its name, filled green when picked.
+class GroupTypeTile extends StatelessWidget {
+  const GroupTypeTile({
+    super.key,
+    required this.kind,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final GroupKind kind;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final sq = context.sq;
+    final fg = selected ? Colors.white : sq.ink;
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: Material(
+        color: selected ? sq.green : sq.canvas,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: selected ? sq.green : sq.line),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(kind.icon, size: 28, color: fg),
+              const SizedBox(height: 6),
+              Text(
+                kind.label,
+                style: Theme.of(context).textTheme.labelLarge
+                    ?.copyWith(color: fg, fontWeight: FontWeight.w600),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// "Start  20 Dec 2026  📅" with a line under it, like a text field.
+class _DateField extends StatelessWidget {
+  const _DateField({
+    super.key,
+    required this.label,
+    required this.date,
+    required this.onTap,
+  });
+
+  final String label;
+  final DateTime? date;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final sq = context.sq;
+    final d = date;
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.only(bottom: 8, top: 2),
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: sq.line, width: 1.5)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: text.titleSmall),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    d == null ? 'Optional' : dateRangeLabel(d, null),
+                    style: text.bodyLarge?.copyWith(
+                      color: d == null ? sq.mutedInk : sq.ink,
+                    ),
+                  ),
+                ),
+                Icon(Icons.calendar_today_rounded, size: 20, color: sq.ink),
+              ],
             ),
+          ],
+        ),
+      ),
     );
   }
 }
