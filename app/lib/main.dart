@@ -11,6 +11,20 @@ import 'src/data/supabase_repository.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // In release builds a broken widget is drawn as a blank grey box, which
+  // can blank a whole screen. Say what went wrong instead, so a screenshot
+  // tells us what to fix.
+  ErrorWidget.builder = (details) => Material(
+    color: Colors.transparent,
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Text(
+        'Something went wrong showing this. Please send us a screenshot.\n\n'
+        '${details.exceptionAsString()}',
+        style: const TextStyle(color: Color(0xFFFF8A9B), fontSize: 13),
+      ),
+    ),
+  );
   final appearance = await Appearance.load();
 
   if (AppConfig.hasBackend) {
