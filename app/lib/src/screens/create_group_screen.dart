@@ -118,7 +118,17 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final ok = _name.text.trim().isNotEmpty && !_saving;
+    final named = _name.text.trim().isNotEmpty;
+    final ok = named && !_saving;
+    // The bottom bar sits behind the keyboard, so while typing the button
+    // moves to the end of the form, where it can be scrolled to as soon
+    // as there's a name. No need to press Enter first.
+    final keyboardUp = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final createButton = FilledButton(
+      key: const Key('create-group'),
+      onPressed: ok ? _save : null,
+      child: Text(_saving ? 'Creating…' : 'Create Group'),
+    );
     return Scaffold(
       backgroundColor: context.sq.card,
       appBar: AppBar(
@@ -353,18 +363,21 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
               style: text.bodySmall?.copyWith(color: context.sq.mutedInk),
             ),
           ),
+          if (keyboardUp && named)
+            Padding(
+              padding: const EdgeInsets.only(top: 20),
+              child: createButton,
+            ),
         ],
       ),
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-          child: FilledButton(
-            key: const Key('create-group'),
-            onPressed: ok ? _save : null,
-            child: Text(_saving ? 'Creating…' : 'Create Group'),
-          ),
-        ),
-      ),
+      bottomNavigationBar: keyboardUp
+          ? null
+          : SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                child: createButton,
+              ),
+            ),
     );
   }
 }
