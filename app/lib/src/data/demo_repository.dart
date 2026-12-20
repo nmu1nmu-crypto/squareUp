@@ -323,6 +323,10 @@ class DemoRepository extends SquaredRepository {
     return joinUri(t);
   }
 
+  @override
+  Future<Set<String>> invitedMemberIds(String groupId) async =>
+      _memberTokens.values.toSet();
+
   static final _rng = Random.secure();
   static String _token() {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
