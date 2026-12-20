@@ -75,6 +75,7 @@ Future<void> showPeopleSheet(
   required VoidCallback onAddByName,
 }) {
   final groupId = detail.summary.id;
+  final invited = AppScope.of(context).repository.invitedMemberIds(groupId);
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -123,9 +124,17 @@ Future<void> showPeopleSheet(
                   contentPadding: EdgeInsets.zero,
                   leading: MemberAvatar(m),
                   title: Text(m.isMe ? '${m.name} (you)' : m.name),
-                  subtitle: Text(
-                    m.isPlaceholder ? 'Not joined yet' : 'On squareUp',
-                  ),
+                  subtitle: m.isPlaceholder
+                      ? FutureBuilder<Set<String>>(
+                          future: invited,
+                          builder: (_, snap) => Text(
+                            (snap.data ?? const {}).contains(m.id)
+                                ? 'Invite sent · Not joined yet'
+                                : 'Not joined yet',
+                            key: Key('member-status-${m.id}'),
+                          ),
+                        )
+                      : const Text('On squareUp'),
                   trailing: m.isPlaceholder
                       ? TextButton(
                           key: Key('invite-${m.id}'),
@@ -135,7 +144,14 @@ Future<void> showPeopleSheet(
                               '/groups/$groupId/invite?member=${m.id}',
                             );
                           },
-                          child: const Text('Invite'),
+                          child: FutureBuilder<Set<String>>(
+                            future: invited,
+                            builder: (_, snap) => Text(
+                              (snap.data ?? const {}).contains(m.id)
+                                  ? 'Invite again'
+                                  : 'Invite',
+                            ),
+                          ),
                         )
                       : null,
                   onTap: () {

@@ -162,5 +162,11 @@ void main() {
     expect(find.byKey(const Key('invites-send')), findsNothing);
     final g = await repo.loadGroup(id);
     expect(g.members.where((m) => m.name == 'Dad'), hasLength(1));
+
+    // The People sheet says the invite went.
+    await tester.tap(find.byKey(const Key('add-member')));
+    await tester.pumpAndSettle();
+    expect(find.text('Invite sent · Not joined yet'), findsOneWidget);
+    expect(find.text('Invite again'), findsOneWidget);
   });
 }

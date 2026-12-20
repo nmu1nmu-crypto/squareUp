@@ -240,6 +240,21 @@ class SupabaseRepository extends SquaredRepository {
   }
 
   @override
+  Future<Set<String>> invitedMemberIds(String groupId) async {
+    try {
+      final rows = await _db
+          .from('invitations')
+          .select('member_id')
+          .eq('group_id', groupId)
+          .not('member_id', 'is', null)
+          .isFilter('revoked_at', null);
+      return {for (final r in rows) r['member_id'] as String};
+    } catch (_) {
+      return const {}; // Just a hint; leave it out if it can't load.
+    }
+  }
+
+  @override
   Future<BookingInbox> bookingInbox(
     String groupId, {
     bool renew = false,

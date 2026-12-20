@@ -251,6 +251,10 @@ abstract class SquaredRepository extends ChangeNotifier {
   /// their spot without being asked which one they are.
   Future<Uri> memberInviteLink(String memberId);
 
+  /// People added by name in this group who have been sent their own
+  /// invite link (by member id), so the app can say "Invite sent".
+  Future<Set<String>> invitedMemberIds(String groupId) async => const {};
+
   /// Adds a friend by name (a placeholder until they join with an invite).
   /// Returns their member id.
   Future<String> addMember(String groupId, String name);
