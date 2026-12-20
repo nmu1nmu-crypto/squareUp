@@ -207,8 +207,11 @@ export async function handle(req, res) {
   res.end(req.method === "HEAD" ? undefined : body);
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const port = Number(process.env.PORT) || 3000;
+// Start listening unless the tests imported this file. Hostinger starts the
+// app through its own loader (so process.argv[1] isn't this file) and may
+// pass PORT as a socket path rather than a number.
+if (!process.env.NODE_TEST_CONTEXT) {
+  const port = process.env.PORT || 3000;
   createServer((req, res) => {
     handle(req, res).catch((err) => {
       console.error(err);
