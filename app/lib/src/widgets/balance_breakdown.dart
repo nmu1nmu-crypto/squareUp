@@ -1,3 +1,5 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:squared_core/squared_core.dart';
 
@@ -17,6 +19,8 @@ Future<void> showBalanceBreakdown(
   required List<PendingPayment> payments,
 }) => showDialog<void>(
   context: context,
+  // Light dim, so the page shows through the frosted glass.
+  barrierColor: Colors.black.withValues(alpha: 0.35),
   builder: (_) =>
       BalanceBreakdown(owed: owed, total: total, payments: payments),
 );
@@ -48,7 +52,10 @@ class BalanceBreakdown extends StatelessWidget {
     final list = rows;
     final amountColor = owed ? owedColor(context) : oweColor(context);
     // Very faint grid lines.
-    final grid = context.sq.ink.withValues(alpha: 0.06);
+    final dark = context.sq.isDark;
+    final grid = dark
+        ? Colors.white.withValues(alpha: 0.08)
+        : context.sq.ink.withValues(alpha: 0.07);
     final head = text.labelMedium?.copyWith(
       color: context.sq.mutedInk,
       fontWeight: FontWeight.w600,
@@ -64,7 +71,11 @@ class BalanceBreakdown extends StatelessWidget {
 
     return Dialog(
       key: Key(owed ? 'breakdown-owed' : 'breakdown-owe'),
-      backgroundColor: context.sq.card,
+      // The glass draws its own translucent background.
+      backgroundColor: Colors.transparent,
+      surfaceTintColor: Colors.transparent,
+      shadowColor: Colors.transparent,
+      elevation: 0,
       insetPadding: EdgeInsets.symmetric(
         horizontal: screen.width * 0.1,
         vertical: screen.height * 0.1,
@@ -75,139 +86,246 @@ class BalanceBreakdown extends StatelessWidget {
           maxWidth: screen.width * 0.8,
           maxHeight: screen.height * 0.8,
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 8, 4),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          owed ? 'You are owed' : 'You owe',
-                          style: text.bodyMedium?.copyWith(
-                            color: context.sq.mutedInk,
-                          ),
-                        ),
-                        Text(
-                          total.abs().format(),
-                          style: text.headlineSmall?.copyWith(
-                            fontWeight: FontWeight.w800,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    key: const Key('breakdown-close'),
-                    tooltip: 'Close',
-                    icon: const Icon(Icons.close_rounded),
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                ],
-              ),
-            ),
-            if (list.isEmpty)
+        child: EmeraldGlass(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-                child: Text(
-                  owed
-                      ? 'Nobody owes you anything right now.'
-                      : "You don't owe anyone right now.",
-                  style: text.bodyMedium?.copyWith(color: context.sq.mutedInk),
-                ),
-              )
-            else
-              Flexible(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(14, 6, 14, 16),
-                  child: Table(
-                    key: const Key('breakdown-table'),
-                    border: TableBorder.all(
-                      color: grid,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    columnWidths: const {
-                      0: FlexColumnWidth(1.25),
-                      1: FlexColumnWidth(1),
-                      2: IntrinsicColumnWidth(),
-                    },
-                    defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-                    children: [
-                      TableRow(
-                        decoration: BoxDecoration(
-                          color: context.sq.ink.withValues(alpha: 0.025),
-                        ),
+                padding: const EdgeInsets.fromLTRB(20, 12, 8, 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          cell(
-                            Text(
-                              owed ? 'Who owes you' : 'You owe',
-                              style: head,
+                          Text(
+                            owed ? 'You are owed' : 'You owe',
+                            style: text.bodyMedium?.copyWith(
+                              color: context.sq.mutedInk,
                             ),
                           ),
-                          cell(Text('Group', style: head)),
-                          cell(Text('Amount', style: head), end: true),
+                          Text(
+                            total.abs().format(),
+                            style: text.headlineSmall?.copyWith(
+                              fontWeight: FontWeight.w800,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
                         ],
                       ),
-                      for (final p in list)
-                        TableRow(
-                          children: [
-                            cell(
-                              Row(
-                                children: [
-                                  MemberAvatar(
-                                    owed ? p.from : p.to,
-                                    radius: 12,
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Flexible(
-                                    child: Text(
-                                      (owed ? p.from : p.to).name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: text.bodyMedium?.copyWith(
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            cell(
-                              Text(
-                                p.group.summary.name,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: text.bodyMedium?.copyWith(
-                                  color: context.sq.mutedInk,
-                                ),
-                              ),
-                            ),
-                            cell(
-                              Text(
-                                p.amount.format(),
-                                style: text.bodyMedium?.copyWith(
-                                  color: amountColor,
-                                  fontWeight: FontWeight.w700,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
-                                ),
-                              ),
-                              end: true,
-                            ),
-                          ],
-                        ),
-                    ],
-                  ),
+                    ),
+                    IconButton(
+                      key: const Key('breakdown-close'),
+                      tooltip: 'Close',
+                      icon: const Icon(Icons.close_rounded),
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
+                  ],
                 ),
               ),
-          ],
+              if (list.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+                  child: Text(
+                    owed
+                        ? 'Nobody owes you anything right now.'
+                        : "You don't owe anyone right now.",
+                    style: text.bodyMedium?.copyWith(
+                      color: context.sq.mutedInk,
+                    ),
+                  ),
+                )
+              else
+                Flexible(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(14, 6, 14, 16),
+                    child: DecoratedBox(
+                      // Rows sit on a slightly deeper pane of the glass.
+                      decoration: BoxDecoration(
+                        color: dark
+                            ? Colors.black.withValues(alpha: 0.22)
+                            : Colors.white.withValues(alpha: 0.55),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Table(
+                        key: const Key('breakdown-table'),
+                        border: TableBorder.all(
+                          color: grid,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        columnWidths: const {
+                          0: FlexColumnWidth(1.25),
+                          1: FlexColumnWidth(1),
+                          2: IntrinsicColumnWidth(),
+                        },
+                        defaultVerticalAlignment:
+                            TableCellVerticalAlignment.middle,
+                        children: [
+                          TableRow(
+                            decoration: BoxDecoration(
+                              color: dark
+                                  ? Colors.white.withValues(alpha: 0.05)
+                                  : context.sq.green.withValues(alpha: 0.08),
+                            ),
+                            children: [
+                              cell(
+                                Text(
+                                  owed ? 'Who owes you' : 'You owe',
+                                  style: head,
+                                ),
+                              ),
+                              cell(Text('Group', style: head)),
+                              cell(Text('Amount', style: head), end: true),
+                            ],
+                          ),
+                          for (final p in list)
+                            TableRow(
+                              children: [
+                                cell(
+                                  Row(
+                                    children: [
+                                      MemberAvatar(
+                                        owed ? p.from : p.to,
+                                        radius: 12,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Flexible(
+                                        child: Text(
+                                          (owed ? p.from : p.to).name,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: text.bodyMedium?.copyWith(
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                cell(
+                                  Text(
+                                    p.group.summary.name,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: text.bodyMedium?.copyWith(
+                                      color: context.sq.mutedInk,
+                                    ),
+                                  ),
+                                ),
+                                cell(
+                                  Text(
+                                    p.amount.format(),
+                                    style: text.bodyMedium?.copyWith(
+                                      color: amountColor,
+                                      fontWeight: FontWeight.w700,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                  end: true,
+                                ),
+                              ],
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Translucent emerald frosted glass: the page behind is blurred and tinted
+/// deep green, with a soft glow at the top and a fine light edge.
+class EmeraldGlass extends StatelessWidget {
+  const EmeraldGlass({super.key, required this.child});
+
+  final Widget child;
+
+  static const radius = 22.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = context.sq.isDark;
+    final shape = BorderRadius.circular(radius);
+    return DecoratedBox(
+      key: const Key('emerald-glass'),
+      decoration: BoxDecoration(
+        borderRadius: shape,
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: dark ? 0.30 : 0.10),
+            blurRadius: 30,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: shape,
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: shape,
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: dark
+                    ? [
+                        const Color(0xFF1B4536).withValues(alpha: 0.78),
+                        const Color(0xFF13251F).withValues(alpha: 0.82),
+                        const Color(0xFF0E1B17).withValues(alpha: 0.86),
+                      ]
+                    : [
+                        const Color(0xFFE6F6EE).withValues(alpha: 0.82),
+                        const Color(0xFFF4FBF8).withValues(alpha: 0.80),
+                        const Color(0xFFDDF1E8).withValues(alpha: 0.84),
+                      ],
+              ),
+            ),
+            foregroundDecoration: BoxDecoration(
+              borderRadius: shape,
+              border: Border.all(
+                color: dark
+                    ? Colors.white.withValues(alpha: 0.12)
+                    : const Color(0xFF3F987C).withValues(alpha: 0.25),
+              ),
+            ),
+            child: Stack(
+              children: [
+                // Emerald glow near the top.
+                Positioned(
+                  top: -70,
+                  left: 40,
+                  child: IgnorePointer(
+                    child: Container(
+                      width: 200,
+                      height: 140,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: RadialGradient(
+                          colors: [
+                            const Color(0xFF34D399)
+                                .withValues(alpha: dark ? 0.30 : 0.22),
+                            const Color(0xFF34D399).withValues(alpha: 0),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                child,
+              ],
+            ),
+          ),
         ),
       ),
     );
