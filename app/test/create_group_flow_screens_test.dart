@@ -95,6 +95,16 @@ void main() {
       // Nothing to settle or manage yet.
       expect(find.byKey(const Key('chip-settle')), findsNothing);
       expect(find.text('All settled up'), findsNothing);
+      // The menu stays, without the money items.
+      await t.tap(find.byTooltip('More').first);
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('menu-invite')), findsOneWidget);
+      expect(find.byKey(const Key('menu-settle')), findsNothing);
+      expect(find.byKey(const Key('menu-balances')), findsNothing);
+      expect(find.byKey(const Key('menu-spending')), findsNothing);
+      await _shot(t, '${mode.name}-2b-new-group-menu');
+      await t.tapAt(const Offset(5, 5));
+      await t.pumpAndSettle();
       await _shot(t, '${mode.name}-2-only-you');
 
       await t.tap(find.byKey(const Key('only-you-add')));

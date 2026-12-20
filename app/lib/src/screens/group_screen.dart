@@ -260,7 +260,7 @@ class _GroupViewState extends State<_GroupView> {
               detail: detail,
               view: view,
               // A brand-new group has nothing to manage or settle yet.
-              menu: _isNew(detail) ? const SizedBox.shrink() : _menu(),
+              menu: _menu(),
             ),
           ),
         ],
@@ -270,6 +270,7 @@ class _GroupViewState extends State<_GroupView> {
 
   _MoreMenu _menu() => _MoreMenu(
     group: detail.summary,
+    isNew: _isNew(detail),
     onAddMember: _addMember,
     onChangeCover: _changeCover,
     onDates: _dates,
@@ -375,20 +376,20 @@ class _Header extends StatelessWidget {
                         context.canPop() ? context.pop() : context.go('/'),
                   ),
           ),
-          if (!_isNew(detail))
-            Positioned(
-              top: top + 8,
-              right: 16,
-              child: _MoreMenu(
-                group: g,
-                onAddMember: onAddMember,
-                onChangeCover: onChangeCover,
-                onDates: onDates,
-                onClearDates: onClearDates,
-                onSettleUp: onSettleUp,
-                onBalances: onBalances,
-              ),
+          Positioned(
+            top: top + 8,
+            right: 16,
+            child: _MoreMenu(
+              group: g,
+              isNew: _isNew(detail),
+              onAddMember: onAddMember,
+              onChangeCover: onChangeCover,
+              onDates: onDates,
+              onClearDates: onClearDates,
+              onSettleUp: onSettleUp,
+              onBalances: onBalances,
             ),
+          ),
           Positioned(
             left: 20,
             right: 20,
@@ -596,7 +597,7 @@ class _HeaderChip extends StatelessWidget {
 }
 
 /// Just made: only me, and nothing spent or paid yet. The cover then hides
-/// the "..." menu, the balance pill and Settle up, which mean nothing yet.
+/// the balance pill and Settle up, and the menu hides its money items.
 bool _isNew(GroupDetail d) =>
     d.members.length < 2 && d.expenses.isEmpty && d.payments.isEmpty;
 
@@ -604,6 +605,7 @@ bool _isNew(GroupDetail d) =>
 class _MoreMenu extends StatelessWidget {
   const _MoreMenu({
     required this.group,
+    required this.isNew,
     required this.onAddMember,
     required this.onChangeCover,
     required this.onDates,
@@ -612,6 +614,10 @@ class _MoreMenu extends StatelessWidget {
     required this.onBalances,
   });
   final GroupSummary group;
+
+  /// Only me and nothing spent: Settle up, Balances and Charts are hidden
+  /// until someone is added.
+  final bool isNew;
   final VoidCallback onAddMember;
   final VoidCallback onChangeCover;
   final VoidCallback onDates;
@@ -650,9 +656,11 @@ class _MoreMenu extends StatelessWidget {
       },
       itemBuilder: (_) => [
         item('invite', Icons.person_add_alt_1_rounded, 'Invite'),
-        item('settle', Icons.handshake_outlined, 'Settle up'),
-        item('balances', Icons.balance_rounded, 'Balances'),
-        item('spending', Icons.pie_chart_outline_rounded, 'Charts'),
+        if (!isNew) ...[
+          item('settle', Icons.handshake_outlined, 'Settle up'),
+          item('balances', Icons.balance_rounded, 'Balances'),
+          item('spending', Icons.pie_chart_outline_rounded, 'Charts'),
+        ],
         if (g.kind == GroupKind.padel)
           item('emails', Icons.forward_to_inbox_rounded, 'Booking emails'),
         const PopupMenuDivider(),
