@@ -155,9 +155,19 @@ class SupabaseRepository extends SquaredRepository {
         .single();
     final path = p['avatar_path'] as String?;
     final photos = await _images('avatars', [path]);
+    // Ask the server, not the saved sign-in: an email change confirmed by
+    // link (perhaps on another device) shows straight away.
+    var user = _db.auth.currentUser;
+    try {
+      user = (await _db.auth.getUser()).user ?? user;
+    } catch (_) {
+      // Offline: show what we have.
+    }
+    final pending = user?.newEmail;
     return MyProfile(
       name: p['display_name'] as String,
-      email: _db.auth.currentUser?.email,
+      email: user?.email,
+      pendingEmail: pending != null && pending.isNotEmpty ? pending : null,
       photo: photos[path],
       phone: p['phone'] as String?,
       timeZone: p['time_zone'] as String?,
@@ -191,6 +201,8 @@ class SupabaseRepository extends SquaredRepository {
       UserAttributes(email: email),
       emailRedirectTo: AppConfig.authRedirectUrl,
     );
+    // Show "waiting for confirmation" right away.
+    notifyListeners();
   }
 
   static String? _day(DateTime? d) => d == null

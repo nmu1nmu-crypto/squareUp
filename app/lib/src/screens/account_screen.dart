@@ -215,6 +215,10 @@ class _AccountBody extends StatelessWidget {
             _Field(
               label: 'Email address',
               value: me.email ?? 'Not set',
+              note: me.pendingEmail == null
+                  ? null
+                  : 'Changing to ${me.pendingEmail}: open the link we '
+                        'emailed to confirm.',
               editKey: const Key('edit-email'),
               onEdit: editEmail,
             ),
