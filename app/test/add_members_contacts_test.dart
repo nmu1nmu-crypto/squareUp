@@ -5,6 +5,7 @@ import 'package:squared/src/app.dart';
 import 'package:squared/src/auth/auth_service.dart';
 import 'package:squared/src/contacts/phone_contacts.dart';
 import 'package:squared/src/data/demo_repository.dart';
+import 'package:squared/src/screens/add_members_screen.dart';
 import 'package:squared/src/data/models.dart';
 
 class FakeContacts extends PhoneContacts {
@@ -51,8 +52,25 @@ Future<String> _openAddMembers(WidgetTester tester, DemoRepository repo) async {
   return id;
 }
 
+/// Invites "send" straight away, unless [sent] is false (sheet closed).
+class FakeInviteSender extends InviteSender {
+  bool sent = true;
+  final shared = <String>[];
+  @override
+  Future<bool> share(String text, String subject, Rect? origin) async {
+    shared.add(text);
+    return sent;
+  }
+
+  @override
+  Future<bool> open(Uri uri) async => false;
+}
+
 void main() {
-  setUp(() => SharedPreferences.setMockInitialValues({}));
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    InviteSender.instance = FakeInviteSender();
+  });
   tearDown(() => PhoneContacts.instance = PhoneContacts());
 
   testWidgets('phone contacts are listed after my groups, searchable, and '
@@ -112,5 +130,37 @@ void main() {
       scrollable: list,
     );
     expect(find.byKey(const Key('contacts-allow')), findsNothing);
+  });
+
+  testWidgets('closing the share sheet without sending stays on Send invite '
+      'and sending again does not add them twice', (tester) async {
+    PhoneContacts.instance = FakeContacts(ContactsAccess.denied);
+    final sender = FakeInviteSender()..sent = false;
+    InviteSender.instance = sender;
+    final repo = DemoRepository();
+    final id = await _openAddMembers(tester, repo);
+    await tester.tap(find.byKey(const Key('add-new-person')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('member-name')), 'Dad');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('member-add')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('add-members-next')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('invites-send')));
+    await tester.pumpAndSettle();
+    // Sheet closed: still here, Dad is in the group, Send works again.
+    expect(sender.shared, hasLength(1));
+    expect(find.text('Send Invite'), findsOneWidget);
+    expect(find.textContaining('Dad is in the group'), findsOneWidget);
+
+    sender.sent = true;
+    await tester.tap(find.byKey(const Key('invites-send')));
+    await tester.pumpAndSettle();
+    expect(sender.shared, hasLength(2));
+    expect(find.byKey(const Key('invites-send')), findsNothing);
+    final g = await repo.loadGroup(id);
+    expect(g.members.where((m) => m.name == 'Dad'), hasLength(1));
   });
 }

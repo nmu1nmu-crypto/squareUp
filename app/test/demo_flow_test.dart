@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:squared/src/app.dart';
 import 'package:squared/src/auth/auth_service.dart';
 import 'package:squared/src/data/demo_repository.dart';
+import 'package:squared/src/screens/add_members_screen.dart';
 
 /// The page's main up-down scroll view (the group screen also has sideways
 /// rows of chips and buttons).
@@ -13,9 +14,26 @@ final _vertical = find
     )
     .first;
 
+/// Invites "send" straight away, unless [sent] is false (sheet closed).
+class FakeInviteSender extends InviteSender {
+  bool sent = true;
+  final shared = <String>[];
+  @override
+  Future<bool> share(String text, String subject, Rect? origin) async {
+    shared.add(text);
+    return sent;
+  }
+
+  @override
+  Future<bool> open(Uri uri) async => false;
+}
+
 void main() {
   // The "Swipe right to pin" tip is already used, so all Home cards fit.
-  setUp(() => SharedPreferences.setMockInitialValues({'pin_used': true}));
+  setUp(() {
+    SharedPreferences.setMockInitialValues({'pin_used': true});
+    InviteSender.instance = FakeInviteSender();
+  });
 
   testWidgets('demo: sign in, see balances, settle up, add an expense', (
     tester,

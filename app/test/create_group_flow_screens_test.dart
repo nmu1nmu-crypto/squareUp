@@ -11,6 +11,7 @@ import 'package:squared/src/appearance.dart';
 import 'package:squared/src/auth/auth_service.dart';
 import 'package:squared/src/contacts/phone_contacts.dart';
 import 'package:squared/src/data/demo_repository.dart';
+import 'package:squared/src/screens/add_members_screen.dart';
 
 /// Walks the create group flow (create, "only one here", add members, add
 /// someone, send invites) on an iPhone, light and dark, and fails on any
@@ -62,8 +63,23 @@ class _Contacts extends PhoneContacts {
   ];
 }
 
+/// Invites "send" straight away, unless [sent] is false (sheet closed).
+class FakeInviteSender extends InviteSender {
+  bool sent = true;
+  final shared = <String>[];
+  @override
+  Future<bool> share(String text, String subject, Rect? origin) async {
+    shared.add(text);
+    return sent;
+  }
+
+  @override
+  Future<bool> open(Uri uri) async => false;
+}
+
 void main() {
   setUp(() {
+    InviteSender.instance = FakeInviteSender();
     SharedPreferences.setMockInitialValues({});
     PhoneContacts.instance = _Contacts();
   });
