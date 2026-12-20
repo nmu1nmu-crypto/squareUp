@@ -507,6 +507,7 @@ class MyProfile {
   const MyProfile({
     required this.name,
     this.email,
+    this.pendingEmail,
     this.photo,
     this.phone,
     this.timeZone,
@@ -514,6 +515,9 @@ class MyProfile {
   });
   final String name;
   final String? email;
+
+  /// A new address waiting for its confirmation link to be opened.
+  final String? pendingEmail;
   final ImageProvider? photo;
 
   /// International format, e.g. +447700900123. Not verified yet.

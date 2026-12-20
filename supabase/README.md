@@ -144,6 +144,14 @@ Function secrets `RESEND_API_KEY` and `EMAIL_FROM` (for example
 `squareUp <hello@your-domain>`). Without them pushes still go out and
 emails are skipped.
 
+Email changes (Account > Email): turn **off** Authentication > Providers >
+Email > "Secure email change", so only the new address has to confirm. People
+who signed in with Apple often can't read the old address (a private relay
+or an unused mailbox), and with it on the change never completes. Also set
+Authentication > SMTP to Resend (host `smtp.resend.com`, port 465, user
+`resend`, password = the Resend API key, sender `info@squareup365.com`) so
+confirmation links don't hit Supabase's built-in sender's few-an-hour limit.
+
 ## Booking emails
 
 Group menu → Booking emails gives each person a private address per group,
