@@ -17,20 +17,36 @@ class JoinGroupScreen extends StatefulWidget {
 }
 
 class _JoinGroupScreenState extends State<JoinGroupScreen> {
-  Future<InvitePreview?>? _preview;
+  Future<(InvitePreview?, List<Member>)>? _load;
   bool _joining = false;
+
+  /// Who they said they are: a placeholder's id, [_newPerson], or null
+  /// while they haven't picked yet.
+  String? _choice;
+  static const _newPerson = '';
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _preview ??= AppScope.of(context).repository.previewInvite(widget.token);
+    _load ??= _fetch();
   }
 
-  Future<void> _join() async {
+  Future<(InvitePreview?, List<Member>)> _fetch() async {
+    final repo = AppScope.of(context).repository;
+    final preview = await repo.previewInvite(widget.token);
+    if (preview == null) return (null, const <Member>[]);
+    // Without the list they can still join, just not take over a spot.
+    final names = await repo
+        .invitePlaceholders(widget.token)
+        .catchError((_) => const <Member>[]);
+    return (preview, names);
+  }
+
+  Future<void> _join({String? claim}) async {
     setState(() => _joining = true);
     try {
       final groupId = await AppScope.of(context).repository
-          .acceptInvite(widget.token);
+          .acceptInvite(widget.token, claimMemberId: claim);
       if (mounted) context.go('/groups/$groupId');
     } catch (e) {
       if (!mounted) return;
@@ -61,13 +77,20 @@ class _JoinGroupScreenState extends State<JoinGroupScreen> {
           onPressed: () => context.go('/'),
         ),
       ),
-      body: FutureBuilder<InvitePreview?>(
-        future: _preview,
+      body: FutureBuilder<(InvitePreview?, List<Member>)>(
+        future: _load,
         builder: (context, snap) {
           if (snap.connectionState != ConnectionState.done) {
             return const Center(child: CircularProgressIndicator());
           }
-          final p = snap.data;
+          final p = snap.data?.$1;
+          // A link made for one person already knows who they are. A group
+          // link asks, so they take over their spot instead of becoming a
+          // second copy of themselves.
+          final names = p?.placeholderName == null
+              ? snap.data?.$2 ?? const <Member>[]
+              : const <Member>[];
+          final picked = names.where((m) => m.id == _choice).firstOrNull;
           if (snap.hasError || p == null) {
             return _Message(
               title: snap.hasError
@@ -108,11 +131,53 @@ class _JoinGroupScreenState extends State<JoinGroupScreen> {
                   color: scheme.onSurfaceVariant,
                 ),
               ),
+              if (names.isNotEmpty) ...[
+                const SizedBox(height: 28),
+                Text('Which one is you?', style: text.titleMedium),
+                const SizedBox(height: 4),
+                Text(
+                  'Pick your name to take over your place, with everything '
+                  'already split.',
+                  style: text.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                RadioGroup<String>(
+                  groupValue: _choice,
+                  onChanged: (v) => setState(() => _choice = v),
+                  child: Column(
+                    children: [
+                      for (final m in names)
+                        RadioListTile<String>(
+                          key: Key('claim-${m.id}'),
+                          contentPadding: EdgeInsets.zero,
+                          value: m.id,
+                          title: Text("I'm ${m.name}"),
+                        ),
+                      const RadioListTile<String>(
+                        key: Key('claim-new'),
+                        contentPadding: EdgeInsets.zero,
+                        value: _newPerson,
+                        title: Text("I'm not on the list"),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               const SizedBox(height: 32),
               FilledButton(
                 key: const Key('join-group'),
-                onPressed: _joining ? null : _join,
-                child: Text(_joining ? 'Joining…' : 'Join group'),
+                onPressed: _joining || (names.isNotEmpty && _choice == null)
+                    ? null
+                    : () => _join(claim: picked?.id),
+                child: Text(
+                  _joining
+                      ? 'Joining…'
+                      : picked != null
+                      ? 'Join as ${picked.name}'
+                      : 'Join group',
+                ),
               ),
             ],
           );

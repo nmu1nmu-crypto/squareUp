@@ -295,14 +295,38 @@ class SupabaseRepository extends SquaredRepository {
   }
 
   @override
-  Future<String> acceptInvite(String token) async {
+  Future<List<Member>> invitePlaceholders(String token) async {
+    final rows = await _db.rpc(
+      'invite_placeholders',
+      params: {'invite_token': token},
+    ) as List;
+    return [
+      for (final r in rows.cast<Map<String, dynamic>>())
+        Member(id: r['member_id'] as String, name: r['display_name'] as String),
+    ];
+  }
+
+  @override
+  Future<String> acceptInvite(String token, {String? claimMemberId}) async {
     final preview = await previewInvite(token);
     if (preview == null) {
       throw StateError('This invite link is invalid or has expired');
     }
-    await _db.rpc('accept_invitation', params: {'invite_token': token});
+    await _db.rpc(
+      'accept_invitation',
+      params: {'invite_token': token, 'claim_member_id': ?claimMemberId},
+    );
     notifyListeners();
     return preview.groupId;
+  }
+
+  @override
+  Future<Uri> memberInviteLink(String memberId) async {
+    final token = await _db.rpc(
+      'member_invite_link',
+      params: {'p_member': memberId},
+    );
+    return joinUri(token as String);
   }
 
   @override

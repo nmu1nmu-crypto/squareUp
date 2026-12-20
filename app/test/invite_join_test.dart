@@ -62,6 +62,10 @@ void main() {
     expect(find.byKey(const Key('join-group-name')), findsOneWidget);
     expect(find.text('Greece Trip'), findsOneWidget);
 
+    // Greece Trip has Sarah, added by name: they say whether they're her.
+    await tester.tap(find.byKey(const Key('claim-new')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('join-group')));
     await tester.tap(find.byKey(const Key('join-group')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('join-group')), findsNothing);

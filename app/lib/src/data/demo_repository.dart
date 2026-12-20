@@ -262,6 +262,19 @@ class DemoRepository extends SquaredRepository {
 
   @override
   Future<InvitePreview?> previewInvite(String token) async {
+    final memberId = _memberTokens[token];
+    if (memberId != null) {
+      for (final MapEntry(key: groupId, value: g) in _groups.entries) {
+        final i = g.members.indexWhere((m) => m.id == memberId);
+        if (i < 0) continue;
+        return InvitePreview(
+          groupId: groupId,
+          groupName: g.summary(_archived.contains(groupId)).name,
+          memberCount: g.members.length,
+          placeholderName: g.members[i].name,
+        );
+      }
+    }
     for (final MapEntry(key: groupId, value: t) in _inviteTokens.entries) {
       if (t != token) continue;
       final g = _groups[groupId];
@@ -276,13 +289,37 @@ class DemoRepository extends SquaredRepository {
     return null;
   }
 
+  /// Per-person links: token -> member id.
+  final _memberTokens = <String, String>{};
+
   @override
-  Future<String> acceptInvite(String token) async {
+  Future<List<Member>> invitePlaceholders(String token) async {
+    final preview = await previewInvite(token);
+    if (preview == null) return const [];
+    final only = _memberTokens[token];
+    return [
+      for (final m in _groups[preview.groupId]!.members)
+        if (m.isPlaceholder && (only == null || m.id == only)) m,
+    ];
+  }
+
+  @override
+  Future<String> acceptInvite(String token, {String? claimMemberId}) async {
     final preview = await previewInvite(token);
     if (preview == null) {
       throw StateError('This invite link is invalid or has expired');
     }
     return preview.groupId; // In the demo you are in every group already.
+  }
+
+  @override
+  Future<Uri> memberInviteLink(String memberId) async {
+    for (final MapEntry(key: t, value: id) in _memberTokens.entries) {
+      if (id == memberId) return joinUri(t);
+    }
+    final t = _token();
+    _memberTokens[t] = memberId;
+    return joinUri(t);
   }
 
   static final _rng = Random.secure();

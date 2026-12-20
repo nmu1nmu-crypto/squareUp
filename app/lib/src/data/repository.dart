@@ -244,8 +244,19 @@ abstract class SquaredRepository extends ChangeNotifier {
   /// revoked or expired.
   Future<InvitePreview?> previewInvite(String token);
 
+  /// The friends added by name who haven't joined yet, that someone opening
+  /// this invite could be ("Which one is you?"). For a link made for one
+  /// person, just them.
+  Future<List<Member>> invitePlaceholders(String token);
+
   /// Joins the group behind the invite. Returns the group's id.
-  Future<String> acceptInvite(String token);
+  /// [claimMemberId] takes over that added-by-name person's spot, with
+  /// their expenses and balance; null joins as someone new.
+  Future<String> acceptInvite(String token, {String? claimMemberId});
+
+  /// A link just for one person added by name: whoever opens it takes over
+  /// their spot without being asked which one they are.
+  Future<Uri> memberInviteLink(String memberId);
 
   /// Adds a friend by name (a placeholder until they join with an invite).
   Future<void> addMember(String groupId, String name);
