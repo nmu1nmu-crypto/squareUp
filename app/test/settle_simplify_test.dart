@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:squared/src/data/local_prefs.dart';
 import 'package:squared/src/data/models.dart';
 import 'package:squared/src/screens/settle_up_screen.dart';
 import 'package:squared_core/squared_core.dart';
@@ -10,11 +11,13 @@ import 'free_features_test.dart' show start;
 
 /// Christmas Meal: I paid £100 (Sue and me) and £20 (Sue and me); Manoj
 /// paid £30 for three. Simplified, Sue pays me £50 and Manoj £20, so my £10
-/// to Manoj doesn't show. With Simplify payments off, it does.
+/// to Manoj doesn't show. Straight from the bills (tests only now), it does.
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  testWidgets('Simplify payments off shows what I owe Manoj', (tester) async {
+  testWidgets('simplified hides what I owe Manoj; the bills show it', (
+    tester,
+  ) async {
     SettleUpScreen.tabsFrom = 1;
     addTearDown(() => SettleUpScreen.tabsFrom = 6);
     final repo = await start(tester);
@@ -85,15 +88,15 @@ void main() {
     expect(find.text('£50.00 · Christmas Meal'), findsOneWidget);
     expect(find.text('You pay Manoj'), findsNothing);
 
-    await tester.tap(find.byKey(const Key('settle-simplify')));
+    // There's no switch any more: payments are always simplified.
+    expect(find.byKey(const Key('settle-simplify')), findsNothing);
+    await LocalPrefs.setSimplifyDebts(false);
+    addTearDown(() => LocalPrefs.setSimplifyDebts(true));
+    repo.refresh();
     await tester.pumpAndSettle();
     expect(find.text('£60.00 · Christmas Meal'), findsOneWidget);
     expect(find.text('You pay Manoj'), findsOneWidget);
     expect(find.text('£10.00 · Christmas Meal'), findsOneWidget);
-    final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getBool('simplify_debts'), isFalse);
-    // Nothing to explain once payments aren't simplified.
-    expect(find.byKey(const Key('settle-maths')), findsNothing);
 
     // "You owe" keeps just Manoj.
     await tester.tap(find.byKey(const Key('settle-tab-owe')));
@@ -113,7 +116,7 @@ void main() {
     expect(find.text("You don't owe anyone. Nice."), findsOneWidget);
   });
 
-  testWidgets('Nothing to simplify: no calculations, just a note', (
+  testWidgets('Nothing to simplify: calculations skip the repeated lists', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({'settle_show_calculations': true});
@@ -149,12 +152,15 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Simplify stays, but says there's nothing to do; no calculations card
-    // repeating the one payment below.
-    expect(find.byKey(const Key('settle-simplify')), findsOneWidget);
-    expect(find.textContaining('Nothing to simplify here'), findsOneWidget);
-    expect(find.byKey(const Key('settle-maths')), findsNothing);
-    expect(find.byKey(Key('settle-maths-$id')), findsNothing);
+    // No Simplify switch. Show calculations stays, but the card only shows
+    // where everyone stands: the bills would repeat the payment below.
+    expect(find.byKey(const Key('settle-simplify')), findsNothing);
+    expect(find.byKey(const Key('settle-maths')), findsOneWidget);
+    expect(find.byKey(Key('settle-maths-$id')), findsOneWidget);
+    expect(find.text('Where everyone stands'.toUpperCase()), findsOneWidget);
+    expect(find.text('From the bills'.toUpperCase()), findsNothing);
+    expect(find.text('Simplified'.toUpperCase()), findsNothing);
+    expect(find.textContaining('Nothing to rebalance'), findsOneWidget);
     expect(find.text('Sue pays You'), findsOneWidget);
   });
 }

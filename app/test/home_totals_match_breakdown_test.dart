@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:squared/src/data/local_prefs.dart';
 import 'package:squared/src/data/models.dart';
 import 'package:squared/src/data/repository.dart';
 import 'package:squared/src/screens/home_screen.dart';
@@ -12,9 +13,11 @@ import 'free_features_test.dart' show start;
 /// owed) while its window listed the £10 to Manoj, so the card said £0.00.
 /// Each card must add up to the rows its window lists.
 void main() {
-  setUp(
-    () => SharedPreferences.setMockInitialValues({'simplify_debts': false}),
-  );
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    LocalPrefs.setSimplifyDebts(false);
+  });
+  tearDown(() => LocalPrefs.setSimplifyDebts(true));
 
   testWidgets('Home cards add up to their breakdown rows', (tester) async {
     final repo = await start(tester);

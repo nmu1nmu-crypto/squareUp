@@ -125,7 +125,6 @@ class _SettleUpScreenState extends State<SettleUpScreen> {
               builder: (context, snap) {
                 if (!snap.hasData) return LoadingOrError(snap);
                 final (all, view) = snap.data!;
-                final simplify = view.simplify;
                 if (all.isEmpty) {
                   return Center(
                     child: Text(
@@ -201,36 +200,17 @@ class _SettleUpScreenState extends State<SettleUpScreen> {
                       ),
                 ];
 
-                // Groups in view, and the ones where simplifying changes
-                // the payments. The rest have nothing to simplify, so their
-                // calculations would only repeat the rows below.
-                final inView = <String, GroupDetail>{
-                  for (final p in inGroup) p.group.summary.id: p.group,
-                };
-                final changed = <String, GroupDetail>{
-                  for (final e in inView.entries)
-                    if (SettleMathsCard.simplifies(e.value, view))
-                      e.key: e.value,
-                };
-                final nothingToSimplify = changed.isEmpty;
-
-                // "Show calculations": one card per group simplifying changed.
+                // "Show calculations": one card per group in view.
                 final mathsGroups = <String, GroupDetail>{
-                  if (simplify && _maths)
+                  if (_maths)
                     for (final p in inGroup)
-                      if (changed.containsKey(p.group.summary.id) &&
-                          _matches(q, [
-                            p.group.summary.name,
-                            p.from.name,
-                            p.to.name,
-                          ]))
+                      if (_matches(q, [
+                        p.group.summary.name,
+                        p.from.name,
+                        p.to.name,
+                      ]))
                         p.group.summary.id: p.group,
                 };
-                final asIs = [
-                  if (simplify && _maths && !nothingToSimplify)
-                    for (final g in inView.values)
-                      if (!changed.containsKey(g.summary.id)) g.summary.name,
-                ];
 
                 return ListView(
                   padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
@@ -250,32 +230,18 @@ class _SettleUpScreenState extends State<SettleUpScreen> {
                       padding: EdgeInsets.zero,
                       child: Column(
                         children: [
-                          _SimplifyToggle(
-                            on: simplify,
-                            nothingToSimplify: nothingToSimplify,
-                            onChanged: repo.setSimplifyDebts,
+                          _SettingRow(
+                            icon: Icons.calculate_rounded,
+                            title: 'Show calculations',
+                            note: _maths
+                                ? 'What was balanced to get to these payments.'
+                                : 'Payments are always simplified to the '
+                                      'fewest. See how.',
+                            switchKey: const Key('settle-maths'),
+                            noteKey: const Key('settle-maths-toggle-note'),
+                            value: _maths,
+                            onChanged: _setMaths,
                           ),
-                          // Only simplified payments that differ from the
-                          // bills need explaining.
-                          if (simplify && !nothingToSimplify) ...[
-                            Divider(
-                              height: 1,
-                              indent: 52,
-                              color: context.sq.line,
-                            ),
-                            _SettingRow(
-                              icon: Icons.calculate_rounded,
-                              title: 'Show calculations',
-                              note: _maths
-                                  ? 'How each group got from the bills to these '
-                                        'payments.'
-                                  : 'See how the bills turn into these payments.',
-                              switchKey: const Key('settle-maths'),
-                              noteKey: const Key('settle-maths-toggle-note'),
-                              value: _maths,
-                              onChanged: _setMaths,
-                            ),
-                          ],
                           // Only worth showing when it would change something.
                           if (canCombine) ...[
                             Divider(
@@ -298,20 +264,6 @@ class _SettleUpScreenState extends State<SettleUpScreen> {
                     for (final g in mathsGroups.values) ...[
                       const SizedBox(height: 12),
                       SettleMathsCard(group: g, view: view),
-                    ],
-                    if (asIs.isNotEmpty) ...[
-                      const SizedBox(height: 10),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 4),
-                        child: Text(
-                          'Nothing to simplify in ${asIs.join(', ')}: '
-                          'the payments below are straight from the bills.',
-                          key: const Key('settle-maths-as-is'),
-                          style: text.bodySmall?.copyWith(
-                            color: context.sq.mutedInk,
-                          ),
-                        ),
-                      ),
                     ],
                     if (showTabs) ...[
                       const SizedBox(height: 12),
@@ -375,38 +327,6 @@ class _SettleUpScreenState extends State<SettleUpScreen> {
       ),
     );
   }
-}
-
-/// "Simplify payments" switch: fewest payments, or each debt from the bills.
-class _SimplifyToggle extends StatelessWidget {
-  const _SimplifyToggle({
-    required this.on,
-    required this.nothingToSimplify,
-    required this.onChanged,
-  });
-
-  final bool on;
-
-  /// Simplifying wouldn't change any payment in view.
-  final bool nothingToSimplify;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) => _SettingRow(
-    icon: Icons.auto_fix_high_rounded,
-    title: 'Simplify payments',
-    note: nothingToSimplify
-        ? 'Nothing to simplify here: the bills already need the fewest '
-              'payments.'
-        : on
-        ? 'Fewest payments. Someone may pay a person on your behalf, so not '
-              'every debt shows separately.'
-        : 'Shows each person-to-person debt from the bills, as owed.',
-    switchKey: const Key('settle-simplify'),
-    noteKey: const Key('settle-simplify-note'),
-    value: on,
-    onChanged: onChanged,
-  );
 }
 
 /// "Settle across groups" switch, with a line saying what it will do.
