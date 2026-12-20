@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -23,6 +24,9 @@ class _LinkOnly extends DemoRepository {
   );
 }
 
+GoRouter router(WidgetTester tester) =>
+    GoRouter.of(tester.element(find.byType(Scaffold).first));
+
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
@@ -41,7 +45,21 @@ void main() {
       },
     );
 
+    // Only Padel groups offer it.
     await tester.tap(find.text('Greece Trip'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('More').first);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('menu-emails')), findsNothing);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+
+    final padel = await repo.createGroup(
+      name: 'Sunday Padel',
+      kind: GroupKind.padel,
+      currency: 'GBP',
+    );
+    router(tester).go('/groups/$padel');
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('More').first);
     await tester.pumpAndSettle();
@@ -49,6 +67,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Forward booking emails'), findsOneWidget);
+    expect(find.text('Works with Padelstars'), findsOneWidget);
+    expect(find.text('info@squareup365.com'), findsOneWidget);
     final first = tester
         .widget<SelectableText>(find.byKey(const Key('booking-email-address')))
         .data!;
@@ -88,11 +108,17 @@ void main() {
     tester.view.physicalSize = const Size(1170, 2532);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
+    final repo = _LinkOnly();
+    final padel = await repo.createGroup(
+      name: 'Sunday Padel',
+      kind: GroupKind.padel,
+      currency: 'GBP',
+    );
     await tester.pumpWidget(
-      SquaredApp(auth: DemoAuthService()..enterDemo(), repository: _LinkOnly()),
+      SquaredApp(auth: DemoAuthService()..enterDemo(), repository: repo),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Greece Trip'));
+    router(tester).go('/groups/$padel');
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('More').first);
     await tester.pumpAndSettle();
