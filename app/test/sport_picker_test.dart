@@ -7,6 +7,7 @@ import 'package:squared/src/data/demo_repository.dart';
 import 'package:squared/src/data/expense_icons.dart';
 import 'package:squared/src/data/group_guess.dart';
 import 'package:squared/src/data/models.dart';
+import 'package:squared/src/widgets/common.dart';
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
@@ -66,7 +67,7 @@ void main() {
     );
   });
 
-  testWidgets('name picks the sport, sports slide out, cover can change', (
+  testWidgets('the name picks the type and the sport photo, no sport chips', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1170, 2532);
@@ -83,7 +84,7 @@ void main() {
     await tester.tap(find.byKey(const Key('new-group')));
     await tester.pumpAndSettle();
 
-    // Padel has no type chip of its own any more.
+    // One Sport type, no Padel chip and no sub-sports.
     expect(find.byKey(const Key('type-padel')), findsNothing);
     expect(find.byKey(const Key('sport-chips')), findsNothing);
 
@@ -93,56 +94,26 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('type-guessed')), findsOneWidget);
-    expect(find.byKey(const Key('sport-chips')), findsOneWidget);
+    expect(find.byKey(const Key('sport-chips')), findsNothing);
     ChoiceChip chip(String key) =>
         tester.widget<ChoiceChip>(find.byKey(Key(key)));
     expect(chip('type-sport').selected, isTrue);
-    expect(chip('sport-football').selected, isTrue);
+    final cover = tester.widget<GroupCover>(find.byType(GroupCover).first);
+    expect(cover.sport, Sport.football);
 
-    // Picking a sport by hand stops the name changing it.
-    await tester.scrollUntilVisible(
-      find.byKey(const Key('sport-baseball')),
-      120,
-      scrollable: find.descendant(
-        of: find.byKey(const Key('sport-chips')),
-        matching: find.byType(Scrollable),
-      ),
-    );
-    await tester.ensureVisible(find.byKey(const Key('sport-baseball')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('sport-baseball')));
-    await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.byKey(const Key('group-name')),
-      -200,
-      scrollable: find
-          .byWidgetPredicate(
-            (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
-          )
-          .first,
-    );
+    // Padel in the name makes a Padel group (booking emails, court bookings).
     await tester.enterText(
       find.byKey(const Key('group-name')),
-      'Thursday tennis',
+      'Tuesday Padel',
     );
     await tester.pumpAndSettle();
-    expect(chip('sport-baseball').selected, isTrue);
-    expect(find.byKey(const Key('type-guessed')), findsNothing);
-
     await tester.tap(find.byKey(const Key('create-group')));
     await tester.pumpAndSettle();
-    expect(find.text('Thursday tennis'), findsWidgets);
-    var made = (await repo.loadGroups()).firstWhere(
-      (g) => g.name == 'Thursday tennis',
+    final made = (await repo.loadGroups()).firstWhere(
+      (g) => g.name == 'Tuesday Padel',
     );
-    expect(made.kind, GroupKind.sport);
-    expect(made.sport, Sport.baseball);
-    expect(made.typeLabel, 'Baseball');
-
-    // Change the sport later; Padel switches the group to a Padel group.
-    await repo.setGroupSport(made.id, Sport.padel);
-    made = (await repo.loadGroups()).firstWhere((g) => g.id == made.id);
     expect(made.kind, GroupKind.padel);
     expect(made.sport, Sport.padel);
+    expect(made.typeLabel, 'Sport');
   });
 }

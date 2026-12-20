@@ -136,15 +136,6 @@ class SupabaseRepository extends SquaredRepository {
   }
 
   @override
-  Future<void> setGroupSport(String groupId, Sport sport) async {
-    await _db
-        .from('groups')
-        .update({'kind': sport.kind.name, 'image_path': stockCoverPath(sport)})
-        .eq('id', groupId);
-    notifyListeners();
-  }
-
-  @override
   Future<MyProfile> loadProfile() => remember('profile', _fetchProfile);
 
   Future<MyProfile> _fetchProfile() async {

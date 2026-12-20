@@ -15,7 +15,6 @@ import '../data/settle_view.dart';
 import '../layout.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
-import '../widgets/sport_cover_sheet.dart';
 import '../widgets/photo_picker.dart';
 import '../widgets/settle_row.dart';
 import 'account_screen.dart' show showMemberSheet;
@@ -166,16 +165,6 @@ class _GroupViewState extends State<_GroupView> {
   }
 
   Future<void> _changeCover() async {
-    final g = detail.summary;
-    if (g.kind.isSport) {
-      final choice = await showSportCoverSheet(context, current: g.sport);
-      if (choice == null || !mounted) return;
-      if (choice is SportCover) {
-        await AppScope.of(context).repository.setGroupSport(g.id, choice.sport);
-        return;
-      }
-    }
-    if (!mounted) return;
     final photo = await pickPhoto(context);
     if (photo == null || !mounted) return;
     await AppScope.of(context).repository
@@ -671,12 +660,7 @@ class _MoreMenu extends StatelessWidget {
         if (g.kind != GroupKind.padel && g.startDate != null)
           const PopupMenuItem(value: 'nodates', child: Text('Remove dates')),
         const PopupMenuItem(value: 'notes', child: Text('Group notes')),
-        PopupMenuItem(
-          value: 'cover',
-          child: Text(
-            g.kind.isSport ? 'Change sport or cover' : 'Change cover photo',
-          ),
-        ),
+        const PopupMenuItem(value: 'cover', child: Text('Change cover photo')),
       ],
       child: const _RoundButton(icon: Icons.more_horiz_rounded),
     );

@@ -343,15 +343,6 @@ class DemoRepository extends SquaredRepository {
     notifyListeners();
   }
 
-  @override
-  Future<void> setGroupSport(String groupId, Sport sport) async {
-    _groups[groupId]!
-      ..kind = sport.kind
-      ..sport = sport
-      ..image = null;
-    notifyListeners();
-  }
-
   // ---------------------------------------------------------------- notifications
 
   /// When the bell was last cleared. Null: never, so the samples are new.

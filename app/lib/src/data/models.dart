@@ -160,9 +160,6 @@ enum Sport {
   final String label;
   final IconData icon;
 
-  /// On chips, where Sport is already picked: "Other" not "Other sport".
-  String get shortLabel => this == other ? 'Other' : label;
-
   /// Bundled cover photo. Golf and Padel reuse the original Sport and Padel
   /// covers. Credits: assets/COVER_CREDITS.md.
   String get coverAsset => switch (this) {
@@ -217,8 +214,8 @@ class GroupSummary {
     _ => null,
   };
 
-  /// "Football" for a football group, else the type ("Trip").
-  String get typeLabel => sport?.label ?? kind.label;
+  /// "Sport" for every sport group (Padel too), else the type ("Trip").
+  String get typeLabel => kind.isSport ? GroupKind.sport.label : kind.label;
   IconData get typeIcon => sport?.icon ?? kind.icon;
 
   /// When an expense was last added, edited or deleted, or a payment was
