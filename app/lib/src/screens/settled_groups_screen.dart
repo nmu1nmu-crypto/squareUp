@@ -61,7 +61,9 @@ class _SettledGroupsScreenState extends State<SettledGroupsScreen> {
     final targets = _delete
         ? [...open, ...archived.where((g) => g.isSettled)]
         : open;
-    final shared = targets.where((g) => !g.onlyMe).length;
+    final shared = targets
+        .where((g) => !(g.onlyMe && g.summary.createdByMe))
+        .length;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
@@ -188,9 +190,9 @@ class _SettledGroupsScreenState extends State<SettledGroupsScreen> {
                           onPressed: _busy ? null : () => _unarchive(repo, g),
                           child: const Text('Unarchive'),
                         ),
-                        // Only groups with nobody else on squareUp in them
-                        // can be deleted, so nobody loses their history.
-                        if (g.onlyMe)
+                        // Only my own groups with nobody else on squareUp
+                        // in them can be deleted, so nobody loses history.
+                        if (g.summary.createdByMe && g.onlyMe)
                           IconButton(
                             key: Key('delete-${g.summary.id}'),
                             tooltip: 'Delete permanently',
@@ -198,6 +200,16 @@ class _SettledGroupsScreenState extends State<SettledGroupsScreen> {
                             color: sq.owe,
                             onPressed: _busy ? null : () => _deleteOne(repo, g),
                             icon: const Icon(Icons.delete_outline_rounded),
+                          )
+                        // Someone else's group: I can only leave it.
+                        else if (!g.summary.createdByMe)
+                          IconButton(
+                            key: Key('leave-${g.summary.id}'),
+                            tooltip: 'Leave group',
+                            visualDensity: VisualDensity.compact,
+                            color: sq.owe,
+                            onPressed: _busy ? null : () => _leave(repo, g),
+                            icon: const Icon(Icons.logout_rounded),
                           ),
                       ],
                     ),
@@ -262,6 +274,27 @@ class _SettledGroupsScreenState extends State<SettledGroupsScreen> {
       () => repo.unarchiveGroups([g.summary.id]),
       done: '$name is back, with its expenses',
       failed: "Couldn't unarchive. Please try again.",
+    );
+  }
+
+  Future<void> _leave(SquaredRepository repo, GroupDetail g) async {
+    final name = g.summary.name;
+    if (!await _confirm(
+      title: 'Leave $name?',
+      body:
+          '$name will be removed from your account. Everyone else keeps it, '
+          'and your past expenses stay in it under your name so their '
+          'balances still add up. Only someone in the group can invite you '
+          'back.',
+      action: 'Confirm',
+      danger: true,
+    )) {
+      return;
+    }
+    await _run(
+      () => repo.leaveGroup(g.summary.id),
+      done: 'You left $name',
+      failed: "Couldn't leave $name. Please try again.",
     );
   }
 
