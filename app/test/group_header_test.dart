@@ -150,9 +150,7 @@ void main() {
     );
   });
 
-  testWidgets('balance badge outline: green when owed, red when I owe', (
-    tester,
-  ) async {
+  testWidgets('balance pill: owed, owe and all settled stages', (tester) async {
     await start(tester);
     await tester.tap(find.text('Greece Trip'));
     await tester.pumpAndSettle();
@@ -164,5 +162,17 @@ void main() {
     await tester.tap(find.text('Golf Weekend'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('balance-badge-owe')), findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Christmas Party'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('Christmas Party'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('balance-badge-settled')), findsOneWidget);
+    expect(find.text('All settled up'), findsOneWidget);
   });
 }

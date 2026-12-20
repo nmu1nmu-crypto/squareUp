@@ -448,7 +448,10 @@ class _Header extends StatelessWidget {
                   _BalanceBadge(
                     g: g,
                     total: total,
-                    othersOwe: view.transfers(detail).isNotEmpty,
+                    paymentsLeft: view.transfers(detail).length,
+                    hasSpending:
+                        detail.expenses.isNotEmpty ||
+                        detail.payments.isNotEmpty,
                   ),
                 ],
               ],
@@ -806,87 +809,162 @@ class _StickyBar extends StatelessWidget {
   }
 }
 
+/// The balance pill on the group cover. A solid chip in the theme's colours
+/// so it reads on any cover photo. Five stages: I owe, I'm owed, I'm square
+/// but others still owe, everyone square, and no expenses yet.
 class _BalanceBadge extends StatelessWidget {
   const _BalanceBadge({
     required this.g,
     required this.total,
-    required this.othersOwe,
+    required this.paymentsLeft,
+    required this.hasSpending,
   });
   final GroupSummary g;
   final Money? total;
 
-  /// Someone in the group still owes, even if I'm square.
-  final bool othersOwe;
+  /// Payments still needed in the group, even if I'm square.
+  final int paymentsLeft;
+
+  /// Whether any expense or payment has been added yet.
+  final bool hasSpending;
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
+    final sq = context.sq;
     final amounts = total != null ? [total!] : g.myBalances;
     final settled = amounts.every((m) => m.isZero);
     final positive = amounts.isNotEmpty && amounts.first.isPositive;
-    // Bright outline and tint by direction: green when I'm owed overall,
-    // red when I owe. No outline once I'm square.
-    return Container(
-      key: Key(
-        settled
-            ? 'balance-badge-settled'
-            : positive
-            ? 'balance-badge-owed'
-            : 'balance-badge-owe',
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-      decoration: BoxDecoration(
-        color: settled
-            ? Colors.black.withValues(alpha: 0.45)
-            : positive
-            ? const Color(0xFF064E3B).withValues(alpha: 0.72)
-            : const Color(0xFF7F1D1D).withValues(alpha: 0.72),
-        borderRadius: BorderRadius.circular(26),
-        border: settled
-            ? null
-            : Border.all(
-                color: positive
-                    ? const Color(0xFF6EE7B7)
-                    : const Color(0xFFFF8A9B),
-                width: 2.5,
-              ),
-      ),
-      child: Column(
+
+    final String key;
+    final Color fill;
+    final Widget child;
+    if (!settled) {
+      key = positive ? 'balance-badge-owed' : 'balance-badge-owe';
+      fill = positive ? sq.mint : sq.rose;
+      final ink = positive ? sq.greenDark : sq.owe;
+      child = Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (settled && othersOwe) ...[
-            Text(
-              "You're settled",
-              key: const Key('badge-you-settled'),
-              style: text.titleSmall?.copyWith(color: Colors.white),
-            ),
-            Text(
-              'Others still owe',
-              style: text.bodySmall?.copyWith(color: Colors.white),
-            ),
-          ] else if (settled)
-            Text(
-              'All settled up',
-              style: text.titleSmall?.copyWith(color: Colors.white),
-            )
-          else
-            for (final m in amounts)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                positive
+                    ? Icons.arrow_upward_rounded
+                    : Icons.arrow_downward_rounded,
+                size: 13,
+                color: ink,
+              ),
+              const SizedBox(width: 3),
               Text(
-                m.isPositive ? '+${m.format()}' : m.format(),
-                style: text.titleLarge?.copyWith(
-                  color: m.isPositive
-                      ? const Color(0xFFB9F5DA)
-                      : const Color(0xFFFFC7D4),
-                  fontFeatures: const [FontFeature.tabularFigures()],
+                positive ? "You're owed" : 'You owe',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: ink,
                 ),
               ),
-          if (!settled)
+            ],
+          ),
+          for (final m in amounts)
             Text(
-              positive ? 'You are owed' : 'You owe',
-              style: text.bodySmall?.copyWith(color: Colors.white),
+              m.abs().format(),
+              style: TextStyle(
+                fontSize: 20,
+                height: 1.15,
+                fontWeight: FontWeight.w800,
+                color: m.isPositive == positive
+                    ? ink
+                    : (m.isPositive ? sq.greenDark : sq.owe),
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
         ],
+      );
+    } else if (paymentsLeft > 0) {
+      key = 'balance-badge-you-settled';
+      fill = sq.card;
+      child = Column(
+        key: const Key('badge-you-settled'),
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.check_rounded, size: 16, color: sq.greenDark),
+              const SizedBox(width: 4),
+              Text(
+                "You're settled",
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: sq.ink,
+                ),
+              ),
+            ],
+          ),
+          Text(
+            paymentsLeft == 1
+                ? '1 payment left in group'
+                : '$paymentsLeft payments left in group',
+            style: TextStyle(fontSize: 12, color: sq.mutedInk),
+          ),
+        ],
+      );
+    } else if (hasSpending) {
+      key = 'balance-badge-settled';
+      fill = sq.isDark ? const Color(0xFF2C7A61) : sq.green;
+      child = const Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.check_circle_rounded, size: 17, color: Colors.white),
+          SizedBox(width: 5),
+          Text(
+            'All settled up',
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
+            ),
+          ),
+        ],
+      );
+    } else {
+      key = 'balance-badge-empty';
+      fill = sq.card;
+      child = Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.receipt_long_rounded, size: 16, color: sq.mutedInk),
+          const SizedBox(width: 5),
+          Text(
+            'No expenses yet',
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: sq.mutedInk,
+            ),
+          ),
+        ],
+      );
+    }
+    return Container(
+      key: Key(key),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+      decoration: BoxDecoration(
+        color: fill,
+        borderRadius: BorderRadius.circular(26),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x40000000),
+            blurRadius: 14,
+            offset: Offset(0, 4),
+          ),
+        ],
       ),
+      // Long amounts or big text sizes shrink rather than push the name off.
+      constraints: const BoxConstraints(maxWidth: 190),
+      child: FittedBox(fit: BoxFit.scaleDown, child: child),
     );
   }
 }

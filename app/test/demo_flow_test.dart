@@ -209,6 +209,7 @@ void main() {
 
     expect(find.byKey(const Key('only-you-card')), findsNothing);
     expect(find.text('M'), findsOneWidget); // Mia's avatar
-    expect(find.text('All settled up'), findsOneWidget);
+    expect(find.byKey(const Key('balance-badge-empty')), findsOneWidget);
+    expect(find.text('No expenses yet'), findsOneWidget);
   });
 }
