@@ -286,6 +286,9 @@ class _SettleUpScreenState extends State<SettleUpScreen> {
                             _AcrossToggle(
                               on: across,
                               people: combined.length,
+                              only: combined.length == 1
+                                  ? combined.single
+                                  : null,
                               onChanged: _setAcross,
                             ),
                           ],
@@ -411,11 +414,15 @@ class _AcrossToggle extends StatelessWidget {
   const _AcrossToggle({
     required this.on,
     required this.people,
+    this.only,
     required this.onChanged,
   });
 
   final bool on;
   final int people;
+
+  /// The one person it applies to, so the note can say who and where.
+  final CombinedPayment? only;
   final ValueChanged<bool> onChanged;
 
   @override
@@ -423,8 +430,12 @@ class _AcrossToggle extends StatelessWidget {
     final note = on
         ? 'One payment per person, with what you owe each other offset. '
               'Recording it squares every group.'
-        : 'Combine what you and ${people == 1 ? '1 person' : '$people people'} '
-              'owe each other in different groups into one payment.';
+        : only != null
+        ? 'You and ${only!.other.name} owe each other in '
+              '${_and([for (final l in only!.legs) l.group.summary.name])}. '
+              'Combine it into one payment.'
+        : 'Combine what you and $people people owe each other in '
+              'different groups into one payment.';
     return _SettingRow(
       icon: Icons.merge_type_rounded,
       title: 'Settle across groups',
@@ -435,6 +446,13 @@ class _AcrossToggle extends StatelessWidget {
       onChanged: onChanged,
     );
   }
+}
+
+String _and(List<String> names) {
+  final u = names.toSet().toList();
+  return u.length < 2
+      ? u.join()
+      : '${u.sublist(0, u.length - 1).join(', ')} and ${u.last}';
 }
 
 /// Small pill tab, "You owe 2". Tapping the selected one shows everyone again.

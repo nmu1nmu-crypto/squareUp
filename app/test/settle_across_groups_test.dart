@@ -27,7 +27,7 @@ void main() {
     expect(find.text('James pays You'), findsOneWidget);
     expect(find.text('You pay James'), findsOneWidget);
     expect(
-      find.textContaining('you and 1 person owe each other'),
+      find.textContaining('You and James owe each other in '),
       findsOneWidget,
     );
 
