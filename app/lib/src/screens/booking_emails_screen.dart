@@ -10,6 +10,9 @@ import '../widgets/common.dart';
 /// Group menu → "Forward booking emails": my private address for this group,
 /// how to make Gmail forward booking confirmations to it automatically, and
 /// what arrived lately.
+/// Where people ask for other booking systems to be supported.
+const bookingSystemsEmail = 'info@squareup365.com';
+
 class BookingEmailsScreen extends StatefulWidget {
   const BookingEmailsScreen({super.key, required this.groupId});
   final String groupId;
@@ -190,6 +193,46 @@ class _BookingEmailsScreenState extends State<BookingEmailsScreen> {
           style: muted,
         ),
       ),
+      SoftCard(
+        key: const Key('booking-systems-note'),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.info_outline_rounded, color: sq.green),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text('Works with Padelstars', style: text.titleSmall),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'This works with booking emails from Padelstars. Using a '
+              'different booking system? Email us its name and a sample '
+              "booking email, and we'll look at adding it.",
+              style: muted,
+            ),
+            const SizedBox(height: 4),
+            TextButton.icon(
+              key: const Key('booking-systems-email'),
+              style: TextButton.styleFrom(padding: EdgeInsets.zero),
+              icon: const Icon(Icons.mail_outline_rounded, size: 18),
+              label: const Text(bookingSystemsEmail),
+              onPressed: () => _open(
+                Uri(
+                  scheme: 'mailto',
+                  path: bookingSystemsEmail,
+                  query:
+                      'subject=${Uri.encodeComponent('Booking system request')}',
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 20),
       if (code != null || link != null) ...[
         SoftCard(
           key: const Key('gmail-code-card'),

@@ -655,7 +655,8 @@ class _MoreMenu extends StatelessWidget {
         item('settle', Icons.handshake_outlined, 'Settle up'),
         item('balances', Icons.balance_rounded, 'Balances'),
         item('spending', Icons.pie_chart_outline_rounded, 'Charts'),
-        item('emails', Icons.forward_to_inbox_rounded, 'Booking emails'),
+        if (g.kind == GroupKind.padel)
+          item('emails', Icons.forward_to_inbox_rounded, 'Booking emails'),
         const PopupMenuDivider(),
         const PopupMenuItem(
           value: 'member',
