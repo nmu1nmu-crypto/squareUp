@@ -567,6 +567,51 @@ select test.fails($$select * from public.push_devices_for(array[auth.uid()])$$,
   'app users cannot list phones');
 reset role;
 
+-- Clearing notifications: one at a time, or all; only your own.
+select test.as_user('00000000-0000-0000-0000-00000000000a');
+insert into test.ids select 'water2', public.save_expense(jsonb_build_object(
+  'group_id', (select v from test.ids where k='group'),
+  'description', 'Water again', 'currency', 'GBP', 'amount_minor', 300,
+  'payers', jsonb_build_array(jsonb_build_object('member_id', (select v from test.ids where k='alice_m'), 'amount_minor', 300)),
+  'splits', jsonb_build_array(jsonb_build_object('member_id', (select v from test.ids where k='alice_m'), 'owed_minor', 300))));
+reset role;
+select set_config('test.dismiss_activity', (select max(id) from public.activity
+  where expense_id = (select v from test.ids where k='water2'))::text, false);
+select test.ok(public.unread_notification_count('00000000-0000-0000-0000-00000000000c') = 1,
+  'a new expense shows as unread');
+select test.as_user('00000000-0000-0000-0000-00000000000c');
+insert into public.notification_dismissals (activity_id)
+  values (current_setting('test.dismiss_activity')::bigint);
+select test.fails($$insert into public.notification_dismissals (user_id, activity_id)
+  values ('00000000-0000-0000-0000-00000000000a', current_setting('test.dismiss_activity')::bigint)$$,
+  'you cannot clear someone else''s notification');
+reset role;
+select test.ok(public.unread_notification_count('00000000-0000-0000-0000-00000000000c') = 0,
+  'a cleared notification leaves the badge');
+select test.as_user('00000000-0000-0000-0000-00000000000a');
+select test.ok((select count(*) from public.notification_dismissals) = 0,
+  'others cannot see what you cleared');
+select public.save_expense(jsonb_build_object(
+  'group_id', (select v from test.ids where k='group'),
+  'description', 'Lemons', 'currency', 'GBP', 'amount_minor', 100,
+  'payers', jsonb_build_array(jsonb_build_object('member_id', (select v from test.ids where k='alice_m'), 'amount_minor', 100)),
+  'splits', jsonb_build_array(jsonb_build_object('member_id', (select v from test.ids where k='alice_m'), 'owed_minor', 100))));
+reset role;
+select test.ok(public.unread_notification_count('00000000-0000-0000-0000-00000000000c') = 1,
+  'new activity after clearing still shows');
+select test.as_user('00000000-0000-0000-0000-00000000000c');
+select public.clear_notifications();
+reset role;
+select test.ok(public.unread_notification_count('00000000-0000-0000-0000-00000000000c') = 0
+  and (select notifications_cleared_at is not null from public.profiles
+       where id = '00000000-0000-0000-0000-00000000000c')
+  and not exists (select 1 from public.notification_dismissals
+       where user_id = '00000000-0000-0000-0000-00000000000c'),
+  'Clear all hides everything so far');
+select test.as_user(null);
+select test.fails($$select public.clear_notifications()$$, 'signed-out callers cannot clear');
+reset role;
+
 -- A broken push setup never blocks saving.
 update vault.decrypted_secrets set decrypted_secret = 'not a url' where name = 'push_function_url';
 alter function net.http_post(text, jsonb, jsonb, jsonb, int) rename to http_post_off;

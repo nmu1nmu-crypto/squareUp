@@ -134,6 +134,35 @@ void main() {
     );
   });
 
+  testWidgets('clear one notification with its X, or all of them', (
+    tester,
+  ) async {
+    final repo = await start(tester);
+    final before = await repo.loadNotifications();
+    expect(before.length, greaterThan(1));
+
+    await tester.tap(find.byKey(const Key('notification-bell')));
+    await tester.pumpAndSettle();
+    final first = before.first;
+    await tester.tap(find.byKey(Key('clear-notification-${first.id}')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(Key('notification-${first.id}')), findsNothing);
+    expect(
+      (await repo.loadNotifications()).map((n) => n.id),
+      isNot(contains(first.id)),
+    );
+
+    await tester.tap(find.byKey(const Key('clear-all-notifications')));
+    await tester.pumpAndSettle();
+    expect(find.text('Clear all notifications?'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('confirm-clear-all')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining("You're all caught up."), findsOneWidget);
+    expect(find.byKey(const Key('clear-all-notifications')), findsNothing);
+    expect(await repo.loadNotifications(), isEmpty);
+    expect(await repo.unreadCount(), 0);
+  });
+
   testWidgets('push switches on the account page', (tester) async {
     final repo = await start(tester);
     await tester.tap(find.text('Profile').last);

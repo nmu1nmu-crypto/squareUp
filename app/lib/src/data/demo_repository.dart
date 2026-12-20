@@ -347,6 +347,10 @@ class DemoRepository extends SquaredRepository {
 
   /// When the bell was last cleared. Null: never, so the samples are new.
   DateTime? _bellClearedAt;
+
+  /// Cleared from the list: one by one, and everything before Clear all.
+  final _dismissed = <String>{};
+  DateTime? _listClearedAt;
   var _notify = const NotifySettings();
   final pushTokens = <String, String>{};
 
@@ -360,9 +364,12 @@ class DemoRepository extends SquaredRepository {
       final theirs = g.expenses.where((e) => !e.addedByMe && !e.iPaid).take(2);
       for (final (i, e) in theirs.indexed) {
         final at = now.subtract(Duration(hours: 3 + out.length * 5 + i));
+        final id = '${g.summary.id}-${e.id}';
+        if (_dismissed.contains(id)) continue;
+        if (_listClearedAt != null && !at.isAfter(_listClearedAt!)) continue;
         out.add(
           AppNotification(
-            id: '${g.summary.id}-${e.id}',
+            id: id,
             kind: 'expense_added',
             groupId: g.summary.id,
             groupName: g.summary.name,
@@ -382,6 +389,19 @@ class DemoRepository extends SquaredRepository {
   @override
   Future<void> markAllRead() async {
     _bellClearedAt = DateTime.now();
+    notifyOnly(['notifications']);
+  }
+
+  @override
+  Future<void> dismissNotification(String id) async {
+    _dismissed.add(id);
+    notifyOnly(['notifications']);
+  }
+
+  @override
+  Future<void> clearNotifications() async {
+    _listClearedAt = _bellClearedAt = DateTime.now();
+    _dismissed.clear();
     notifyOnly(['notifications']);
   }
 
