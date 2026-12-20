@@ -171,42 +171,41 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              _CoverThumb(
-                kind: _kind,
-                sport: _kind == GroupKind.sport ? _sport : null,
-                photo: _photo,
-                onTap: () async {
-                  final p = await pickPhoto(context);
-                  if (p != null) setState(() => _photo = p);
-                },
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _Label('Group name'),
-                    TextField(
-                      key: const Key('group-name'),
-                      controller: _name,
-                      autofocus: true,
-                      textCapitalization: TextCapitalization.words,
-                      textInputAction: TextInputAction.done,
-                      decoration: const InputDecoration(
-                        hintText: 'e.g. Greece 2027',
-                      ),
-                      onChanged: _nameChanged,
-                      onSubmitted: (_) {
-                        if (ok) _save();
-                      },
-                    ),
-                  ],
+          _CoverNameBox(
+            kind: _kind,
+            sport: _kind == GroupKind.sport ? _sport : null,
+            photo: _photo,
+            onPhoto: () async {
+              final p = await pickPhoto(context);
+              if (p != null) setState(() => _photo = p);
+            },
+            field: TextField(
+              key: const Key('group-name'),
+              controller: _name,
+              autofocus: true,
+              textCapitalization: TextCapitalization.words,
+              textInputAction: TextInputAction.done,
+              style: text.titleLarge?.copyWith(fontWeight: FontWeight.w600),
+              decoration: InputDecoration(
+                hintText: 'e.g. Greece 2027',
+                filled: false,
+                isDense: true,
+                contentPadding: const EdgeInsets.only(bottom: 8),
+                border: UnderlineInputBorder(
+                  borderSide: BorderSide(color: sq.line),
+                ),
+                enabledBorder: UnderlineInputBorder(
+                  borderSide: BorderSide(color: sq.line),
+                ),
+                focusedBorder: UnderlineInputBorder(
+                  borderSide: BorderSide(color: sq.green, width: 2),
                 ),
               ),
-            ],
+              onChanged: _nameChanged,
+              onSubmitted: (_) {
+                if (ok) _save();
+              },
+            ),
           ),
           const SizedBox(height: 26),
           Row(
@@ -347,40 +346,45 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
   }
 }
 
-/// The group's picture beside its name: the photo they picked, else the
-/// cover its type (or the sport in its name) will get. Tap to pick a photo.
-class _CoverThumb extends StatelessWidget {
-  const _CoverThumb({
+/// Full-width box with the group's picture faded right down behind the
+/// name field: the photo they picked, else the cover its type (or the sport
+/// in its name) will get. The camera pill picks a photo.
+class _CoverNameBox extends StatelessWidget {
+  const _CoverNameBox({
     required this.kind,
     required this.sport,
     required this.photo,
-    required this.onTap,
+    required this.onPhoto,
+    required this.field,
   });
 
   final GroupKind kind;
   final Sport? sport;
   final Uint8List? photo;
-  final VoidCallback onTap;
+  final VoidCallback onPhoto;
+  final Widget field;
 
   @override
   Widget build(BuildContext context) {
     final sq = context.sq;
-    return Semantics(
-      button: true,
-      label: photo == null ? 'Add cover photo' : 'Change cover photo',
-      child: GestureDetector(
-        key: const Key('group-photo'),
-        onTap: onTap,
-        child: SizedBox(
-          width: 84,
-          height: 84,
-          child: Stack(
-            clipBehavior: Clip.none,
-            fit: StackFit.expand,
-            children: [
-              // Crossfades as the type or sport changes, so the group
-              // looks the way it will before it's made.
-              AnimatedSwitcher(
+    final text = Theme.of(context).textTheme;
+    final radius = BorderRadius.circular(20);
+    return Container(
+      key: const Key('group-cover-box'),
+      decoration: BoxDecoration(
+        color: sq.canvas,
+        borderRadius: radius,
+        border: Border.all(color: sq.line),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        children: [
+          // Very faint, so what's typed stays easy to read. Crossfades as
+          // the type or sport changes.
+          Positioned.fill(
+            child: Opacity(
+              opacity: sq.isDark ? 0.22 : 0.16,
+              child: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 350),
                 child: GroupCover(
                   key: ValueKey(
@@ -389,29 +393,65 @@ class _CoverThumb extends StatelessWidget {
                   kind: kind,
                   sport: sport,
                   image: photo == null ? null : MemoryImage(photo!),
-                  borderRadius: BorderRadius.circular(18),
+                  borderRadius: radius,
                 ),
               ),
-              Positioned(
-                right: -6,
-                bottom: -6,
-                child: Container(
-                  padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(
-                    color: sq.card,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: sq.line),
-                  ),
-                  child: Icon(
-                    Icons.photo_camera_outlined,
-                    size: 16,
-                    color: sq.ink,
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
-        ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 12, 12, 18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Text('Group name', style: text.titleSmall),
+                    const Spacer(),
+                    Semantics(
+                      button: true,
+                      label: photo == null
+                          ? 'Add cover photo'
+                          : 'Change cover photo',
+                      child: InkWell(
+                        key: const Key('group-photo'),
+                        onTap: onPhoto,
+                        borderRadius: BorderRadius.circular(20),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: sq.card.withValues(alpha: 0.85),
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(color: sq.line),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.photo_camera_outlined,
+                                size: 16,
+                                color: sq.ink,
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                photo == null ? 'Photo' : 'Change',
+                                style: text.labelMedium,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                field,
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

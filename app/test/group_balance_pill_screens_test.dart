@@ -97,12 +97,14 @@ void main() {
         toMemberId: m('Tom'),
         amount: Money(1000, 'GBP'),
       );
-      // A brand new group with no expenses.
+      // A group with a friend but no expenses yet. (With only me in it the
+      // cover hides the pill altogether.)
       final fresh = await repo.createGroup(
         name: 'Lisbon 2027',
         kind: GroupKind.trip,
         currency: 'GBP',
       );
+      await repo.addMember(fresh, 'Mia');
       final groups = await repo.loadAllGroups();
       String id(String name) =>
           groups.firstWhere((x) => x.summary.name == name).summary.id;
