@@ -12,13 +12,21 @@ class AppConfig {
     'SUPABASE_PUBLISHABLE_KEY',
   );
 
-  /// Host invite links point at: our own free Cloudflare Pages site
-  /// (site/, published by .github/workflows/site-deploy.yml) until
-  /// squareUp has a domain. iOS (Runner.entitlements) and Android
-  /// (build.gradle.kts) must name the same host so links open the app.
-  static const inviteHost = String.fromEnvironment(
+  /// Host invite links point at: squareup365.com, whose server (website/)
+  /// serves `/join/<token>` and the app-link files. iOS (Runner.entitlements)
+  /// and Android (build.gradle.kts) must name the same host so links open
+  /// the app.
+  ///
+  /// squareup.pages.dev belongs to a stranger (a gambling site), so it is
+  /// never used, even if a build setting asks for it.
+  static const inviteHost = _inviteHostSetting == blockedInviteHost
+      ? defaultInviteHost
+      : _inviteHostSetting;
+  static const defaultInviteHost = 'squareup365.com';
+  static const blockedInviteHost = 'squareup.pages.dev';
+  static const _inviteHostSetting = String.fromEnvironment(
     'INVITE_HOST',
-    defaultValue: 'squareup-split.pages.dev',
+    defaultValue: defaultInviteHost,
   );
   static const inviteBaseUrl = 'https://$inviteHost';
 

@@ -40,9 +40,11 @@ android {
         versionName = flutter.versionName
         // Invite links (https://<host>/join/...) open the app. Must match the
         // app's INVITE_HOST dart-define; CI sets both from the INVITE_HOST var.
+        // squareup.pages.dev is a stranger's site and is never used.
         manifestPlaceholders["inviteHost"] =
-            System.getenv("INVITE_HOST")?.takeIf { it.isNotBlank() }
-                ?: "squareup-split.pages.dev"
+            System.getenv("INVITE_HOST")
+                ?.takeIf { it.isNotBlank() && it != "squareup.pages.dev" }
+                ?: "squareup365.com"
     }
 
     signingConfigs {

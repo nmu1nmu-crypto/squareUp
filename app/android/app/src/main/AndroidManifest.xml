@@ -39,6 +39,8 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="${inviteHost}" android:pathPrefix="/join/" />
+                <!-- Links sent before the move to squareup365.com. -->
+                <data android:scheme="https" android:host="squareup-split.pages.dev" android:pathPrefix="/join/" />
             </intent-filter>
             <!-- "Open in squareUp" on the invite page: app.squared://open/join/<token> -->
             <intent-filter>
