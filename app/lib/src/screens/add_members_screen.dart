@@ -214,14 +214,28 @@ class _AddMembersScreenState extends State<AddMembersScreen>
     });
   }
 
-  /// Adds everyone picked; returns each one's new member id.
-  Future<List<(PersonToAdd, String)>> _addAll() async {
-    final repo = AppScope.of(context).repository;
-    final added = <(PersonToAdd, String)>[];
-    for (final p in _picked) {
-      added.add((p, await repo.addMember(widget.groupId, p.name)));
+  /// Who has been added to the group already (by pick key → member id),
+  /// so sharing again, or going back and forth, never adds them twice.
+  final _addedIds = <String, String>{};
+
+  /// Adds one person picked, once; returns their member id.
+  Future<String> _addOne(PersonToAdd p) async {
+    final hit = _addedIds[p.key];
+    if (hit != null) return hit;
+    final id = await AppScope.of(context).repository
+        .addMember(widget.groupId, p.name);
+    _addedIds[p.key] = id;
+    return id;
+  }
+
+  /// Their invite went: off the list. After the last one, the group.
+  void _invited(PersonToAdd p) {
+    _picked.removeWhere((x) => x.key == p.key);
+    if (_picked.isEmpty) {
+      context.pop();
+    } else {
+      setState(() {});
     }
-    return added;
   }
 
   @override
@@ -230,8 +244,9 @@ class _AddMembersScreenState extends State<AddMembersScreen>
       return _InviteStep(
         groupName: _groupName,
         people: List.of(_picked),
-        addAll: _addAll,
-        // Nobody is added yet, so back keeps the picks to add more.
+        addOne: _addOne,
+        onInvited: _invited,
+        // Back keeps the ones still to invite, to add more people.
         onBack: () => setState(() => _reviewing = false),
       );
     }
@@ -677,142 +692,67 @@ String? whatsAppNumber(String phone, String? country) {
   return '$code$digits';
 }
 
-/// After Next: who's about to be added. Send adds them all, then invites
-/// them one at a time, each with only their own link, so nobody can take
-/// someone else's spot. Someone with a phone number gets a WhatsApp chat
-/// opened straight to them with the message ready (Messages if there's no
-/// WhatsApp); back in squareUp, the next person opens by itself. Done,
-/// back to the group. Closing the share sheet without sending stays here.
+/// After Next: everyone picked, each with an Invite button that adds them
+/// to the group and sends them their own link (WhatsApp straight to their
+/// number, Messages, Mail, or the share sheet to pick a chat). Once sent
+/// they drop off the list; after the last one, back to the group.
 class _InviteStep extends StatefulWidget {
   const _InviteStep({
     required this.groupName,
     required this.people,
-    required this.addAll,
+    required this.addOne,
+    required this.onInvited,
     required this.onBack,
   });
 
   final String groupName;
   final List<PersonToAdd> people;
-  final Future<List<(PersonToAdd, String)>> Function() addAll;
+  final Future<String> Function(PersonToAdd) addOne;
+  final void Function(PersonToAdd) onInvited;
   final VoidCallback onBack;
 
   @override
   State<_InviteStep> createState() => _InviteStepState();
 }
 
-class _InviteStepState extends State<_InviteStep> with WidgetsBindingObserver {
-  bool _sending = false;
-
-  /// Everyone added with their own link. Set once they're in the group, so
-  /// sending again only reopens the invites.
-  List<(PersonToAdd, Uri)>? _added;
-
-  /// How many have been sent their invite so far.
-  int _done = 0;
-
-  /// WhatsApp, Messages or Mail is open for someone: when they come back to
-  /// squareUp, the next person's invite opens.
-  bool _awayInApp = false;
-  Rect? _origin;
+class _InviteStepState extends State<_InviteStep> {
+  /// Whose invite is on its way (their pick key).
+  String? _busy;
 
   String get _groupName => widget.groupName;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && _awayInApp) {
-      _awayInApp = false;
-      // A moment to land back on the page before the next one opens.
-      Future<void>.delayed(const Duration(milliseconds: 500), () {
-        if (mounted) _sendNext();
-      });
-    }
-  }
 
   void _toast(String text) => ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(text)));
 
-  Future<void> _sendAll(BuildContext button) async {
+  Future<void> _share(PersonToAdd p, BuildContext button) async {
     final repo = AppScope.of(context).repository;
-    final messenger = ScaffoldMessenger.of(context);
     final box = button.findRenderObject() as RenderBox?;
-    _origin = box == null ? null : box.localToGlobal(Offset.zero) & box.size;
-    setState(() => _sending = true);
-    if (_added == null) {
-      final List<(PersonToAdd, String)> ids;
-      try {
-        ids = await widget.addAll();
-      } catch (e) {
-        if (mounted) {
-          setState(() => _sending = false);
-          _toast('Could not add everyone: $e');
-        }
-        return;
+    final origin = box == null
+        ? null
+        : box.localToGlobal(Offset.zero) & box.size;
+    setState(() => _busy = p.key);
+    Uri link;
+    try {
+      link = await repo.memberInviteLink(await widget.addOne(p));
+    } catch (e) {
+      if (mounted) {
+        setState(() => _busy = null);
+        _toast('Could not add ${p.name}: $e');
       }
-      final List<(PersonToAdd, Uri)> added;
-      try {
-        added = [
-          for (final (p, id) in ids) (p, await repo.memberInviteLink(id)),
-        ];
-      } catch (e) {
-        // They're in the group; the links can be sent from People later.
-        if (mounted) context.pop();
-        messenger.showSnackBar(
-          SnackBar(content: Text('Added. Invite them later from People: $e')),
-        );
-        return;
-      }
-      if (!mounted) return;
-      setState(() => _added = added);
-    }
-    await _sendNext();
-  }
-
-  /// Invites the next person; back to the group once everyone has one.
-  Future<void> _sendNext() async {
-    final added = _added!;
-    if (_done >= added.length) {
-      if (mounted) context.pop();
       return;
     }
-    setState(() => _sending = true);
-    final (p, link) = added[_done];
-    _Sent how;
+    var sent = false;
     try {
-      how = await _invite(p, link);
-    } catch (_) {
-      how = _Sent.notSent;
-    }
+      sent = await _invite(p, link, origin);
+    } catch (_) {}
     if (!mounted) return;
-    switch (how) {
-      case _Sent.inApp:
-        // Counted as sent; the next one opens when they come back.
-        setState(() {
-          _done++;
-          _awayInApp = true;
-          _sending = false;
-        });
-      case _Sent.viaSheet:
-        setState(() => _done++);
-        await _sendNext();
-      case _Sent.notSent:
-        setState(() => _sending = false);
-    }
+    setState(() => _busy = null);
+    if (sent) widget.onInvited(p);
   }
 
-  Future<_Sent> _invite(PersonToAdd p, Uri link) async {
+  /// True once it went (or WhatsApp, Messages or Mail opened with it).
+  Future<bool> _invite(PersonToAdd p, Uri link, Rect? origin) async {
     final sender = InviteSender.instance;
     final subject = 'Join $_groupName on squareUp';
     final message =
@@ -840,14 +780,12 @@ class _InviteStepState extends State<_InviteStep> with WidgetsBindingObserver {
       }
       for (final uri in tries) {
         try {
-          if (await sender.open(uri)) return _Sent.inApp;
+          if (await sender.open(uri)) return true;
         } catch (_) {}
       }
     }
     // No number or email (or nothing opened): pick where to send it.
-    return await sender.share(message, subject, _origin)
-        ? _Sent.viaSheet
-        : _Sent.notSent;
+    return sender.share(message, subject, origin);
   }
 
   @override
@@ -856,41 +794,15 @@ class _InviteStepState extends State<_InviteStep> with WidgetsBindingObserver {
     final sq = context.sq;
     final people = widget.people;
     final one = people.length == 1;
-    final added = _added != null;
-    final next = _done < people.length ? people[_done] : null;
-    final String intro;
-    if (!added) {
-      intro = one
-          ? '${people.first.name} joins the group now, so you can add '
-                'expenses with them straight away. Their own link lets them '
-                'take over their spot with everything already split.'
-          : 'They join the group now, so you can add expenses with them '
-                'straight away. Each one gets their own message with their '
-                'own link, one after another.';
-    } else if (_done == 0) {
-      intro = one
-          ? '${people.first.name} is in the group. Send the invite whenever '
-                'you\'re ready.'
-          : 'They\'re in the group. Send the invites whenever you\'re ready.';
-    } else {
-      intro =
-          'Sent to ${people.take(_done).map((p) => p.name).join(', ')}. '
-          '${next == null ? '' : 'Next: ${next.name}.'}';
-    }
     return Scaffold(
       backgroundColor: sq.card,
       appBar: AppBar(
         backgroundColor: sq.card,
         leading: IconButton(
           key: const Key('invites-back'),
-          // Once they're in the group, back goes to the group.
-          tooltip: added ? 'Back to the group' : 'Add more people',
+          tooltip: 'Add more people',
           icon: const Icon(Icons.arrow_back_rounded),
-          onPressed: _sending
-              ? null
-              : added
-              ? () => context.pop()
-              : widget.onBack,
+          onPressed: _busy != null ? null : widget.onBack,
         ),
         title: Text(one ? 'Send invite' : 'Send invites'),
       ),
@@ -898,12 +810,18 @@ class _InviteStepState extends State<_InviteStep> with WidgetsBindingObserver {
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
         children: [
           Text(
-            intro,
+            one
+                ? 'Invite joins ${people.first.name} to the group and sends '
+                      'their own link, so they take over their spot with '
+                      'everything already split.'
+                : 'Invite joins each person to the group and sends them '
+                      'their own link, so they take over their spot with '
+                      'everything already split.',
             key: const Key('invites-intro'),
             style: text.bodyMedium?.copyWith(color: sq.mutedInk),
           ),
           const SizedBox(height: 12),
-          for (final (i, p) in people.indexed)
+          for (final p in people)
             ListTile(
               key: Key('invitee-${p.name}'),
               contentPadding: EdgeInsets.zero,
@@ -913,35 +831,24 @@ class _InviteStepState extends State<_InviteStep> with WidgetsBindingObserver {
               ),
               title: Text(p.name, style: text.bodyLarge),
               subtitle: Text(_how(p)),
-              trailing: i < _done
-                  ? Icon(
-                      Icons.check_circle_rounded,
-                      key: Key('invite-sent-${p.name}'),
-                      color: sq.green,
-                    )
-                  : null,
-            ),
-        ],
-      ),
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-          child: Builder(
-            builder: (button) => FilledButton(
-              key: const Key('invites-send'),
-              onPressed: _sending ? null : () => _sendAll(button),
-              child: Text(
-                _sending && !added
-                    ? 'Adding…'
-                    : _done > 0 && next != null
-                    ? 'Send to ${next.name}'
-                    : one
-                    ? 'Send Invite'
-                    : 'Send Invites',
+              trailing: Builder(
+                builder: (button) => OutlinedButton.icon(
+                  key: Key('invite-share-${p.name}'),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 40),
+                  ),
+                  onPressed: _busy != null ? null : () => _share(p, button),
+                  icon: _busy == p.key
+                      ? const SizedBox.square(
+                          dimension: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.ios_share_rounded, size: 18),
+                  label: const Text('Invite'),
+                ),
               ),
             ),
-          ),
-        ),
+        ],
       ),
     );
   }
@@ -953,16 +860,4 @@ class _InviteStepState extends State<_InviteStep> with WidgetsBindingObserver {
     if (p.isEmail) return 'Email to $c';
     return 'WhatsApp or text to $c';
   }
-}
-
-/// How one person's invite went.
-enum _Sent {
-  /// WhatsApp, Messages or Mail opened with it.
-  inApp,
-
-  /// Sent from the share sheet.
-  viaSheet,
-
-  /// The share sheet was closed without sending.
-  notSent,
 }
