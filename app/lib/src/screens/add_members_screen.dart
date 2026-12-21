@@ -692,7 +692,7 @@ String? whatsAppNumber(String phone, String? country) {
   return '$code$digits';
 }
 
-/// After Next: everyone picked, each with a Share button that adds them
+/// After Next: everyone picked, each with an Invite button that adds them
 /// to the group and sends them their own link (WhatsApp straight to their
 /// number, Messages, Mail, or the share sheet to pick a chat). Once sent
 /// they drop off the list; after the last one, back to the group.
@@ -811,10 +811,10 @@ class _InviteStepState extends State<_InviteStep> {
         children: [
           Text(
             one
-                ? 'Share joins ${people.first.name} to the group and sends '
+                ? 'Invite joins ${people.first.name} to the group and sends '
                       'their own link, so they take over their spot with '
                       'everything already split.'
-                : 'Share joins each person to the group and sends them '
+                : 'Invite joins each person to the group and sends them '
                       'their own link, so they take over their spot with '
                       'everything already split.',
             key: const Key('invites-intro'),
@@ -844,7 +844,7 @@ class _InviteStepState extends State<_InviteStep> {
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
                       : const Icon(Icons.ios_share_rounded, size: 18),
-                  label: const Text('Share'),
+                  label: const Text('Invite'),
                 ),
               ),
             ),
