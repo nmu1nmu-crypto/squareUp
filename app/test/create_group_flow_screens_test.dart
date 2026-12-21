@@ -179,7 +179,7 @@ void main() {
       await t.tap(find.byKey(const Key('add-members-next')));
       await t.pumpAndSettle();
       await _shot(t, '${mode.name}-6-send-invites');
-      expect(find.text('Send Invites'), findsOneWidget);
+      expect(find.text('Send invites'), findsOneWidget);
       // Back to add more: nobody is added yet, so the picks stay.
       await t.tap(find.byKey(const Key('invites-back')));
       await t.pumpAndSettle();
@@ -193,12 +193,19 @@ void main() {
       expect(find.text('Next'), findsOneWidget);
       await t.tap(find.byKey(const Key('add-members-next')));
       await t.pumpAndSettle();
-      expect(find.text('Send Invites'), findsOneWidget);
+      expect(find.text('Send invites'), findsOneWidget);
       expect(find.byKey(const Key('invitee-Ana')), findsOneWidget);
       await _shot(t, '${mode.name}-6b-send-invites-4');
-      // Send adds everyone and opens the invite, then back to the group.
-      await t.tap(find.byKey(const Key('invites-send')));
-      await t.pumpAndSettle();
+      // Share each one in turn; after the last, back to the group.
+      final share = find.byWidgetPredicate(
+        (w) =>
+            w.key is ValueKey<String> &&
+            (w.key! as ValueKey<String>).value.startsWith('invite-share-'),
+      );
+      while (share.evaluate().isNotEmpty) {
+        await t.tap(share.first);
+        await t.pumpAndSettle();
+      }
       expect(find.byKey(const Key('only-you-card')), findsNothing);
       expect(find.byKey(const Key('chip-settle')), findsOneWidget);
       await _shot(t, '${mode.name}-7-group');

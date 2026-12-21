@@ -108,7 +108,7 @@ void main() {
 
     // Their email came along for the invite.
     expect(find.text('Email to omar@example.com'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('invites-send')));
+    await tester.tap(find.byKey(const Key('invite-share-Omar Khan')));
     await tester.pumpAndSettle();
     final g = await repo.loadGroup(id);
     expect(g.members.map((m) => m.name), contains('Omar Khan'));
@@ -147,17 +147,16 @@ void main() {
     expect(whatsAppNumber('07700 900123', 'XX'), isNull);
   });
 
-  testWidgets('Send Invites goes one person at a time, each with only their '
-      'own link: WhatsApp straight to a number, the share sheet otherwise', (
-    tester,
-  ) async {
+  testWidgets('Share next to each person sends only their own link: '
+      'WhatsApp straight to a number, the share sheet otherwise; each one '
+      'drops off the list, then the group', (tester) async {
     PhoneContacts.instance = FakeContacts(ContactsAccess.denied);
     tester.platformDispatcher.localeTestValue = const Locale('en', 'GB');
     addTearDown(tester.platformDispatcher.clearLocaleTestValue);
     final sender = FakeInviteSender()..apps.add('whatsapp:');
     InviteSender.instance = sender;
     final repo = DemoRepository();
-    await _openAddMembers(tester, repo);
+    final id = await _openAddMembers(tester, repo);
     for (final (name, phone) in [('Sabu', '07700 900123'), ('Kim', null)]) {
       await tester.tap(find.byKey(const Key('add-new-person')));
       await tester.pumpAndSettle();
@@ -171,11 +170,14 @@ void main() {
     }
     await tester.tap(find.byKey(const Key('add-members-next')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('invites-send')));
-    await tester.pumpAndSettle();
+    // No footer button: a Share next to each name.
+    expect(find.byKey(const Key('invites-send')), findsNothing);
+    expect(find.byKey(const Key('invite-share-Sabu')), findsOneWidget);
+    expect(find.byKey(const Key('invite-share-Kim')), findsOneWidget);
 
     // Sabu: WhatsApp opens straight to his number, with only his link.
-    expect(sender.opened, hasLength(1));
+    await tester.tap(find.byKey(const Key('invite-share-Sabu')));
+    await tester.pumpAndSettle();
     final wa = sender.opened.single;
     expect(wa.scheme, 'whatsapp');
     expect(wa.queryParameters['phone'], '447700900123');
@@ -184,24 +186,23 @@ void main() {
       RegExp('/join/').allMatches(wa.queryParameters['text']!),
       hasLength(1),
     );
-    expect(sender.shared, isEmpty);
-    expect(find.byKey(const Key('invite-sent-Sabu')), findsOneWidget);
-    expect(find.text('Send to Kim'), findsOneWidget);
+    // Same page, Sabu gone, Kim next.
+    expect(find.byKey(const Key('invitee-Sabu')), findsNothing);
+    expect(find.byKey(const Key('invitee-Kim')), findsOneWidget);
 
-    // Back in squareUp: Kim's invite opens by itself, just her link.
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    await tester.pump(const Duration(milliseconds: 600));
+    // Kim: the share sheet with just her link; then back to the group.
+    await tester.tap(find.byKey(const Key('invite-share-Kim')));
     await tester.pumpAndSettle();
-    expect(sender.shared, hasLength(1));
     expect(sender.shared.single, contains('Hi Kim'));
     expect(RegExp('/join/').allMatches(sender.shared.single), hasLength(1));
-    // Everyone has theirs: back on the group.
-    expect(find.byKey(const Key('invites-send')), findsNothing);
+    expect(find.byKey(const Key('invitee-Kim')), findsNothing);
+    expect(find.byKey(const Key('add-members-next')), findsNothing);
+    final g = await repo.loadGroup(id);
+    expect(g.members.map((m) => m.name), containsAll(['Sabu', 'Kim']));
   });
 
-  testWidgets('closing the share sheet without sending stays on Send invite '
-      'and sending again does not add them twice', (tester) async {
+  testWidgets('closing the share sheet keeps the person on the list, and '
+      'sharing again does not add them twice', (tester) async {
     PhoneContacts.instance = FakeContacts(ContactsAccess.denied);
     final sender = FakeInviteSender()..sent = false;
     InviteSender.instance = sender;
@@ -216,18 +217,16 @@ void main() {
     await tester.tap(find.byKey(const Key('add-members-next')));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const Key('invites-send')));
+    await tester.tap(find.byKey(const Key('invite-share-Dad')));
     await tester.pumpAndSettle();
-    // Sheet closed: still here, Dad is in the group, Send works again.
     expect(sender.shared, hasLength(1));
-    expect(find.text('Send Invite'), findsOneWidget);
-    expect(find.textContaining('Dad is in the group'), findsOneWidget);
+    expect(find.byKey(const Key('invitee-Dad')), findsOneWidget);
 
     sender.sent = true;
-    await tester.tap(find.byKey(const Key('invites-send')));
+    await tester.tap(find.byKey(const Key('invite-share-Dad')));
     await tester.pumpAndSettle();
     expect(sender.shared, hasLength(2));
-    expect(find.byKey(const Key('invites-send')), findsNothing);
+    expect(find.byKey(const Key('invitee-Dad')), findsNothing);
     final g = await repo.loadGroup(id);
     expect(g.members.where((m) => m.name == 'Dad'), hasLength(1));
 
