@@ -587,7 +587,11 @@ class _AddPersonScreenState extends State<AddPersonScreen> {
             autofocus: widget.initialName.isEmpty,
             textCapitalization: TextCapitalization.words,
             textInputAction: TextInputAction.next,
-            decoration: const InputDecoration(hintText: 'Their name'),
+            decoration: requiredDecoration(
+              context,
+              const InputDecoration(hintText: 'Their name'),
+              missing: _name.text.trim().isEmpty,
+            ),
             onChanged: (_) => setState(() {}),
           ),
           const SizedBox(height: 20),

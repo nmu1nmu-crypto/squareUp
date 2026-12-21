@@ -156,11 +156,15 @@ class _ItemizeScreenState extends State<ItemizeScreen> {
                             keyboardType: const TextInputType.numberWithOptions(
                               decimal: true,
                             ),
-                            decoration: InputDecoration(
-                              hintText: '0.00',
-                              prefixText: currencySymbol(widget.currency)
-                                  .trim(),
-                              isDense: true,
+                            decoration: requiredDecoration(
+                              context,
+                              InputDecoration(
+                                hintText: '0.00',
+                                prefixText: currencySymbol(widget.currency)
+                                    .trim(),
+                                isDense: true,
+                              ),
+                              missing: _items[i].price.trim().isEmpty,
                             ),
                             onChanged: (v) =>
                                 setState(() => _items[i].price = v),

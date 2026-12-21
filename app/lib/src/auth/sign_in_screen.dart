@@ -142,22 +142,34 @@ class _SignInScreenState extends State<SignInScreen> {
                       style: text.bodyLarge,
                     )
                   else ...[
-                    TextField(
+                    RequiredListener(
                       controller: _email,
-                      keyboardType: TextInputType.emailAddress,
-                      autofillHints: const [AutofillHints.email],
-                      decoration: const InputDecoration(
-                        hintText: 'Email address',
+                      builder: (context, missing) => TextField(
+                        controller: _email,
+                        keyboardType: TextInputType.emailAddress,
+                        autofillHints: const [AutofillHints.email],
+                        decoration: requiredDecoration(
+                          context,
+                          const InputDecoration(hintText: 'Email address'),
+                          missing: missing,
+                        ),
                       ),
                     ),
                     if (_usePassword) ...[
                       const SizedBox(height: 12),
-                      TextField(
-                        key: const Key('password'),
+                      RequiredListener(
                         controller: _password,
-                        obscureText: true,
-                        autofillHints: const [AutofillHints.password],
-                        decoration: const InputDecoration(hintText: 'Password'),
+                        builder: (context, missing) => TextField(
+                          key: const Key('password'),
+                          controller: _password,
+                          obscureText: true,
+                          autofillHints: const [AutofillHints.password],
+                          decoration: requiredDecoration(
+                            context,
+                            const InputDecoration(hintText: 'Password'),
+                            missing: missing,
+                          ),
+                        ),
                       ),
                     ],
                     const SizedBox(height: 12),

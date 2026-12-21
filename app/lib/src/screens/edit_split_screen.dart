@@ -379,9 +379,13 @@ class _MemberRow extends StatelessWidget {
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
-                  decoration: InputDecoration(
-                    isDense: true,
-                    suffixText: method == SplitMethod.percentage ? '%' : null,
+                  decoration: requiredDecoration(
+                    context,
+                    InputDecoration(
+                      isDense: true,
+                      suffixText: method == SplitMethod.percentage ? '%' : null,
+                    ),
+                    missing: controller.text.trim().isEmpty,
                   ),
                 ),
               )
@@ -422,13 +426,20 @@ class _NameDialogState extends State<_NameDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: const Text('Add someone else'),
-      content: TextField(
-        key: const Key('split-new-name'),
+      content: RequiredListener(
         controller: _name,
-        autofocus: true,
-        textCapitalization: TextCapitalization.words,
-        decoration: const InputDecoration(labelText: 'Name'),
-        onSubmitted: (v) => Navigator.of(context).pop(v),
+        builder: (context, missing) => TextField(
+          key: const Key('split-new-name'),
+          controller: _name,
+          autofocus: true,
+          textCapitalization: TextCapitalization.words,
+          decoration: requiredDecoration(
+            context,
+            const InputDecoration(labelText: 'Name'),
+            missing: missing,
+          ),
+          onSubmitted: (v) => Navigator.of(context).pop(v),
+        ),
       ),
       actions: [
         TextButton(

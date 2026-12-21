@@ -888,7 +888,10 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                     height: 3,
                     margin: const EdgeInsets.only(top: 6),
                     decoration: BoxDecoration(
-                      color: context.sq.green,
+                      // Red until an amount is typed in.
+                      color: d.amountText.trim().isEmpty
+                          ? requiredColor(context)
+                          : context.sq.green,
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
@@ -916,12 +919,16 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
             controller: _description,
             textCapitalization: TextCapitalization.sentences,
             style: text.bodyLarge?.copyWith(fontWeight: FontWeight.w500),
-            decoration: InputDecoration(
-              hintText: 'What was it for?',
-              prefixIcon: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 200),
-                child: Icon(icon, key: ValueKey(icon), color: category.color),
+            decoration: requiredDecoration(
+              context,
+              InputDecoration(
+                hintText: 'What was it for?',
+                prefixIcon: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 200),
+                  child: Icon(icon, key: ValueKey(icon), color: category.color),
+                ),
               ),
+              missing: !descriptionOk,
             ),
             onChanged: _onDescriptionChanged,
           ),
@@ -1366,7 +1373,11 @@ class _PersonInput extends StatelessWidget {
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
-              decoration: InputDecoration(isDense: true, hintText: hint),
+              decoration: requiredDecoration(
+                context,
+                InputDecoration(isDense: true, hintText: hint),
+                missing: (value ?? '').trim().isEmpty,
+              ),
               onChanged: onChanged,
             ),
           ),
