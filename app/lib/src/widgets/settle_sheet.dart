@@ -996,12 +996,17 @@ class _RecordFormState extends State<_RecordForm> {
           controller: _amount,
           readOnly: widget.fixedAmount,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: InputDecoration(
-            prefixText: _symbol(widget.amount.currency),
-            helperText: value != null && value.minor < widget.amount.abs().minor
-                ? 'Part payment. The rest stays owed.'
-                : ' ',
-            errorText: _error,
+          decoration: requiredDecoration(
+            context,
+            InputDecoration(
+              prefixText: _symbol(widget.amount.currency),
+              helperText:
+                  value != null && value.minor < widget.amount.abs().minor
+                  ? 'Part payment. The rest stays owed.'
+                  : ' ',
+              errorText: _error,
+            ),
+            missing: _amount.text.trim().isEmpty,
           ),
           onChanged: (_) => setState(() => _error = null),
         ),

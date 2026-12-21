@@ -191,14 +191,22 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                 filled: false,
                 isDense: true,
                 contentPadding: const EdgeInsets.only(bottom: 8),
+                // Red underline until the group has a name.
                 border: UnderlineInputBorder(
-                  borderSide: BorderSide(color: sq.line),
+                  borderSide: BorderSide(
+                    color: named ? sq.line : requiredColor(context),
+                  ),
                 ),
                 enabledBorder: UnderlineInputBorder(
-                  borderSide: BorderSide(color: sq.line),
+                  borderSide: BorderSide(
+                    color: named ? sq.line : requiredColor(context),
+                  ),
                 ),
                 focusedBorder: UnderlineInputBorder(
-                  borderSide: BorderSide(color: sq.green, width: 2),
+                  borderSide: BorderSide(
+                    color: named ? sq.green : requiredColor(context),
+                    width: 2,
+                  ),
                 ),
               ),
               onChanged: _nameChanged,

@@ -296,3 +296,51 @@ class Wordmark extends StatelessWidget {
     );
   }
 }
+
+/// Red used to outline a required field that is still empty.
+Color requiredColor(BuildContext context) =>
+    context.sq.isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626);
+
+/// [decoration] with a red outline while a required field is [missing].
+///
+/// Once the person types something the field goes back to its usual outline,
+/// so only the fields still needed to save stand out.
+InputDecoration requiredDecoration(
+  BuildContext context,
+  InputDecoration decoration, {
+  required bool missing,
+}) {
+  if (!missing) return decoration;
+  final red = requiredColor(context);
+  OutlineInputBorder outline(double width) => OutlineInputBorder(
+    borderRadius: BorderRadius.circular(14),
+    borderSide: BorderSide(color: red, width: width),
+  );
+  return decoration.copyWith(
+    enabledBorder: outline(1.2),
+    focusedBorder: outline(1.8),
+    border: outline(1.2),
+  );
+}
+
+/// Rebuilds [builder] whenever [controller]'s text changes, with whether it is
+/// still empty, so a required field can drop its red outline as soon as it's
+/// filled in.
+class RequiredListener extends StatelessWidget {
+  const RequiredListener({
+    super.key,
+    required this.controller,
+    required this.builder,
+  });
+
+  final TextEditingController controller;
+  final Widget Function(BuildContext context, bool missing) builder;
+
+  @override
+  Widget build(BuildContext context) =>
+      ValueListenableBuilder<TextEditingValue>(
+        valueListenable: controller,
+        builder: (context, value, _) =>
+            builder(context, value.text.trim().isEmpty),
+      );
+}
