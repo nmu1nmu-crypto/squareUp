@@ -145,7 +145,7 @@ class SettleMathsCard extends StatelessWidget {
           const SizedBox(height: 10),
           Text(
             !changed
-                ? 'Nothing to rebalance: the payments below are straight '
+                ? 'Nothing to rebalance: the payments are straight '
                       'from the bills, already the fewest.'
                 : saved > 0
                 ? 'Both ways leave everyone on zero. Simplifying just routes '
