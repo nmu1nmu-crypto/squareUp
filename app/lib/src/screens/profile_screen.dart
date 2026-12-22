@@ -438,8 +438,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 const SizedBox(height: 16),
                 Text(
                   _version.isEmpty
-                      ? 'squareUp by squareUp365 · free, no ads'
-                      : 'squareUp $_version by squareUp365 · free, no ads',
+                      ? 'squareUp by squareUp365 · no ads'
+                      : 'squareUp $_version by squareUp365 · no ads',
                   textAlign: TextAlign.center,
                   style: text.bodySmall?.copyWith(color: muted),
                 ),

@@ -4,7 +4,7 @@
 // Table-based with inline styles, because that's what Gmail, Outlook and
 // Apple Mail all render the same way.
 
-export const SITE = "https://squareup-split.pages.dev";
+export const SITE = "https://squareup365.com";
 const LOGO = `${SITE}/icon-512.png`;
 const BADGES = `${SITE}/email`;
 const APP_STORE_URL = Deno.env.get("APP_STORE_URL") || SITE;
@@ -112,7 +112,7 @@ export function emailHtml(o: {
   <tr><td style="padding:18px 24px 0">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
       <td width="50%" valign="top" style="font-size:14px;line-height:1.7;color:${INK};padding-right:12px">
-        squareUp365<br>Free bill splitting<br>
+        squareUp365<br>Split bills with friends<br>
         <a href="mailto:info@squareup365.com" style="${link}">info@squareup365.com</a>
       </td>
       <td width="50%" valign="top" style="font-size:14px;line-height:1.7;color:${INK}">
