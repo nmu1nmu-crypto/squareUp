@@ -78,6 +78,29 @@ Then in the dashboard: Authentication > URL configuration > add
 `app.squared://login-callback` as a redirect URL, and enable the Apple
 provider once there is an Apple Developer account.
 
+## Sign in with Apple: disconnecting
+
+Apple requires that deleting an account also disconnects Sign in with Apple.
+When someone who signed in with Apple deletes their account on an iPhone,
+Apple's sheet shows once more, and the app sends its one-time code to the
+`revoke-apple` Edge Function, which swaps it for a token and revokes it. No
+Apple token is stored. If that fails, or on Android and the web (no native
+Apple sheet), the account is still deleted and the app says how to remove
+squareUp in the person's Apple Account.
+
+Setup, once:
+
+1. Apple: developer.apple.com > Certificates, IDs & Profiles > Keys: a key
+   with **Sign in with Apple** ticked and `app.squareup.split` as its primary
+   App ID. The key used for the website's Apple sign-in works.
+2. Supabase > Edge Functions > Secrets: `APPLE_SIGNIN_KEY_ID` and
+   `APPLE_SIGNIN_PRIVATE_KEY` (the whole .p8 file). The team ID comes from
+   `APNS_TEAM_ID`, or set `APPLE_TEAM_ID`.
+3. Deploy: `supabase functions deploy revoke-apple`
+
+Tests: `deno test supabase/functions/revoke-apple`. If Apple refuses, the
+reason is in the function's logs.
+
 ## Push notifications
 
 When someone adds, edits or deletes an expense (or records a payment, or
