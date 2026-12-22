@@ -1,5 +1,5 @@
 name: squared_core
-description: Pure Dart money, splitting, balance and settle-up logic for squareUp. No Flutter dependency, so it is fast to test.
+description: Pure Dart money, splitting, balance and settle-up logic for squareUp365. No Flutter dependency, so it is fast to test.
 version: 0.1.0
 publish_to: none
 

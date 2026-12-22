@@ -39,11 +39,11 @@ class AppConfig {
   static const supportEmail = 'info@squareup365.com';
 
   /// squareUp365.com, the brand's website (download page and product site).
-  /// squareUp is the app; squareUp365 is the brand and store name.
+  /// The app, the store listing and the brand share the one name, squareUp365.
   static const websiteUrl = 'https://squareup365.com';
 
-  /// squareUp's Apple ID in App Store Connect (App Information › Apple ID).
-  /// "Rate squareUp" on Profile opens the App Store's Write a Review sheet for
+  /// squareUp365's Apple ID in App Store Connect (App Information › Apple ID).
+  /// "Rate squareUp365" on Profile opens the App Store's Write a Review sheet for
   /// this app, so it must be set for that row to work on iPhone. Android
   /// needs no ID: it opens the Google Play listing for this package.
   static const appStoreId = String.fromEnvironment(

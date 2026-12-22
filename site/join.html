@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
-<title>Join a group on squareUp</title>
-<meta property="og:title" content="You're invited to a squareUp group">
+<title>Join a group on squareUp365</title>
+<meta property="og:title" content="You're invited to a squareUp365 group">
 <meta property="og:description" content="Split costs with friends. No ads.">
 <meta property="og:image" content="/icon-512.png">
 <meta name="theme-color" content="#065F46">
@@ -16,18 +16,18 @@
 <main class="card">
   <div class="logo"><img src="/icon-512.png" alt="" width="72" height="72"></div>
   <p class="eyebrow">You're invited to join</p>
-  <h1 id="group">a squareUp group</h1>
+  <h1 id="group">a squareUp365 group</h1>
   <p id="detail" class="muted">Split costs with friends. No ads.</p>
 
-  <a id="open" class="button" href="#">Open in squareUp</a>
+  <a id="open" class="button" href="#">Open in squareUp365</a>
   <p class="muted small">Don't have the app yet?</p>
   <div class="stores">
     <a id="ios" class="button secondary" href="#">iPhone</a>
     <a id="android" class="button secondary" href="#">Android</a>
   </div>
-  <p id="testing" class="muted small" hidden>squareUp is still in testing. Ask the person who invited you to add you as a tester, then open this link again.</p>
+  <p id="testing" class="muted small" hidden>squareUp365 is still in testing. Ask the person who invited you to add you as a tester, then open this link again.</p>
 </main>
-<footer>squareUp Split</footer>
+<footer>squareUp365</footer>
 <script>
   // Filled in when the site is published (.github/workflows/invite-site.yml).
   const SUPABASE_URL = "__SUPABASE_URL__";
@@ -74,7 +74,7 @@
         return;
       }
       $("group").textContent = g.group_name;
-      document.title = "Join " + g.group_name + " on squareUp";
+      document.title = "Join " + g.group_name + " on squareUp365";
       const people = Number(g.member_count);
       $("detail").textContent = g.placeholder_name
         ? "Join as " + g.placeholder_name + " · " + people + (people === 1 ? " person" : " people")

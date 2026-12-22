@@ -1,4 +1,4 @@
-/// Money, splitting, balances, exchange and settle-up logic for squareUp.
+/// Money, splitting, balances, exchange and settle-up logic for squareUp365.
 library;
 
 export 'src/balances.dart';

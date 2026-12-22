@@ -126,8 +126,8 @@ void main() {
       const PayoutMethod.handle(
         PayoutKind.monzo,
         'priya',
-      ).link(amount, reference: 'squareUp Trip').toString(),
-      'https://monzo.me/priya/55.00?d=squareUp+Trip',
+      ).link(amount, reference: 'squareUp365 Trip').toString(),
+      'https://monzo.me/priya/55.00?d=squareUp365+Trip',
     );
     expect(
       const PayoutMethod.handle(

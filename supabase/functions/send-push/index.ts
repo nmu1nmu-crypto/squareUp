@@ -23,7 +23,7 @@
 //                        Firebase > Project settings > Service accounts
 //                        (for Android phones)
 //   RESEND_API_KEY       optional, for emails (resend.com)
-//   EMAIL_FROM           optional, e.g. "squareUp <hello@your-domain>"
+//   EMAIL_FROM           optional, e.g. "squareUp365 <hello@your-domain>"
 //   REPORTS_EMAIL        optional, who gets reports; defaults to
 //                        info@squareup365.com
 // See supabase/README.md "Push notifications".
@@ -294,7 +294,7 @@ async function sendReminders(db: SupabaseClient<any>) {
   return { groups: byGroup.size, pushed, emailed };
 }
 
-/** Emails one report from the app's Report button to squareUp support. */
+/** Emails one report from the app's Report button to squareUp365 support. */
 // deno-lint-ignore no-explicit-any
 async function sendReport(db: SupabaseClient<any>, id: string) {
   const { data, error } = await db.from("content_reports")
@@ -325,7 +325,7 @@ async function sendReport(db: SupabaseClient<any>, id: string) {
 
 /**
  * Email through Resend (free tier: 3,000 a month). Needs the secrets
- * RESEND_API_KEY and EMAIL_FROM (e.g. "squareUp <hello@your-domain>", on a
+ * RESEND_API_KEY and EMAIL_FROM (e.g. "squareUp365 <hello@your-domain>", on a
  * domain verified in Resend). Without them, emails are skipped.
  */
 async function sendEmail(

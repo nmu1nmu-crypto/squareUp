@@ -50,7 +50,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // Sign-in screen in demo mode.
-    expect(find.bySemanticsLabel('squareUp'), findsOneWidget);
+    expect(find.bySemanticsLabel('squareUp365'), findsOneWidget);
     await tester.tap(find.text('Try the demo'));
     await tester.pumpAndSettle();
 

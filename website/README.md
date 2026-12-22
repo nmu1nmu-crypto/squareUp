@@ -1,6 +1,6 @@
 # squareUp365.com
 
-The squareUp website. The pages live in `../site/`; this folder holds the
+The squareUp365 website. The pages live in `../site/`; this folder holds the
 small Node.js server that runs them on Hostinger (no dependencies, no build).
 
 - **Phones** see a download card with the App Store and Google Play badges,
@@ -61,7 +61,7 @@ week, and every response carries security headers and a content security policy.
 Built with the Hallmark design rules (github.com/Nutlope/hallmark): the brand's
 own colours from the app (deep emerald `#064E3B`, app green `#3F987C`, mint
 `#6EE7B7`), Rethink Sans for headings, Figtree for text and Inter 800 only for
-the squareUp wordmark (all SIL Open Font License, self-hosted in
+the squareUp365 wordmark (all SIL Open Font License, self-hosted in
 `site/fonts/`). The decisions are recorded at the top of `site/site.css`.
 Screenshots in `site/img/screen-*.webp` are cut from the store images in the
 project files; replace them with the same names to update the site.

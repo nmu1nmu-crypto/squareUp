@@ -209,7 +209,7 @@ class _Message extends StatelessWidget {
               const SizedBox(height: 16),
               TextButton(
                 onPressed: () => context.go('/'),
-                child: const Text('Go to squareUp'),
+                child: const Text('Go to squareUp365'),
               ),
             ],
           ),

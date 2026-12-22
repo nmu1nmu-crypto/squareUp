@@ -7,8 +7,8 @@ import '../widgets/common.dart';
 
 const _faq = <(String, String)>[
   (
-    'How much does squareUp cost?',
-    'squareUp is free to download, and it has no ads.',
+    'How much does squareUp365 cost?',
+    'squareUp365 is free to download, and it has no ads.',
   ),
   (
     'How do I add an expense?',
@@ -26,7 +26,7 @@ const _faq = <(String, String)>[
   (
     'Can I save how a group usually splits?',
     'Yes. When you choose a split other than "equal between everyone", tick '
-        '"Use this split next time" and squareUp will start with it for that '
+        '"Use this split next time" and squareUp365 will start with it for that '
         'group.',
   ),
   (
@@ -37,10 +37,10 @@ const _faq = <(String, String)>[
   ),
   (
     'How does settling up work?',
-    'squareUp works out the fewest payments that square everyone up. Tap '
+    'squareUp365 works out the fewest payments that square everyone up. Tap '
         'Settle up to pay with your friend\'s Monzo, PayPal or Revolut link '
         '(the amount is filled in) or copy their bank details. Paid in cash '
-        'or another way? Record it from the same screen. squareUp never '
+        'or another way? Record it from the same screen. squareUp365 never '
         'holds your money.',
   ),
   (
@@ -51,7 +51,7 @@ const _faq = <(String, String)>[
         'your groups who owes you money.',
   ),
   (
-    'Can I add friends who aren\'t on squareUp?',
+    'Can I add friends who aren\'t on squareUp365?',
     'Yes. Add them by name in a group. Their share is tracked right away, '
         'and they can take over their place when they join.',
   ),
@@ -59,7 +59,7 @@ const _faq = <(String, String)>[
     'How do I block or report someone?',
     'Tap their photo in a group you share. You can also report an expense '
         '(tap it) or a whole group (its ... menu). Reports go to the '
-        'squareUp team, and the person isn\'t told.',
+        'squareUp365 team, and the person isn\'t told.',
   ),
   (
     'How do I delete my account?',
@@ -151,7 +151,7 @@ class PrivacyScreen extends StatelessWidget {
                 point(
                   Icons.block_rounded,
                   'No ads, no tracking',
-                  'squareUp shows no ads and doesn\'t sell or share your data '
+                  'squareUp365 shows no ads and doesn\'t sell or share your data '
                       'with advertisers.',
                 ),
                 point(
@@ -173,7 +173,7 @@ class PrivacyScreen extends StatelessWidget {
                   Icons.face_rounded,
                   'Face ID stays on your phone',
                   'The app lock uses your phone\'s own Face ID or passcode. '
-                      'squareUp never sees it.',
+                      'squareUp365 never sees it.',
                 ),
                 point(
                   Icons.delete_outline_rounded,
@@ -210,7 +210,7 @@ class PrivacyScreen extends StatelessWidget {
   }
 }
 
-/// A row that opens one of squareUp's web pages in the browser.
+/// A row that opens one of squareUp365's web pages in the browser.
 class _LinkRow extends StatelessWidget {
   const _LinkRow({
     super.key,

@@ -7,7 +7,7 @@ import 'package:squared_core/squared_core.dart';
 
 import 'free_features_test.dart' show start;
 
-/// A settled group with nobody else on squareUp in it: I paid for myself.
+/// A settled group with nobody else on squareUp365 in it: I paid for myself.
 Future<String> soloSettledGroup(DemoRepository repo) async {
   final id = await repo.createGroup(
     name: 'Solo Trip',
@@ -121,7 +121,7 @@ void main() {
     await tester.pumpAndSettle();
     await showButton(tester);
     expect(find.text('Delete 2 groups'), findsOneWidget);
-    // Christmas Party has Priya in it, who is on squareUp.
+    // Christmas Party has Priya in it, who is on squareUp365.
     expect(find.byKey(const Key('settled-shared-note')), findsOneWidget);
 
     await showButton(tester);
@@ -204,7 +204,7 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    // Christmas Party has Priya (on squareUp) in it: no bin.
+    // Christmas Party has Priya (on squareUp365) in it: no bin.
     await tester.scrollUntilVisible(
       find.byKey(const Key('archived-g-party')),
       200,

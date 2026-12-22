@@ -1,5 +1,5 @@
-// Disconnects squareUp from a person's Apple Account, just before the app
-// deletes their squareUp account. Apple requires this of apps that offer
+// Disconnects squareUp365 from a person's Apple Account, just before the app
+// deletes their squareUp365 account. Apple requires this of apps that offer
 // Sign in with Apple.
 //
 // Called by the signed-in app with {"code": "..."}: the one-time

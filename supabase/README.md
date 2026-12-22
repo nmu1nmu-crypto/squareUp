@@ -1,4 +1,4 @@
-# squareUp database
+# squareUp365 database
 
 Postgres schema for Supabase, as plain SQL migrations.
 
@@ -25,7 +25,7 @@ Postgres schema for Supabase, as plain SQL migrations.
 * **Exchange rates** come from [Frankfurter](https://frankfurter.dev) (free,
   no key, central-bank data) via the `refresh-exchange-rates` Edge Function.
 * **Placeholders.** A `group_members` row with `user_id = null` is a friend
-  who isn't on squareUp yet. Expenses point at member rows, so when that friend
+  who isn't on squareUp365 yet. Expenses point at member rows, so when that friend
   accepts an invite and claims the placeholder, their history comes with them.
 * **Row-level security** is on for every table. You only see groups you are
   an active member of. Real users can only join through an invite
@@ -86,7 +86,7 @@ Apple's sheet shows once more, and the app sends its one-time code to the
 `revoke-apple` Edge Function, which swaps it for a token and revokes it. No
 Apple token is stored. If that fails, or on Android and the web (no native
 Apple sheet), the account is still deleted and the app says how to remove
-squareUp in the person's Apple Account.
+squareUp365 in the person's Apple Account.
 
 Setup, once:
 
@@ -181,7 +181,7 @@ wording lives in `functions/send-push/notices.ts`
 Email setup (once): create a free [Resend](https://resend.com) account
 (3,000 emails a month), add and verify a domain you own, then add Edge
 Function secrets `RESEND_API_KEY` and `EMAIL_FROM` (for example
-`squareUp <hello@your-domain>`). Without them pushes still go out and
+`squareUp365 <hello@your-domain>`). Without them pushes still go out and
 emails are skipped.
 
 Email changes (Account > Email): turn **off** Authentication > Providers >

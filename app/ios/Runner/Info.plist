@@ -3,23 +3,23 @@
 <plist version="1.0">
 <dict>
 	<key>NSFaceIDUsageDescription</key>
-	<string>squareUp can use Face ID to lock the app.</string>
+	<string>squareUp365 can use Face ID to lock the app.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>squareUp uses the camera to photograph receipts and group cover photos.</string>
+	<string>squareUp365 uses the camera to photograph receipts and group cover photos.</string>
 	<key>NSCalendarsUsageDescription</key>
-	<string>squareUp adds your court bookings to your calendar when you ask it to.</string>
+	<string>squareUp365 adds your court bookings to your calendar when you ask it to.</string>
 	<key>NSCalendarsWriteOnlyAccessUsageDescription</key>
-	<string>squareUp adds your court bookings to your calendar when you ask it to.</string>
+	<string>squareUp365 adds your court bookings to your calendar when you ask it to.</string>
 	<key>NSContactsUsageDescription</key>
-	<string>squareUp lists your contacts when you add people to a group, so you can pick them quickly. They stay on your phone.</string>
+	<string>squareUp365 lists your contacts when you add people to a group, so you can pick them quickly. They stay on your phone.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>squareUp lets you pick receipt and group cover photos from your library.</string>
+	<string>squareUp365 lets you pick receipt and group cover photos from your library.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>squareUp</string>
+	<string>squareUp365</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -27,7 +27,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>squareUp</string>
+	<string>squareUp365</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>

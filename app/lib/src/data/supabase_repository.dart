@@ -711,7 +711,7 @@ class SupabaseRepository extends SquaredRepository {
       'expense_payers(member_id, amount_minor), '
       'expense_splits(member_id, owed_minor)';
 
-  /// The member's profile photo, when they're on squareUp and chose one.
+  /// The member's profile photo, when they're on squareUp365 and chose one.
   static String? _avatarPath(Map m) =>
       (m['profiles'] as Map?)?['avatar_path'] as String?;
 

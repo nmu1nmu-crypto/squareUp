@@ -1,4 +1,4 @@
-// The email squareUp support gets when someone taps Report in the app.
+// The email squareUp365 support gets when someone taps Report in the app.
 // Pure function, so it can be tested without an email service
 // (report_test.ts). Plain on purpose: it goes to us, not to a customer.
 

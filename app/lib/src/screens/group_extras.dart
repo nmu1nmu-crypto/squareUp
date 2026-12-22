@@ -134,7 +134,7 @@ Future<void> showPeopleSheet(
                             key: Key('member-status-${m.id}'),
                           ),
                         )
-                      : const Text('On squareUp'),
+                      : const Text('On squareUp365'),
                   trailing: m.isPlaceholder
                       ? TextButton(
                           key: Key('invite-${m.id}'),
@@ -325,8 +325,8 @@ class _InviteLinkScreenState extends State<InviteLinkScreen> {
   }
 
   String get _message => _memberName == null
-      ? 'Join "$_groupName" on squareUp to split costs with me: $_link'
-      : 'Hi $_memberName, join "$_groupName" on squareUp to see what you '
+      ? 'Join "$_groupName" on squareUp365 to split costs with me: $_link'
+      : 'Hi $_memberName, join "$_groupName" on squareUp365 to see what you '
             'owe and split costs with me: $_link';
 
   void _toast(String text) => ScaffoldMessenger.of(context)
@@ -354,7 +354,7 @@ class _InviteLinkScreenState extends State<InviteLinkScreen> {
     await SharePlus.instance.share(
       ShareParams(
         text: _message,
-        subject: 'Join $_groupName on squareUp',
+        subject: 'Join $_groupName on squareUp365',
         sharePositionOrigin: box == null
             ? null
             : box.localToGlobal(Offset.zero) & box.size,
@@ -457,7 +457,7 @@ class _InviteLinkScreenState extends State<InviteLinkScreen> {
                               'everything already split. It works once.'
                         : 'Anyone with this link can join "$_groupName". '
                               'Only share it with people you trust. If they '
-                              'are new to squareUp, the link helps them get '
+                              'are new to squareUp365, the link helps them get '
                               'the app and sign up first.',
                     style: text.bodyMedium?.copyWith(color: sq.mutedInk),
                   ),

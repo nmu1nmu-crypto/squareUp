@@ -6,7 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'free_features_test.dart' show start;
 
-/// Records what "Rate squareUp" asks the store plugin to do.
+/// Records what "Rate squareUp365" asks the store plugin to do.
 class _FakeReview extends InAppReviewPlatform with MockPlatformInterfaceMixin {
   final calls = <String>[];
   @override
@@ -40,7 +40,9 @@ void main() {
   });
   tearDown(() => debugDefaultTargetPlatformOverride = null);
 
-  testWidgets('Android: Rate squareUp opens the Play listing', (tester) async {
+  testWidgets('Android: Rate squareUp365 opens the Play listing', (
+    tester,
+  ) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     await _tapRate(tester);
     expect(find.text('Write a review on Google Play'), findsOneWidget);
@@ -48,13 +50,14 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
-  testWidgets('iPhone: Rate squareUp opens Write a Review in the App Store', (
-    tester,
-  ) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
-    await _tapRate(tester);
-    expect(find.text('Write a review on the App Store'), findsOneWidget);
-    expect(review.calls, ['openStoreListing:6848791455']);
-    debugDefaultTargetPlatformOverride = null;
-  });
+  testWidgets(
+    'iPhone: Rate squareUp365 opens Write a Review in the App Store',
+    (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      await _tapRate(tester);
+      expect(find.text('Write a review on the App Store'), findsOneWidget);
+      expect(review.calls, ['openStoreListing:6848791455']);
+      debugDefaultTargetPlatformOverride = null;
+    },
+  );
 }

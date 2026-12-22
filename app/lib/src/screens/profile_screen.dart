@@ -116,7 +116,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Future<void> _toggleLock(bool on) async {
     final ok = await confirmOwner(
-      on ? 'Turn on the squareUp lock' : 'Turn off the squareUp lock',
+      on ? 'Turn on the squareUp365 lock' : 'Turn off the squareUp365 lock',
     );
     if (!ok) return;
     await LocalPrefs.setAppLock(on);
@@ -158,7 +158,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Rating opens once squareUp is in the App Store.'),
+          content: Text('Rating opens once squareUp365 is in the App Store.'),
         ),
       );
     }
@@ -172,7 +172,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         title: const Text('Not confirmed with Apple'),
         content: const Text(
           'Your account has not been deleted yet. You can still delete it, '
-          'but you would need to remove squareUp from your Apple Account '
+          'but you would need to remove squareUp365 from your Apple Account '
           'yourself.',
         ),
         actions: [
@@ -200,7 +200,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       builder: (context) => AlertDialog(
         title: const Text('Delete your account?'),
         content: const Text(
-          'This deletes your squareUp account and signs you out. It cannot '
+          'This deletes your squareUp365 account and signs you out. It cannot '
           'be undone.\n\nExpenses you shared with friends stay in their '
           'groups under your name, so their balances still add up.',
         ),
@@ -237,7 +237,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           SnackBar(
             duration: const Duration(seconds: 15),
             content: const Text(
-              'Account deleted. To finish, remove squareUp from "Sign in '
+              'Account deleted. To finish, remove squareUp365 from "Sign in '
               'with Apple" in your Apple Account.',
             ),
             action: SnackBarAction(
@@ -423,7 +423,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         title: const Text('Lock with Face ID'),
                         subtitle: Text(
                           _lockAvailable
-                              ? 'Ask for Face ID or your passcode when opening squareUp'
+                              ? 'Ask for Face ID or your passcode when opening squareUp365'
                               : 'Set up Face ID or a passcode on this phone first',
                         ),
                         activeThumbColor: context.sq.green,
@@ -463,7 +463,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ListTile(
                       key: const Key('rate-app'),
                       leading: const _RowIcon(Icons.star_outline_rounded),
-                      title: const Text('Rate squareUp'),
+                      title: const Text('Rate squareUp365'),
                       subtitle: Text(
                         defaultTargetPlatform == TargetPlatform.android
                             ? 'Write a review on Google Play'
@@ -477,7 +477,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       leading: const _RowIcon(Icons.language_rounded),
                       title: const Text('squareUp365.com'),
                       subtitle: const Text(
-                        'Our website, to share squareUp with friends',
+                        'Our website, to share squareUp365 with friends',
                       ),
                       trailing: const Icon(Icons.open_in_new_rounded),
                       onTap: () => launchUrl(
@@ -496,8 +496,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 const SizedBox(height: 16),
                 Text(
                   _version.isEmpty
-                      ? 'squareUp by squareUp365 · no ads'
-                      : 'squareUp $_version by squareUp365 · no ads',
+                      ? 'squareUp365 · no ads'
+                      : 'squareUp365 $_version · no ads',
                   textAlign: TextAlign.center,
                   style: text.bodySmall?.copyWith(color: muted),
                 ),

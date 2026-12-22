@@ -47,9 +47,9 @@ export async function clientSecret(k: AppleKey, now = Date.now()) {
 
 /**
  * Swaps the one-time [code] from Apple's sheet for a refresh token and
- * revokes it, which removes squareUp from the person's Apple Account.
+ * revokes it, which removes squareUp365 from the person's Apple Account.
  * Nothing is revoked if the code is for a different Apple Account than
- * [appleUserId], the one linked to the squareUp account.
+ * [appleUserId], the one linked to the squareUp365 account.
  */
 export async function revokeApple(
   k: AppleKey,

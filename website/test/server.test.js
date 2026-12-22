@@ -34,7 +34,7 @@ test("clean URLs, and .html redirects to them", async () => {
 test("invite links serve the join page", async () => {
   const res = await get("/join/AbC123_x");
   assert.equal(res.status, 200);
-  assert.match(await res.text(), /Join a group on squareUp/);
+  assert.match(await res.text(), /Join a group on squareUp365/);
 });
 
 test("app-link files are JSON", async () => {

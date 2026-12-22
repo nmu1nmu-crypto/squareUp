@@ -215,7 +215,7 @@ void main() {
       } else {
         expect(how.any((l) => l.contains('owes £')), isTrue, reason: '$how');
       }
-      // James is on squareUp in the demo: he is told; I am not.
+      // James is on squareUp365 in the demo: he is told; I am not.
       expect(n.notify(me: p.from.userId), contains(p.to.userId));
       expect(n.notify(me: p.from.userId), isNot(contains(p.from.userId)));
     });

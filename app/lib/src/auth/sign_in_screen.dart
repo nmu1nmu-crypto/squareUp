@@ -290,7 +290,7 @@ class SquaredLogo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Semantics(
-      label: 'squareUp logo',
+      label: 'squareUp365 logo',
       child: CustomPaint(size: Size.square(size), painter: _LogoPainter()),
     );
   }

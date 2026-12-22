@@ -51,7 +51,7 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
     _asking = true;
     try {
       final ok = await LocalAuthentication().authenticate(
-        localizedReason: 'Unlock squareUp',
+        localizedReason: 'Unlock squareUp365',
       );
       if (ok && mounted) setState(() => _locked = false);
     } catch (_) {
@@ -79,7 +79,7 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
                       const SquaredLogo(size: 72),
                       const SizedBox(height: 20),
                       Text(
-                        'squareUp is locked',
+                        'squareUp365 is locked',
                         style: Theme.of(context).textTheme.titleLarge,
                       ),
                       const SizedBox(height: 20),
