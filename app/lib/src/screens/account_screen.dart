@@ -5,6 +5,7 @@ import '../data/models.dart';
 import '../data/repository.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/report_sheet.dart';
 import 'profile_screen.dart' show currencyLabel, pickSettleCurrency;
 
 /// Time zones people are most likely to pick, by IANA name. The label is the
@@ -394,8 +395,8 @@ class BlocklistScreen extends StatelessWidget {
               children: [
                 Text(
                   "People you block can't add you to groups, invite you, or "
-                  'see your new expenses. To block someone, tap their photo in '
-                  'a group you share.',
+                  'see your new expenses. To block or report someone, tap '
+                  'their photo in a group you share.',
                   style: text.bodyMedium?.copyWith(color: context.sq.mutedInk),
                 ),
                 const SizedBox(height: 16),
@@ -438,8 +439,13 @@ class BlocklistScreen extends StatelessWidget {
 }
 
 /// Sheet shown when tapping someone in a group: who they are, and a way to
-/// block them.
-Future<void> showMemberSheet(BuildContext context, Member m) async {
+/// report or block them.
+Future<void> showMemberSheet(
+  BuildContext context,
+  Member m, {
+  required String groupId,
+}) async {
+  final outer = context;
   final repo = AppScope.of(context).repository;
   final blocked = m.userId == null
       ? false
@@ -483,6 +489,20 @@ Future<void> showMemberSheet(BuildContext context, Member m) async {
                     blocked
                         ? await repo.unblock(m.userId!)
                         : await repo.block(m);
+                  },
+                ),
+                const SizedBox(height: 4),
+                TextButton.icon(
+                  key: const Key('report-member'),
+                  icon: const Icon(Icons.flag_outlined),
+                  label: Text('Report ${m.name}'),
+                  onPressed: () {
+                    Navigator.pop(context);
+                    showReportSheet(
+                      outer,
+                      ReportTarget.person(groupId, m),
+                      canBlock: !blocked,
+                    );
                   },
                 ),
               ],

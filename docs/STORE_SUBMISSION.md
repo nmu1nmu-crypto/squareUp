@@ -9,7 +9,7 @@ What the app already does to meet store rules:
 | Privacy policy, in the store listing and inside the app | <https://squareup365.com/privacy>; Profile › Privacy › Privacy policy |
 | Support page | <https://squareup365.com/support>; Profile › Help › Contact support |
 | Sign in with Apple, offered alongside Google (Apple 4.8) | Sign-in screen |
-| Blocking people, and a way to report them (Apple 1.2) | Tap a person's photo in a group; Profile › Account › Manage your blocklist; reports go to info@squareup365.com |
+| Reporting and blocking (Apple 1.2) | Report: tap a person's photo, tap an expense someone else added, or a group's ... menu › Report group. Block: tap a person's photo; Profile › Account › Manage your blocklist. Reports are saved in `content_reports` and emailed to info@squareup365.com |
 | A way for reviewers to sign in | "Sign in with a password" on the sign-in screen |
 | Encryption export question | `ITSAppUsesNonExemptEncryption = false` in `Info.plist` |
 | Android target API 36 | Flutter's default `targetSdk` |
@@ -45,7 +45,7 @@ Store images are in the project files under `squareup-store/`: `iphone-6.9/`
    expenses. Then sign back in as yourself.
 3. **Use the right build.** Submit the newest TestFlight build, made after the
    wording changes and the Sign in with Apple change were merged. Open it once
-   and check that signing in, adding an expense and settling up work.
+   and check that signing in, adding an expense, settling up and Report work.
 
 ## 2. App Store Connect (iPhone)
 
@@ -87,6 +87,7 @@ tracking**.
 | Financial Info: Other Financial Info | Expenses, balances, Monzo / Revolut / PayPal usernames |
 | User Content: Emails or Text Messages | Booking emails people choose to forward |
 | User Content: Photos or Videos | Receipts, group covers, profile photos |
+| User Content: Customer Support | Reports people send with the Report button |
 | User Content: Other User Content | Group names, notes, names of people added |
 | Identifiers: User ID | Account |
 | Identifiers: Device ID | The notification token for the phone |
@@ -140,7 +141,9 @@ Privacy Policy URL: `https://squareup365.com/privacy`
   > Contacts are optional: they are listed on the phone so you can pick who to
   > add, and are never uploaded.
   > Content is visible only inside private groups. Tap a person's photo in a
-  > group to block them; reports go to info@squareup365.com.
+  > group to report or block them. Tap an expense someone else added to report
+  > it, or use the group's ... menu › Report group. Reports reach us by email
+  > at info@squareup365.com, and we can remove content and accounts.
 
 - Version Release: **Manually release this version**, so you pick the moment.
 - Then **Add for Review** › **Submit to App Review**.
@@ -184,7 +187,7 @@ in while it runs.
     info: User payment info (optional bank details under Get paid), Other
     financial info. Messages: Emails (booking emails people forward).
     Photos and videos: Photos. App activity: Other user-generated content.
-    Device or other IDs: the notification token. Do not tick Contacts: they
+    (this covers reports people send too). Device or other IDs: the notification token. Do not tick Contacts: they
     stay on the phone. For each: collected, not shared,
     processing not ephemeral, optional except Email and User IDs (required),
     purpose **App functionality** and **Account management**.

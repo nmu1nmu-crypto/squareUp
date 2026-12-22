@@ -470,6 +470,22 @@ class SupabaseRepository extends SquaredRepository {
   }
 
   @override
+  Future<void> report(
+    ReportTarget target,
+    ReportReason reason, {
+    String details = '',
+  }) => _db.rpc(
+    'report_content',
+    params: {
+      'p_kind': target.kind.name,
+      'p_group': target.groupId,
+      'p_target': target.id,
+      'p_reason': reason.name,
+      'p_details': details,
+    },
+  );
+
+  @override
   Future<void> updateMyName(String name) async {
     await _db.from('profiles').update({'display_name': name}).eq('id', _uid);
     notifyListeners();

@@ -1,7 +1,8 @@
 // Sends a push to everyone else in the group when something changes:
 // an expense added, edited or deleted, a payment, or someone joining.
 // Also sends settle-up breakdowns ({"settlement_id"}) and end-of-trip
-// settle reminders ({"reminders": true}) by push and email.
+// settle reminders ({"reminders": true}) by push and email, and passes
+// reports from the app's Report button ({"report_id"}) to support by email.
 //
 // Called by the queue_push() database trigger (pg_net) with
 // {"activity_id": 123} and the shared secret in x-push-secret. It reads who
@@ -23,6 +24,8 @@
 //                        (for Android phones)
 //   RESEND_API_KEY       optional, for emails (resend.com)
 //   EMAIL_FROM           optional, e.g. "squareUp <hello@your-domain>"
+//   REPORTS_EMAIL        optional, who gets reports; defaults to
+//                        info@squareup365.com
 // See supabase/README.md "Push notifications".
 
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
@@ -34,6 +37,7 @@ import {
   settlementNotice,
 } from "./notices.ts";
 import { apnsPayload, fcmMessage, type Push } from "./push.ts";
+import { type Report, reportEmail } from "./report.ts";
 
 type Target = {
   token: string;
@@ -65,6 +69,9 @@ Deno.serve(async (req) => {
   }
   if (typeof body.settlement_id === "string") {
     return Response.json(await sendSettlement(db, body.settlement_id));
+  }
+  if (typeof body.report_id === "string") {
+    return Response.json(await sendReport(db, body.report_id));
   }
   if (body.reminders === true) {
     return Response.json(await sendReminders(db));
@@ -287,12 +294,45 @@ async function sendReminders(db: SupabaseClient<any>) {
   return { groups: byGroup.size, pushed, emailed };
 }
 
+/** Emails one report from the app's Report button to squareUp support. */
+// deno-lint-ignore no-explicit-any
+async function sendReport(db: SupabaseClient<any>, id: string) {
+  const { data, error } = await db.from("content_reports")
+    .select("*").eq("id", id).single();
+  if (error || !data) return { error: error?.message ?? "not found" };
+  if (data.emailed_at) return { skipped: "already sent" };
+  const report = data as Report;
+  let name: string | null = null;
+  let email: string | null = null;
+  if (report.reporter_id) {
+    const [profile, account] = await Promise.all([
+      db.from("profiles").select("display_name")
+        .eq("id", report.reporter_id).maybeSingle(),
+      db.auth.admin.getUserById(report.reporter_id),
+    ]);
+    name = profile.data?.display_name ?? null;
+    email = account.data.user?.email ?? null;
+  }
+  const mail = reportEmail(report, { name, email });
+  const to = Deno.env.get("REPORTS_EMAIL") || "info@squareup365.com";
+  const emailed = await sendEmail(to, mail, mail.replyTo);
+  if (emailed) {
+    await db.from("content_reports")
+      .update({ emailed_at: new Date().toISOString() }).eq("id", id);
+  }
+  return { emailed };
+}
+
 /**
  * Email through Resend (free tier: 3,000 a month). Needs the secrets
  * RESEND_API_KEY and EMAIL_FROM (e.g. "squareUp <hello@your-domain>", on a
  * domain verified in Resend). Without them, emails are skipped.
  */
-async function sendEmail(to: string, n: Notice) {
+async function sendEmail(
+  to: string,
+  n: Pick<Notice, "subject" | "text" | "html">,
+  replyTo?: string | null,
+) {
   const key = Deno.env.get("RESEND_API_KEY");
   const from = Deno.env.get("EMAIL_FROM");
   if (!key || !from) return false;
@@ -308,6 +348,7 @@ async function sendEmail(to: string, n: Notice) {
       subject: n.subject,
       text: n.text,
       html: n.html,
+      ...(replyTo ? { reply_to: replyTo } : {}),
     }),
   });
   if (!res.ok) {

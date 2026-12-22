@@ -16,6 +16,7 @@ import '../layout.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/photo_picker.dart';
+import '../widgets/report_sheet.dart';
 import '../widgets/settle_row.dart';
 import 'account_screen.dart' show showMemberSheet;
 import 'group_extras.dart';
@@ -514,7 +515,11 @@ class _Header extends StatelessWidget {
                     widthFactor: 0.82,
                     child: GestureDetector(
                       key: Key('member-${shownMembers[i].id}'),
-                      onTap: () => showMemberSheet(context, shownMembers[i]),
+                      onTap: () => showMemberSheet(
+                        context,
+                        shownMembers[i],
+                        groupId: g.id,
+                      ),
                       child: MemberAvatar(
                         shownMembers[i],
                         radius: 27,
@@ -655,6 +660,7 @@ class _MoreMenu extends StatelessWidget {
         'settle' => onSettleUp(),
         'balances' => onBalances(),
         'notes' => editGroupNotes(context, g),
+        'report' => showReportSheet(context, ReportTarget.group(g)),
         _ => onAddMember(),
       },
       itemBuilder: (_) => [
@@ -681,6 +687,10 @@ class _MoreMenu extends StatelessWidget {
           const PopupMenuItem(value: 'nodates', child: Text('Remove dates')),
         const PopupMenuItem(value: 'notes', child: Text('Group notes')),
         const PopupMenuItem(value: 'cover', child: Text('Change cover photo')),
+        if (!isNew) ...[
+          const PopupMenuDivider(),
+          item('report', Icons.flag_outlined, 'Report group'),
+        ],
       ],
       child: const _RoundButton(icon: Icons.more_horiz_rounded),
     );
@@ -1339,6 +1349,23 @@ class _ExpenseCard extends StatelessWidget {
                     icon: const Icon(Icons.delete_outline_rounded),
                     label: const Text('Delete expense'),
                     onPressed: () => _delete(context),
+                  ),
+                ),
+              ] else ...[
+                const SizedBox(height: 4),
+                SizedBox(
+                  width: double.infinity,
+                  child: TextButton.icon(
+                    key: const Key('report-expense'),
+                    icon: const Icon(Icons.flag_outlined),
+                    label: const Text('Report expense'),
+                    onPressed: () {
+                      Navigator.pop(context);
+                      showReportSheet(
+                        outerContext,
+                        ReportTarget.expense(detail.summary.id, e),
+                      );
+                    },
                   ),
                 ),
               ],

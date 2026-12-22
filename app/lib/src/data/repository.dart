@@ -345,6 +345,13 @@ abstract class SquaredRepository extends ChangeNotifier {
   Future<void> block(Member member);
   Future<void> unblock(String userId);
 
+  /// Sends a report to squareUp support. The person reported isn't told.
+  Future<void> report(
+    ReportTarget target,
+    ReportReason reason, {
+    String details = '',
+  });
+
   /// Deletes the account. Groups keep the person's history under their name.
   Future<void> deleteAccount();
 

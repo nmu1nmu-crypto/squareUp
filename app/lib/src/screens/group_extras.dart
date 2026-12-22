@@ -156,7 +156,7 @@ Future<void> showPeopleSheet(
                       : null,
                   onTap: () {
                     Navigator.pop(sheet);
-                    showMemberSheet(context, m);
+                    showMemberSheet(context, m, groupId: groupId);
                   },
                 ),
             ],
