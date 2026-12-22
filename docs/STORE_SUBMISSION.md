@@ -29,8 +29,8 @@ upgrade to Pro (daily backups, kept 7 days), change that line and
 stores, so a paid plan stays possible later. "Free to download" is fine on
 the website. Leave prices out of store text and images (Apple 2.3.7).
 
-Store images are in the project files under `squareup-store/`: `iphone-6.9/`
-(1320×2868), `android-phone/` (1080×1920), `play-feature-graphic.png`
+Store images are in the project files under `squareup-store/`: `iphone-6.3/`
+(1206×2622, the size App Store Connect asks for), `iphone-6.9/` (1320×2868), `android-phone/` (1080×1920), `play-feature-graphic.png`
 (1024×500) and `play-icon-512.png`. The app screens in them come from
 `app/test/store_screens_test.dart`, which says how to remake them.
 
@@ -97,8 +97,8 @@ uploaded. Do not tick Location, Browsing History, Usage Data or Diagnostics.
 Privacy Policy URL: `https://squareup365.com/privacy`
 
 **iOS App › 1.0 Prepare for Submission**
-- Screenshots: upload the seven files from `squareup-store/iphone-6.9/`, in
-  order, to the largest iPhone slot.
+- Screenshots: upload the seven files from `squareup-store/iphone-6.3/`, in
+  order, to the iPhone screenshot slot.
 - Promotional text: `Track shared costs in any currency and settle up with the
   fewest payments. No ads.`
 - Description:

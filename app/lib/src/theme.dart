@@ -270,7 +270,7 @@ Color owedColor(BuildContext context) => context.sq.greenDark;
 /// Colour for money you owe.
 Color oweColor(BuildContext context) => context.sq.owe;
 
-/// The "squareUp365" wordmark: the capital U in the main green, 365 lighter.
+/// The "squareUp365" wordmark: the capital U and 365 in the main green.
 class Wordmark extends StatelessWidget {
   const Wordmark({super.key, this.style});
   final TextStyle? style;
@@ -292,11 +292,7 @@ class Wordmark extends StatelessWidget {
           const TextSpan(text: 'p'),
           TextSpan(
             text: '365',
-            style: TextStyle(
-              fontWeight: FontWeight.w500,
-              color: (base.color ?? Theme.of(context).colorScheme.onSurface)
-                  .withValues(alpha: 0.72),
-            ),
+            style: TextStyle(color: Theme.of(context).colorScheme.primary),
           ),
         ],
       ),
