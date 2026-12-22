@@ -35,7 +35,7 @@ class SettleNotice {
 
   bool get acrossGroups => legs.length > 1;
 
-  /// People on squareUp to tell, other than whoever records it: the person
+  /// People on squareUp365 to tell, other than whoever records it: the person
   /// on the other side, plus (when simplified) anyone whose debts with
   /// these two the payment stands in for.
   Set<String> notify({required String? me}) => {
@@ -132,7 +132,7 @@ class SettleNoticeLeg {
   /// Every suggested payment in the group at the time, for context.
   final List<String> plan;
 
-  /// Other people on squareUp whose debts this payment stands in for.
+  /// Other people on squareUp365 whose debts this payment stands in for.
   final Set<String> alsoAffects;
 
   Map<String, Object?> toJson() => {
@@ -199,7 +199,7 @@ class SettleNoticeLeg {
     List<Map<String, Object?>> table,
   ) {
     final lines = <String>[
-      'squareUp adds up what each person paid and what their share was. '
+      'squareUp365 adds up what each person paid and what their share was. '
           'Anyone who paid more than their share is owed the difference; '
           'anyone who paid less owes it. It then finds the fewest payments '
           'that bring everyone to zero, so you may pay someone you never '
@@ -326,7 +326,7 @@ class SettleNoticeLeg {
     return lines;
   }
 
-  /// People on squareUp who, bill by bill, owe or are owed by the payer or
+  /// People on squareUp365 who, bill by bill, owe or are owed by the payer or
   /// payee but come out square overall, so the simplified plan has them pay
   /// nothing: this payment settles their part for them.
   static Set<String> _rerouted(GroupDetail g, PendingPayment p) {

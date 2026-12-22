@@ -133,10 +133,10 @@ class _SettledGroupsScreenState extends State<SettledGroupsScreen> {
             const SizedBox(height: 12),
             Text(
               shared == 1
-                  ? '1 group is shared with other people on squareUp, so it '
+                  ? '1 group is shared with other people on squareUp365, so it '
                         'will be archived instead. Their history stays theirs.'
                   : '$shared groups are shared with other people on '
-                        'squareUp, so they will be archived instead. Their '
+                        'squareUp365, so they will be archived instead. Their '
                         'history stays theirs.',
               key: const Key('settled-shared-note'),
               style: text.bodySmall?.copyWith(color: sq.mutedInk),
@@ -190,7 +190,7 @@ class _SettledGroupsScreenState extends State<SettledGroupsScreen> {
                           onPressed: _busy ? null : () => _unarchive(repo, g),
                           child: const Text('Unarchive'),
                         ),
-                        // Only my own groups with nobody else on squareUp
+                        // Only my own groups with nobody else on squareUp365
                         // in them can be deleted, so nobody loses history.
                         if (g.summary.createdByMe && g.onlyMe)
                           IconButton(

@@ -21,8 +21,8 @@ class ExportData {
   final List<GroupDetail> groups;
   final DateTime now;
 
-  /// e.g. squareUp-export-2026-12-20
-  String get baseName => 'squareUp-export-${_date(now)}';
+  /// e.g. squareUp365-export-2026-12-20
+  String get baseName => 'squareUp365-export-${_date(now)}';
 
   static const expenseHeader = [
     'Group',

@@ -6,7 +6,7 @@ import '../config.dart';
 import '../data/models.dart';
 import '../theme.dart';
 
-/// Asks why [target] is being reported and sends it to squareUp support.
+/// Asks why [target] is being reported and sends it to squareUp365 support.
 /// With [canBlock], also offers to block the person at the same time.
 Future<void> showReportSheet(
   BuildContext context,
@@ -120,7 +120,7 @@ class _ReportSheetState extends State<_ReportSheet> {
           }, style: text.titleLarge),
           const SizedBox(height: 4),
           Text(
-            'What\'s wrong? Your report goes to the squareUp team. Nobody in '
+            'What\'s wrong? Your report goes to the squareUp365 team. Nobody in '
             'the group is told.',
             style: text.bodyMedium?.copyWith(color: muted),
           ),

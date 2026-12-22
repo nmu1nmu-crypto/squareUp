@@ -1,4 +1,4 @@
-# Releasing squareUp
+# Releasing squareUp365
 
 Builds run in the cloud on GitHub Actions, so no Mac is needed. After the
 one-time setup below, every merge to `main` builds the app and sends it to
@@ -39,7 +39,7 @@ Paste values exactly, with nothing added.
    It registers `app.squareup.split` with Apple, then stops and asks you to
    create the app. (This takes about a minute.)
 5. **Create the app record.** App Store Connect › Apps › **+** › New App:
-   iOS, name `squareUp` (if taken, try `squareUp: Split Bills`), primary
+   iOS, name `squareUp365`, primary
    language English (UK), bundle ID `app.squareup.split`, SKU `squareup`.
 6. **Run the iOS workflow again.** About 20 minutes later the build appears in
    App Store Connect › TestFlight (Apple processes it for 10-30 minutes).
@@ -72,7 +72,7 @@ Paste values exactly, with nothing added.
 3. **Build once.** Actions › Android to Google Play › Run workflow. Download
    the `squareUp-android-…` artifact; inside is `app-release.aab`.
 4. **Create the app in Play Console** (All apps › Create app, name
-   `squareUp`, app, free). Then Test and release › Testing › Internal testing
+   `squareUp365`, app, free). Then Test and release › Testing › Internal testing
    › Create new release, accept Play App Signing, upload that `.aab` by hand
    (Google requires the very first upload to be manual), add testers' emails,
    and roll it out.
@@ -81,7 +81,7 @@ Paste values exactly, with nothing added.
      project, enable the **Google Play Android Developer API**, create a
      service account, and download a **JSON key** for it.
    - In Play Console › Users and permissions › Invite new users, invite the
-     service account's email, give it access to squareUp with "Release to
+     service account's email, give it access to squareUp365 with "Release to
      testing tracks".
    - Add GitHub secret `PLAY_SERVICE_ACCOUNT_JSON` with the whole JSON file.
    - Add a repository **variable** (Variables tab, not Secrets)

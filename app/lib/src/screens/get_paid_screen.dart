@@ -28,9 +28,9 @@ class GetPaidScreen extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
               children: [
                 Text(
-                  'When friends settle up with you, squareUp opens your link '
+                  'When friends settle up with you, squareUp365 opens your link '
                   'with the amount filled in. The money goes straight to '
-                  'you. squareUp never holds it.',
+                  'you. squareUp365 never holds it.',
                   style: text.bodyMedium?.copyWith(color: context.sq.mutedInk),
                 ),
                 const SizedBox(height: 12),

@@ -5,12 +5,12 @@ website's Node server (`website/server.js`). Links sent before 20 Dec 2026
 used `squareup-split.pages.dev`, which still works and still opens the app.
 
 > Never use `squareup.pages.dev`. That Cloudflare Pages name belongs to
-> someone else (it showed a gambling site), not to squareUp.
+> someone else (it showed a gambling site), not to squareUp365.
 
 ## How it works
 
 - `site/join.html` is the page a link opens in a browser. It shows the group
-  name (Supabase `preview_invitation`, anon), an **Open in squareUp** button
+  name (Supabase `preview_invitation`, anon), an **Open in squareUp365** button
   (`app.squared://open/join/<token>`) and store links. `site/_redirects`
   serves every `/join/*` path from it.
 - `site/.well-known/apple-app-site-association` (iOS universal links) and

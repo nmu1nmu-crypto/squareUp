@@ -1,4 +1,4 @@
-# Submitting squareUp to the App Store and Google Play
+# Submitting squareUp365 to the App Store and Google Play
 
 What the app already does to meet store rules:
 
@@ -49,11 +49,10 @@ Store images are in the project files under `squareup-store/`: `iphone-6.9/`
 
 ## 2. App Store Connect (iPhone)
 
-App Store Connect › Apps › squareUp Split.
+App Store Connect › Apps › squareUp365.
 
 **General › App Information**
-- Name: `squareUp365` (now "squareUp Split"; the name under the icon stays
-  squareUp). If Apple says it is taken, use `squareUp365: Split Bills`.
+- Name: `squareUp365`, the same as the name under the icon.
 - Subtitle: `Split bills with friends`
 - Category: Finance (secondary: Travel)
 - Content rights: "Yes, it contains, shows or accesses third-party content"
@@ -64,7 +63,7 @@ App Store Connect › Apps › squareUp Split.
     shared beyond a private group.
   - Messaging and chat: **No**. People can add notes, not chat.
   - User-generated content: read Apple's definition beside the question. It is
-    about content shown widely to other users; squareUp's stays inside private
+    about content shown widely to other users; squareUp365's stays inside private
     groups, so **No**. If the wording covers private sharing too, answer Yes.
 
 **Business › Compliance › Digital Services Act:** Apple asks whether you are a
@@ -104,7 +103,7 @@ Privacy Policy URL: `https://squareup365.com/privacy`
   fewest payments. No ads.`
 - Description:
 
-  > squareUp is the simple way to split costs with friends, housemates and
+  > squareUp365 is the simple way to split costs with friends, housemates and
   > travel buddies. No ads.
   >
   > • Add an expense in seconds and split it equally, by percentage, by exact
@@ -122,7 +121,7 @@ Privacy Policy URL: `https://squareup365.com/privacy`
   > • Dark mode and Face ID lock
   >
   > Your groups are private: only the people in a group can see its expenses.
-  > squareUp keeps the record and never holds or moves your money.
+  > squareUp365 keeps the record and never holds or moves your money.
 
 - Keywords: `split,bills,expenses,group,trip,roommates,share,costs,iou,settle,travel,friends`
 - Support URL: `https://squareup365.com/support`
@@ -135,7 +134,7 @@ Privacy Policy URL: `https://squareup365.com/privacy`
   > Sign in: on the first screen tap "Sign in with a password" and use the
   > account above. Sign in with Apple also works.
   > Account deletion: Profile › Delete account.
-  > squareUp records shared expenses between friends. It does not hold, move
+  > squareUp365 records shared expenses between friends. It does not hold, move
   > or process money and is not a financial service. "Settle up" opens the
   > friend's own payment link in another app, or shows their bank details.
   > Contacts are optional: they are listed on the phone so you can pick who to
@@ -192,7 +191,7 @@ in while it runs.
     processing not ephemeral, optional except Email and User IDs (required),
     purpose **App functionality** and **Account management**.
 - Financial features: "My app doesn't provide any financial features"
-  (squareUp only records debts between friends; it moves no money).
+  (squareUp365 only records debts between friends; it moves no money).
 - Government app: No. Health: none.
 
 **Closed test:** Test and release › Testing › Closed testing › create a

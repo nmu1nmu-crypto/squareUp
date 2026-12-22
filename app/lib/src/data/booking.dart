@@ -154,7 +154,7 @@ class PhotonVenueSearch implements VenueSearch {
             'limit': '10',
             'lang': language,
           }),
-          headers: const {'User-Agent': 'squareUp-app'},
+          headers: const {'User-Agent': 'squareUp365-app'},
         )
         .timeout(const Duration(seconds: 8));
     if (res.statusCode != 200) {

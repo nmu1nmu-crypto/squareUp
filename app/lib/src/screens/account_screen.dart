@@ -236,7 +236,7 @@ class _AccountBody extends StatelessWidget {
               label: 'Sign-in',
               value: scope.auth.signInMethods.join(' · '),
               note:
-                  'squareUp has no password to forget. You sign in with '
+                  'squareUp365 has no password to forget. You sign in with '
                   'Apple or a one-tap link sent to your email.',
             ),
           ],
@@ -467,8 +467,8 @@ Future<void> showMemberSheet(
               const SizedBox(height: 4),
               Text(
                 m.isPlaceholder
-                    ? 'Not on squareUp yet'
-                    : (m.isMe ? 'This is you' : 'On squareUp'),
+                    ? 'Not on squareUp365 yet'
+                    : (m.isMe ? 'This is you' : 'On squareUp365'),
                 style: text.bodyMedium?.copyWith(color: context.sq.mutedInk),
               ),
               if (!m.isMe && !m.isPlaceholder) ...[
@@ -836,7 +836,7 @@ class _NotifySwitches extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
               child: Text(
-                'Phone alerts also need notifications allowed for squareUp '
+                'Phone alerts also need notifications allowed for squareUp365 '
                 'in iPhone Settings.',
                 style: Theme.of(context).textTheme.bodySmall
                     ?.copyWith(color: context.sq.mutedInk),

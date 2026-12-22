@@ -25,7 +25,7 @@ import 'common.dart';
 ///   someone at the same table. Or record that they paid me.
 /// - Neither: record it.
 ///
-/// squareUp never moves money: links hand off to the apps people already use.
+/// squareUp365 never moves money: links hand off to the apps people already use.
 Future<void> showSettleSheet(
   BuildContext context, {
   required String groupId,
@@ -99,8 +99,8 @@ class _SettleSheetState extends State<SettleSheet> {
   bool get _iGetPaid => widget.to.isMe;
   String _name(Member m) => m.isMe ? 'You' : m.name;
   String get _reference => widget.groupName == null || _combined
-      ? 'squareUp'
-      : 'squareUp ${widget.groupName}';
+      ? 'squareUp365'
+      : 'squareUp365 ${widget.groupName}';
 
   @override
   void didChangeDependencies() {
@@ -382,7 +382,7 @@ class _SettleSheetState extends State<SettleSheet> {
               ShareParams(
                 text:
                     'Hi $payee, I owe you ${widget.amount.format()} on '
-                    'squareUp. Add your Monzo, PayPal, Revolut or bank '
+                    'squareUp365. Add your Monzo, PayPal, Revolut or bank '
                     'details under Profile > Get paid and I can pay you in '
                     'a tap.',
               ),

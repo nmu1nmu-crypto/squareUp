@@ -10,16 +10,16 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config.dart';
 
-/// How disconnecting squareUp from someone's Apple Account went.
+/// How disconnecting squareUp365 from someone's Apple Account went.
 enum AppleDisconnect {
-  /// Apple has removed squareUp from their account.
+  /// Apple has removed squareUp365 from their account.
   done,
 
   /// They closed Apple's sheet.
   cancelled,
 
   /// It couldn't be done here (no Apple sheet on this device, or Apple
-  /// refused), so they have to remove squareUp in their Apple Account.
+  /// refused), so they have to remove squareUp365 in their Apple Account.
   byHand,
 }
 
@@ -60,7 +60,7 @@ abstract class AuthService extends ChangeNotifier {
 
   bool get usesApple => signInMethods.contains('Apple');
 
-  /// Removes squareUp from the person's Apple Account. Apple requires this
+  /// Removes squareUp365 from the person's Apple Account. Apple requires this
   /// when an account made with Sign in with Apple is deleted. Must run while
   /// still signed in, so before the account goes.
   Future<AppleDisconnect> disconnectApple() async => AppleDisconnect.done;

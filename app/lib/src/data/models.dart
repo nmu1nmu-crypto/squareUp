@@ -7,7 +7,7 @@ import '../config.dart';
 import 'booking.dart';
 
 /// A person in a group. [userId] is null for placeholders (friends who are
-/// not on squareUp yet).
+/// not on squareUp365 yet).
 class Member {
   const Member({
     required this.id,
@@ -408,7 +408,7 @@ class GroupDetail {
   bool get isSettled =>
       (expenses.isNotEmpty || payments.isNotEmpty) && summary.allSquare;
 
-  /// Nobody else on squareUp is in this group (friends added by name don't
+  /// Nobody else on squareUp365 is in this group (friends added by name don't
   /// count), so deleting it takes nothing away from anyone.
   bool get onlyMe => members.every((m) => m.isMe || m.userId == null);
 }

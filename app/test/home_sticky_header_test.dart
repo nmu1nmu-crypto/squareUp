@@ -4,7 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'free_features_test.dart' show start;
 
-/// Home keeps the logo, squareUp name and bell pinned at the top while the
+/// Home keeps the logo, squareUp365 name and bell pinned at the top while the
 /// page scrolls underneath.
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));

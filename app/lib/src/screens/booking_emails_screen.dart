@@ -317,7 +317,7 @@ class _BookingEmailsScreenState extends State<BookingEmailsScreen> {
               text:
                   'In Gmail, search for the venue\'s emails, for example '
                   'from:padelstars.co.uk, then open the search options and '
-                  'choose Create filter → Forward it to → your squareUp '
+                  'choose Create filter → Forward it to → your squareUp365 '
                   'address → Create filter.',
               action: 'Open Gmail filters',
               onAction: () => _open(gmailFilters),

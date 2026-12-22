@@ -10,7 +10,7 @@ void main() {
     final csv = data.toCsv();
     final lines = csv.trim().split('\r\n');
 
-    expect(data.baseName, 'squareUp-export-2026-12-20');
+    expect(data.baseName, 'squareUp365-export-2026-12-20');
     expect(csv.startsWith('\uFEFFType,Group,Date,Description'), isTrue);
     final expenses = groups.fold<int>(0, (n, g) => n + g.expenses.length);
     final payments = groups.fold<int>(0, (n, g) => n + g.payments.length);

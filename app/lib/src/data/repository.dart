@@ -313,7 +313,7 @@ abstract class SquaredRepository extends ChangeNotifier {
   /// Profile → Settled groups. Archives every settled group, or with
   /// [delete], deletes them for good.
   ///
-  /// A group is only deleted when nobody else on squareUp is in it (friends
+  /// A group is only deleted when nobody else on squareUp365 is in it (friends
   /// added by name don't count) and I made it. Groups shared with other
   /// people are archived instead, so their history stays theirs.
   Future<SettledCleanup> clearSettledGroups({required bool delete}) async {
@@ -345,7 +345,7 @@ abstract class SquaredRepository extends ChangeNotifier {
   Future<void> block(Member member);
   Future<void> unblock(String userId);
 
-  /// Sends a report to squareUp support. The person reported isn't told.
+  /// Sends a report to squareUp365 support. The person reported isn't told.
   Future<void> report(
     ReportTarget target,
     ReportReason reason, {

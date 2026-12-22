@@ -4,7 +4,7 @@
 // hosting (or any host that runs `npm start`). It serves the pages in
 // ../site (or ./public in a deploy bundle) with clean URLs, the group invite
 // page, the app-link files phones read, /get, which sends a phone
-// straight to its app store, and /app/, squareUp built for browsers.
+// straight to its app store, and /app/, squareUp365 built for browsers.
 //
 // Settings, all optional, from environment variables:
 //   PORT                       port to listen on (default 3000)
@@ -15,8 +15,8 @@
 //   ANDROID_SHA256_LIST        Android app links, a JSON list of SHA-256
 //                              fingerprints, e.g. ["AB:CD:..."]
 //   SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY  the invite page shows the group
-//   APP_STORE_URL              App Store listing (default: squareUp's listing)
-//   PLAY_URL                   Google Play listing (default: squareUp's listing)
+//   APP_STORE_URL              App Store listing (default: squareUp365's listing)
+//   PLAY_URL                   Google Play listing (default: squareUp365's listing)
 // A placeholder left empty here keeps whatever the deploy bundle already
 // filled in, so the same server works with a bundle built by GitHub Actions.
 

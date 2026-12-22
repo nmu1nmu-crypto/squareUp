@@ -367,7 +367,7 @@ class _AddMembersScreenState extends State<AddMembersScreen>
           if (rest.isNotEmpty) ...[
             const SizedBox(height: 14),
             Text(
-              q.isEmpty ? 'Friends on squareUp' : 'Matches',
+              q.isEmpty ? 'Friends on squareUp365' : 'Matches',
               style: text.titleSmall,
             ),
             for (final m in rest) row(m),
@@ -402,7 +402,9 @@ class _AddMembersScreenState extends State<AddMembersScreen>
                   child: Icon(Icons.contacts_outlined, color: sq.mutedInk),
                 ),
                 title: const Text('Allow contacts in Settings'),
-                subtitle: const Text('squareUp can\'t see your contacts yet'),
+                subtitle: const Text(
+                  'squareUp365 can\'t see your contacts yet',
+                ),
                 onTap: () async {
                   await PhoneContacts.instance.openSettings();
                 },
@@ -758,9 +760,9 @@ class _InviteStepState extends State<_InviteStep> {
   /// True once it went (or WhatsApp, Messages or Mail opened with it).
   Future<bool> _invite(PersonToAdd p, Uri link, Rect? origin) async {
     final sender = InviteSender.instance;
-    final subject = 'Join $_groupName on squareUp';
+    final subject = 'Join $_groupName on squareUp365';
     final message =
-        'Hi ${p.name}, join "$_groupName" on squareUp to see what you owe '
+        'Hi ${p.name}, join "$_groupName" on squareUp365 to see what you owe '
         'and split costs with me: $link';
     final c = p.contact;
     if (c != null) {

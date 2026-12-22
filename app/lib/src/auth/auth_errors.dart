@@ -63,7 +63,7 @@ String? friendlySignInError(Object e) {
 }
 
 const _offline =
-    "Can't reach squareUp. Check your internet connection and "
+    "Can't reach squareUp365. Check your internet connection and "
     'try again.';
 
 /// Checks the email box before anything is sent.

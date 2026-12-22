@@ -48,7 +48,7 @@ void main() {
 
     expect(find.text('Which one is you?'), findsOneWidget);
     expect(find.text("I'm Sarah"), findsOneWidget);
-    expect(find.text("I'm Tom"), findsNothing); // Already on squareUp.
+    expect(find.text("I'm Tom"), findsNothing); // Already on squareUp365.
     final join = tester.widget<FilledButton>(
       find.byKey(const Key('join-group')),
     );

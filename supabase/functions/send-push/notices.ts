@@ -85,7 +85,7 @@ export function settlementNotice(
   const even = d.amount.minor === 0;
   const where = across
     ? `${legs.length} groups`
-    : (legs[0]?.group_name ?? "squareUp");
+    : (legs[0]?.group_name ?? "squareUp365");
 
   const headline = even
     ? `${cap(from)} and ${to} are now square across ${where}.`
@@ -165,7 +165,7 @@ export function settlementNotice(
   return {
     title,
     body,
-    subject: `squareUp: ${headline.replace(/\.$/, "")}`,
+    subject: `squareUp365: ${headline.replace(/\.$/, "")}`,
     text: lines.join("\n"),
     html: settlementHtml(
       d,
@@ -262,8 +262,8 @@ export function reminderNotice(
     );
   }
   const ask = iOwe.length
-    ? "Open squareUp to settle up: tap Settle up in the group."
-    : "Open squareUp to send a request with your payment details.";
+    ? "Open squareUp365 to settle up: tap Settle up in the group."
+    : "Open squareUp365 to send a request with your payment details.";
   const title = `Time to settle up · ${groupName}`;
   const body = [ended, ...parts, ask].join(" ");
   const lines = [ended, "", ...parts, "", ask, "",
@@ -272,7 +272,7 @@ export function reminderNotice(
   return {
     title,
     body,
-    subject: `squareUp: time to settle up for ${groupName}`,
+    subject: `squareUp365: time to settle up for ${groupName}`,
     text: lines.join("\n"),
     html: emailHtml({
       preheader: body,
@@ -288,8 +288,8 @@ export function reminderNotice(
               "the group). The app shows the same, in your own currency.",
           ),
       }],
-      button: { text: "Settle up in squareUp", href: SITE },
-      reason: `You're getting this because ${groupName} on squareUp ended and ` +
+      button: { text: "Settle up in squareUp365", href: SITE },
+      reason: `You're getting this because ${groupName} on squareUp365 ended and ` +
         "you still have money to settle there.",
     }),
     groupId,
@@ -314,9 +314,9 @@ function longDate(iso: string) {
 
 function footer() {
   return [
-    "squareUp never moves money: pay in your own banking app, " +
-    "then record it in squareUp.",
-    "Turn these emails off in squareUp: Profile > Account > Email me too.",
+    "squareUp365 never moves money: pay in your own banking app, " +
+    "then record it in squareUp365.",
+    "Turn these emails off in squareUp365: Profile > Account > Email me too.",
   ];
 }
 
@@ -367,7 +367,7 @@ function settlementHtml(
     const parts: string[] = [];
     if (d.simplified && rows.length && "balance" in rows[0]) {
       parts.push(paragraph(
-        "squareUp adds up what each person paid and what their share of " +
+        "squareUp365 adds up what each person paid and what their share of " +
           "the bills was. Paid more than your share: you're owed the " +
           "difference. Paid less: you owe it. Then it finds the fewest " +
           "payments that bring everyone to zero.",
@@ -431,9 +431,9 @@ function settlementHtml(
       tone: iPay ? "owe" : "good",
     },
     sections,
-    button: { text: "Open squareUp", href: SITE },
+    button: { text: "Open squareUp365", href: SITE },
     reason: `You're getting this because you're in ${
       legs.map((l) => l.group_name).join(", ")
-    } on squareUp and this settle-up involves you.`,
+    } on squareUp365 and this settle-up involves you.`,
   });
 }

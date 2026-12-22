@@ -106,7 +106,7 @@ class _SquaredAppState extends State<SquaredApp> with WidgetsBindingObserver {
     navigatorKey: _rootKey,
     refreshListenable: widget.auth,
     // A link the routes don't know, such as app.squared://open/join/<code>
-    // from the invite page's "Open in squareUp" button (some phones hand the
+    // from the invite page's "Open in squareUp365" button (some phones hand the
     // whole address over, scheme and all) or a sign-in callback. An invite
     // goes to its join screen; anything else goes Home instead of an error.
     onException: (_, state, router) =>
@@ -314,7 +314,7 @@ class _SquaredAppState extends State<SquaredApp> with WidgetsBindingObserver {
       child: ValueListenableBuilder<ThemeMode>(
         valueListenable: _appearance,
         builder: (context, mode, _) => MaterialApp.router(
-          title: 'squareUp',
+          title: 'squareUp365',
           debugShowCheckedModeBanner: false,
           theme: _light,
           darkTheme: _dark,
