@@ -84,7 +84,7 @@ export function emailHtml(o: {
   <tr><td align="center" style="padding:40px 24px 0">
     <table role="presentation" cellpadding="0" cellspacing="0"><tr>
       <td style="vertical-align:middle"><img src="${LOGO}" width="34" height="34" alt="" style="display:block;border-radius:9px;border:0"></td>
-      <td style="vertical-align:middle;padding-left:10px;font-size:24px;font-weight:600;color:#ffffff;letter-spacing:-.3px">square<span style="color:${GOOD}">Up</span><span style="font-weight:400;color:${MUTED}">365</span></td>
+      <td style="vertical-align:middle;padding-left:10px;font-size:24px;font-weight:600;color:#ffffff;letter-spacing:-.3px">square<span style="color:${GOOD}">U</span>p<span style="color:${GOOD}">365</span></td>
     </tr></table>
   </td></tr>
   <tr><td align="center" style="padding:36px 24px 0">
@@ -108,7 +108,7 @@ export function emailHtml(o: {
   <tr><td style="padding:44px 24px 0">
     <div style="border-top:1px solid ${LINE};height:1px;line-height:1px;font-size:1px">&nbsp;</div>
   </td></tr>
-  <tr><td style="padding:30px 24px 0;font-size:26px;font-weight:700;color:#ffffff;letter-spacing:-.4px">square<span style="color:${GOOD}">Up</span><span style="font-weight:400;color:${MUTED}">365</span></td></tr>
+  <tr><td style="padding:30px 24px 0;font-size:26px;font-weight:700;color:#ffffff;letter-spacing:-.4px">square<span style="color:${GOOD}">U</span>p<span style="color:${GOOD}">365</span></td></tr>
   <tr><td style="padding:18px 24px 0">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
       <td width="50%" valign="top" style="font-size:14px;line-height:1.7;color:${INK};padding-right:12px">

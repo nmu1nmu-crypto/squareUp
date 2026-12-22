@@ -133,7 +133,7 @@ a:hover { color: var(--color-brand-hover); }
 }
 .skip:focus-visible { transform: none; }
 
-/* Wordmark: the app's lockup, capital U in green, 365 lighter. */
+/* Wordmark: the app's lockup, capital U and 365 in green. */
 .wordmark {
   display: inline-flex; align-items: center; gap: var(--space-3);
   text-decoration: none; color: inherit;
@@ -147,10 +147,10 @@ a:hover { color: var(--color-brand-hover); }
   white-space: nowrap;
 }
 .wordmark b { font-weight: 800; color: var(--color-brand); }
-.wordmark i { font-style: normal; font-weight: 500; opacity: 0.72; margin-left: 1px; }
+.wordmark i { font-style: normal; color: var(--color-brand); }
 .on-deep .wordmark { color: var(--color-on-deep); }
 .on-deep .wordmark img { border-radius: 10px; box-shadow: 0 0 0 1.5px var(--color-ring-on-deep); }
-.on-deep .wordmark b { color: var(--color-mint); }
+.on-deep .wordmark b, .on-deep .wordmark i { color: var(--color-mint); }
 
 /* Buttons and store badges */
 .button {
