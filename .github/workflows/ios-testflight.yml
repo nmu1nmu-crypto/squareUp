@@ -12,6 +12,12 @@ on:
     branches: [main]
     paths: ["app/**", "packages/**", ".github/workflows/ios-testflight.yml"]
   workflow_dispatch:
+    inputs:
+      runner:
+        # GitHub sometimes runs out of Apple silicon Macs and cancels the job
+        # after 15 minutes. The Intel ones are a separate pool.
+        description: Mac to build on (try macos-26-intel if none is free)
+        default: macos-latest
 
 concurrency:
   group: ios-testflight
@@ -45,7 +51,7 @@ jobs:
   testflight:
     needs: check
     if: needs.check.outputs.ready == 'true'
-    runs-on: macos-latest
+    runs-on: ${{ inputs.runner || 'macos-latest' }}
     timeout-minutes: 45
     defaults:
       run:
