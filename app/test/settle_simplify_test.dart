@@ -50,6 +50,8 @@ void main() {
 
     GoRouter.of(tester.element(find.byType(Scaffold).first)).go('/settle');
     await tester.pumpAndSettle();
+    // All groups: the rows are the breakdown, so there's no switch.
+    expect(find.byKey(const Key('settle-maths')), findsNothing);
     await tester.tap(find.byKey(const Key('settle-group-filter')));
     await tester.pumpAndSettle();
     await tester.tap(
@@ -116,7 +118,7 @@ void main() {
     expect(find.text("You don't owe anyone. Nice."), findsOneWidget);
   });
 
-  testWidgets('Nothing to simplify: calculations skip the repeated lists', (
+  testWidgets('Nothing to simplify: no Show calculations, even if left on', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({'settle_show_calculations': true});
@@ -152,15 +154,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // No Simplify switch. Show calculations stays, but the card only shows
-    // where everyone stands: the bills would repeat the payment below.
-    expect(find.byKey(const Key('settle-simplify')), findsNothing);
-    expect(find.byKey(const Key('settle-maths')), findsOneWidget);
-    expect(find.byKey(Key('settle-maths-$id')), findsOneWidget);
-    expect(find.text('Where everyone stands'.toUpperCase()), findsOneWidget);
-    expect(find.text('From the bills'.toUpperCase()), findsNothing);
-    expect(find.text('Simplified'.toUpperCase()), findsNothing);
-    expect(find.textContaining('Nothing to rebalance'), findsOneWidget);
+    // The payment is straight from the bill, so there's nothing to explain.
+    expect(find.byKey(const Key('settle-maths')), findsNothing);
+    expect(find.byKey(Key('settle-maths-$id')), findsNothing);
     expect(find.text('Sue owes You'), findsOneWidget);
   });
 }
