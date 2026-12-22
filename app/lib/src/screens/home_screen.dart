@@ -191,8 +191,9 @@ class _HomeBodyState extends State<_HomeBody> {
     super.dispose();
   }
 
-  /// Every group swipes right to pin. Fully settled groups also slide left
-  /// to archive, with a note saying so.
+  /// Every group swipes right to pin. Groups where nobody owes anything
+  /// (settled, or with no expenses yet) also slide left to archive, as on the
+  /// Groups tab. Settled ones have a note saying so.
   Widget _homeCard(
     GroupDetail g,
     SettleView view,
@@ -204,7 +205,7 @@ class _HomeBodyState extends State<_HomeBody> {
       key: ValueKey('home-swipe-${g.summary.id}'),
       pinned: pinned,
       onPin: () => repo.setPinned(g.summary.id, !pinned),
-      onArchive: g.isSettled ? () => _archive(g) : null,
+      onArchive: g.summary.allSquare ? () => _archive(g) : null,
       child: GroupCard(
         group: g.summary,
         view: view,

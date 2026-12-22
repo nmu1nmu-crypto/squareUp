@@ -90,6 +90,31 @@ void main() {
     expect(ski.archived, isTrue);
   });
 
+  testWidgets('a group with no expenses can be archived from Home too', (
+    tester,
+  ) async {
+    final repo = await start(tester);
+    await repo.createGroup(
+      name: 'Football',
+      kind: GroupKind.sport,
+      currency: 'GBP',
+    );
+    await tester.pumpAndSettle();
+    final card = find.descendant(
+      of: find.byKey(const Key('home-groups')),
+      matching: find.text('Football'),
+    );
+    await tester.ensureVisible(card);
+    await tester.pumpAndSettle();
+    await tester.drag(card, const Offset(-500, 0));
+    await tester.pumpAndSettle();
+    expect(card, findsNothing);
+    final football = (await repo.loadGroups()).firstWhere(
+      (g) => g.name == 'Football',
+    );
+    expect(football.archived, isTrue);
+  });
+
   testWidgets('dark theme can be chosen in Profile and is remembered', (
     tester,
   ) async {
