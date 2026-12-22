@@ -14,6 +14,9 @@ import 'common.dart';
 /// 2. From the bills: who owes whom straight from the expenses. Debts that
 ///    simplifying removes are crossed out.
 /// 3. Simplified: the payments that bring everyone to zero.
+///
+/// Only for groups where [simplifies] is true; otherwise the bills and the
+/// payments are the same list.
 class SettleMathsCard extends StatelessWidget {
   const SettleMathsCard({super.key, required this.group, required this.view});
 
@@ -55,9 +58,6 @@ class SettleMathsCard extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final (direct, simple) = plans(group, view);
     final saved = direct.length - simple.length;
-    // When simplifying changes nothing, the bills and the payments are the
-    // same list, already shown below: show only where everyone stands.
-    final changed = simplifies(group, view);
 
     // Net per currency shown, then member: what the simplified payments move.
     final nets = <String, Map<String, int>>{};
@@ -130,24 +130,19 @@ class SettleMathsCard extends StatelessWidget {
                 style: text.bodySmall?.copyWith(color: sq.mutedInk),
               ),
             ),
-          if (changed) ...[
-            label('From the bills', trailing: _count(direct.length)),
-            for (final p in direct)
-              _PaymentLine(
-                group: group,
-                payment: p,
-                struck: !kept.contains((p.transfer.from, p.transfer.to)),
-                muted: true,
-              ),
-            label('Simplified', trailing: _count(simple.length)),
-            for (final p in simple) _PaymentLine(group: group, payment: p),
-          ],
+          label('From the bills', trailing: _count(direct.length)),
+          for (final p in direct)
+            _PaymentLine(
+              group: group,
+              payment: p,
+              struck: !kept.contains((p.transfer.from, p.transfer.to)),
+              muted: true,
+            ),
+          label('Simplified', trailing: _count(simple.length)),
+          for (final p in simple) _PaymentLine(group: group, payment: p),
           const SizedBox(height: 10),
           Text(
-            !changed
-                ? 'Nothing to rebalance: the payments are straight '
-                      'from the bills, already the fewest.'
-                : saved > 0
+            saved > 0
                 ? 'Both ways leave everyone on zero. Simplifying just routes '
                       'the money through fewer people.'
                 : 'Same number of payments, just routed differently. '

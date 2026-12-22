@@ -200,17 +200,14 @@ class _SettleUpScreenState extends State<SettleUpScreen> {
                       ),
                 ];
 
-                // "Show calculations": one card per group in view.
-                final mathsGroups = <String, GroupDetail>{
-                  if (_maths)
-                    for (final p in inGroup)
-                      if (_matches(q, [
-                        p.group.summary.name,
-                        p.from.name,
-                        p.to.name,
-                      ]))
-                        p.group.summary.id: p.group,
-                };
+                // "Show calculations" explains payments that don't match the
+                // bills, so it's only offered for one group, and only when
+                // simplifying changed something there.
+                final picked = selected == null ? null : inGroup.first.group;
+                final mathsGroup =
+                    picked != null && SettleMathsCard.simplifies(picked, view)
+                    ? picked
+                    : null;
 
                 return ListView(
                   padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
@@ -225,45 +222,41 @@ class _SettleUpScreenState extends State<SettleUpScreen> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 12),
-                    SoftCard(
-                      padding: EdgeInsets.zero,
-                      child: Column(
-                        children: [
-                          _SettingRow(
-                            icon: Icons.calculate_rounded,
-                            title: 'Show calculations',
-                            note: _maths
-                                ? 'What was balanced to get to these payments.'
-                                : 'Payments are always simplified to the '
-                                      'fewest. See how.',
-                            switchKey: const Key('settle-maths'),
-                            noteKey: const Key('settle-maths-toggle-note'),
-                            value: _maths,
-                            onChanged: _setMaths,
-                          ),
-                          // Only worth showing when it would change something.
-                          if (canCombine) ...[
-                            Divider(
-                              height: 1,
-                              indent: 52,
-                              color: context.sq.line,
-                            ),
-                            _AcrossToggle(
-                              on: across,
-                              people: combined.length,
-                              only: combined.length == 1
-                                  ? combined.single
-                                  : null,
-                              onChanged: _setAcross,
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                    for (final g in mathsGroups.values) ...[
+                    // Never both: one needs a group picked, the other needs
+                    // all groups.
+                    if (mathsGroup != null) ...[
                       const SizedBox(height: 12),
-                      SettleMathsCard(group: g, view: view),
+                      SoftCard(
+                        padding: EdgeInsets.zero,
+                        child: _SettingRow(
+                          icon: Icons.calculate_rounded,
+                          title: 'Show calculations',
+                          note: _maths
+                              ? 'What was balanced to get to these payments.'
+                              : 'Payments are simplified to the fewest. '
+                                    'See how.',
+                          switchKey: const Key('settle-maths'),
+                          noteKey: const Key('settle-maths-toggle-note'),
+                          value: _maths,
+                          onChanged: _setMaths,
+                        ),
+                      ),
+                      if (_maths) ...[
+                        const SizedBox(height: 12),
+                        SettleMathsCard(group: mathsGroup, view: view),
+                      ],
+                    ],
+                    if (canCombine) ...[
+                      const SizedBox(height: 12),
+                      SoftCard(
+                        padding: EdgeInsets.zero,
+                        child: _AcrossToggle(
+                          on: across,
+                          people: combined.length,
+                          only: combined.length == 1 ? combined.single : null,
+                          onChanged: _setAcross,
+                        ),
+                      ),
                     ],
                     if (showTabs) ...[
                       const SizedBox(height: 12),
