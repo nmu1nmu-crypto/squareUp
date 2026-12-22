@@ -88,6 +88,8 @@ jobs:
           echo "ASC_KEY_PATH=$key_path" >> "$GITHUB_ENV"
 
       - name: Register the app ID and check the App Store Connect app exists
+        # Normally takes seconds; it has hung before.
+        timeout-minutes: 5
         working-directory: app/ios
         run: bundle exec fastlane ios prepare
 
