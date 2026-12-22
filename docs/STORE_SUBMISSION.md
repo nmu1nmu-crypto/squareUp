@@ -19,6 +19,11 @@ Version 1.0 is **iPhone only, portrait**. Apple needs one set of iPhone
 screenshots at the largest size and scales it for the others. iPhone Duo
 screenshots become required in April 2027 for apps built with the iOS 27.1 SDK.
 
+**Backups:** the live Supabase project is on the free plan, which has no
+automatic backups, so `site/delete-account.html` says we hold none. After an
+upgrade to Pro (daily backups, kept 7 days), change that line and
+`site/privacy.html` to say so.
+
 **Wording rule:** never promise "no paid plan", "no limits", "free forever" or
 "every feature is free", in the app, on the website, in emails or in the
 stores, so a paid plan stays possible later. "Free to download" is fine on
