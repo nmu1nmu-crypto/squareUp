@@ -935,3 +935,81 @@ update public.groups set start_date = null, end_date = null
   where id = (select v from test.ids where k='pay_group');
 select test.ok(not exists (select 1 from public.due_settle_reminders()
   where group_id = (select v from test.ids where k='pay_group')), 'groups without dates are never reminded');
+
+-- ---------------------------------------------------------------- Reports
+select set_config('test.rep_group', (select v::text from test.ids where k='pay_group'), false);
+select set_config('test.rep_alice', (select id::text from public.group_members
+  where group_id = current_setting('test.rep_group')::uuid
+    and user_id = '00000000-0000-0000-0000-00000000000a'), false);
+select set_config('test.rep_carol', (select id::text from public.group_members
+  where group_id = current_setting('test.rep_group')::uuid
+    and user_id = '00000000-0000-0000-0000-00000000000c'), false);
+
+select test.as_user('00000000-0000-0000-0000-00000000000c');
+select public.report_content('person', current_setting('test.rep_group')::uuid,
+  current_setting('test.rep_alice')::uuid, 'harassment', '  Rude notes  ');
+select public.report_content('group', current_setting('test.rep_group')::uuid,
+  current_setting('test.rep_group')::uuid, 'spam', '  ');
+select test.fails($$select * from public.content_reports$$, 'nobody can read reports in the app');
+select test.fails($$insert into public.content_reports (kind, reason, target_id)
+  values ('group', 'spam', gen_random_uuid())$$, 'or write them directly');
+select test.fails($$select public.report_content('person', current_setting('test.rep_group')::uuid,
+  current_setting('test.rep_carol')::uuid, 'spam')$$, 'cannot report yourself');
+select test.fails($$select public.report_content('expense', current_setting('test.rep_group')::uuid,
+  gen_random_uuid(), 'spam')$$, 'cannot report an expense that is not in the group');
+select test.fails($$select public.report_content('group', current_setting('test.rep_group')::uuid,
+  current_setting('test.rep_group')::uuid, 'nonsense')$$, 'the reason must be one we offer');
+select test.as_user('00000000-0000-0000-0000-00000000000d');
+select test.fails($$select public.report_content('group', current_setting('test.rep_group')::uuid,
+  current_setting('test.rep_group')::uuid, 'spam')$$, 'outsiders cannot report a group');
+select test.as_user(null);
+select test.fails($$select public.report_content('group', current_setting('test.rep_group')::uuid,
+  current_setting('test.rep_group')::uuid, 'spam')$$, 'signed-out people cannot report');
+reset role;
+
+select test.ok((select count(*) from public.content_reports) = 2, 'both reports are kept');
+select test.ok((select details = 'Rude notes' and snapshot ->> 'name' is not null
+    and snapshot ->> 'group_name' is not null
+    and reporter_id = '00000000-0000-0000-0000-00000000000c'
+    and reported_user_id = '00000000-0000-0000-0000-00000000000a'
+  from public.content_reports where kind = 'person'),
+  'a report keeps who, about whom and a copy of what was reported');
+select test.ok((select details is null from public.content_reports where kind = 'group'),
+  'blank details are left empty');
+select test.ok((select count(*) from net.sent s join public.content_reports r
+  on s.body ->> 'report_id' = r.id::text) = 2, 'each report is sent on to support');
+
+-- An expense someone else added, copied as it was when reported.
+do $$
+declare
+  e public.expenses;
+begin
+  select x.* into e from public.expenses x
+    join public.group_members m on m.group_id = x.group_id
+      and m.user_id is not null and m.left_at is null
+      and m.user_id is distinct from x.created_by
+    limit 1;
+  perform set_config('test.rep_expense', e.id::text, false);
+  perform set_config('test.rep_expense_group', e.group_id::text, false);
+  perform set_config('test.rep_expense_user', (select m.user_id::text
+    from public.group_members m where m.group_id = e.group_id
+      and m.user_id is not null and m.left_at is null
+      and m.user_id is distinct from e.created_by limit 1), false);
+end $$;
+select test.as_user(current_setting('test.rep_expense_user')::uuid);
+select public.report_content('expense', current_setting('test.rep_expense_group')::uuid,
+  current_setting('test.rep_expense')::uuid, 'scam');
+reset role;
+select test.ok((select r.snapshot ->> 'description' = e.description
+    and (r.snapshot ->> 'amount_minor')::bigint = e.amount_minor
+    and r.reported_user_id is not distinct from e.created_by
+  from public.content_reports r join public.expenses e on e.id = r.target_id
+  where r.kind = 'expense'), 'an expense report copies the expense');
+
+insert into public.content_reports (kind, reason, target_id, reporter_id)
+select 'group', 'spam', gen_random_uuid(), '00000000-0000-0000-0000-00000000000c'
+from generate_series(1, 20);
+select test.as_user('00000000-0000-0000-0000-00000000000c');
+select test.fails($$select public.report_content('group', current_setting('test.rep_group')::uuid,
+  current_setting('test.rep_group')::uuid, 'spam')$$, 'at most 20 reports a day');
+reset role;

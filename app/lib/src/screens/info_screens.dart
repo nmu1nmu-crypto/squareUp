@@ -56,6 +56,12 @@ const _faq = <(String, String)>[
         'and they can take over their place when they join.',
   ),
   (
+    'How do I block or report someone?',
+    'Tap their photo in a group you share. You can also report an expense '
+        '(tap it) or a whole group (its ... menu). Reports go to the '
+        'squareUp team, and the person isn\'t told.',
+  ),
+  (
     'How do I delete my account?',
     'Profile → Delete account. Expenses you shared stay in your friends\' '
         'groups under your name so their balances still add up.',

@@ -192,6 +192,17 @@ Authentication > SMTP to Resend (host `smtp.resend.com`, port 465, user
 `resend`, password = the Resend API key, sender `info@squareup365.com`) so
 confirmation links don't hit Supabase's built-in sender's few-an-hour limit.
 
+## Reports
+
+"Report" in the app (on a person, an expense or a group) calls
+`report_content()` (migration `20261222000021_content_reports.sql`). It saves
+a row in `content_reports` with a copy of what was reported, then `send-push`
+(`{"report_id"}`, wording in `functions/send-push/report.ts`) emails it to
+`REPORTS_EMAIL`, or info@squareup365.com if that secret isn't set. Replying to
+the email answers the person who reported it. App users can't read reports.
+Rows with `emailed_at` null never reached the inbox; set `resolved_at` once
+dealt with. Apple expects a quick answer, so aim for within 24 hours.
+
 ## Booking emails
 
 Group menu → Booking emails gives each person a private address per group,

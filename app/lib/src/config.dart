@@ -36,6 +36,7 @@ class AppConfig {
   static const privacyPolicyUrl = '$inviteBaseUrl/privacy';
   static const termsUrl = '$inviteBaseUrl/terms';
   static const supportUrl = '$inviteBaseUrl/support';
+  static const supportEmail = 'info@squareup365.com';
 
   /// squareUp365.com, the brand's website (download page and product site).
   /// squareUp is the app; squareUp365 is the brand and store name.

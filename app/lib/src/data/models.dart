@@ -552,6 +552,53 @@ class InvitePreview {
   final String? placeholderName;
 }
 
+/// Why something is being reported. The names are saved as they are, so the
+/// database checks for this same list.
+enum ReportReason {
+  harassment('Harassment or bullying'),
+  offensive('Offensive or inappropriate content'),
+  scam('Scam or fraud'),
+  impersonation('Pretending to be someone else'),
+  spam('Spam'),
+  other('Something else');
+
+  const ReportReason(this.label);
+  final String label;
+}
+
+enum ReportKind { person, expense, group }
+
+/// What is being reported: someone in a group, an expense, or the group.
+class ReportTarget {
+  ReportTarget.person(this.groupId, Member this.member)
+    : kind = ReportKind.person,
+      id = member.id,
+      name = member.name;
+
+  ReportTarget.expense(this.groupId, ExpenseItem expense)
+    : kind = ReportKind.expense,
+      id = expense.id,
+      name = expense.description,
+      member = null;
+
+  ReportTarget.group(GroupSummary group)
+    : kind = ReportKind.group,
+      groupId = group.id,
+      id = group.id,
+      name = group.name,
+      member = null;
+
+  final ReportKind kind;
+  final String groupId;
+
+  /// The member, expense or group id.
+  final String id;
+  final String name;
+
+  /// The person, when reporting someone (so they can be blocked too).
+  final Member? member;
+}
+
 /// Someone I blocked.
 class BlockedPerson {
   const BlockedPerson({

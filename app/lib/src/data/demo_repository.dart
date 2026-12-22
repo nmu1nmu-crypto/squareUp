@@ -566,6 +566,16 @@ class DemoRepository extends SquaredRepository {
     notifyListeners();
   }
 
+  /// Reports made in demo mode. They go nowhere.
+  final reports = <(ReportTarget, ReportReason, String)>[];
+
+  @override
+  Future<void> report(
+    ReportTarget target,
+    ReportReason reason, {
+    String details = '',
+  }) async => reports.add((target, reason, details));
+
   @override
   Future<void> updateMyName(String name) async {
     _myName = name;
