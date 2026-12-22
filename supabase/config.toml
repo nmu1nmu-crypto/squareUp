@@ -38,5 +38,9 @@ secret = "env(SUPABASE_AUTH_EXTERNAL_APPLE_SECRET)"
 [functions.send-push]
 verify_jwt = false
 
+# Called by the signed-in app only.
+[functions.revoke-apple]
+verify_jwt = true
+
 [functions.email-inbound]
 verify_jwt = false

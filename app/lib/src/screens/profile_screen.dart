@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../app_scope.dart';
 import '../config.dart';
 import '../appearance.dart';
+import '../auth/auth_service.dart';
 import '../data/local_prefs.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
@@ -163,6 +164,35 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
+  /// They closed Apple's sheet: carry on deleting, or keep the account?
+  Future<bool> _deleteWithoutApple() async {
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Not confirmed with Apple'),
+        content: const Text(
+          'Your account has not been deleted yet. You can still delete it, '
+          'but you would need to remove squareUp from your Apple Account '
+          'yourself.',
+        ),
+        actions: [
+          TextButton(
+            key: const Key('keep-account'),
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Keep account'),
+          ),
+          TextButton(
+            key: const Key('delete-without-apple'),
+            style: TextButton.styleFrom(foregroundColor: context.sq.owe),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete anyway'),
+          ),
+        ],
+      ),
+    );
+    return sure == true;
+  }
+
   Future<void> _deleteAccount() async {
     final scope = AppScope.of(context);
     final sure = await showDialog<bool>(
@@ -188,10 +218,38 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ],
       ),
     );
-    if (sure != true) return;
+    if (sure != true || !mounted) return;
+    // Outlives this screen, which closes once they're signed out.
+    final messenger = ScaffoldMessenger.of(context);
+    var appleByHand = false;
+    if (scope.auth.usesApple) {
+      final apple = await scope.auth.disconnectApple();
+      if (apple == AppleDisconnect.cancelled) {
+        if (!mounted || !await _deleteWithoutApple()) return;
+      }
+      appleByHand = apple != AppleDisconnect.done;
+    }
     try {
       await scope.repository.deleteAccount();
       await scope.auth.signOut();
+      if (appleByHand) {
+        messenger.showSnackBar(
+          SnackBar(
+            duration: const Duration(seconds: 15),
+            content: const Text(
+              'Account deleted. To finish, remove squareUp from "Sign in '
+              'with Apple" in your Apple Account.',
+            ),
+            action: SnackBarAction(
+              label: 'Open',
+              onPressed: () => launchUrl(
+                Uri.parse('https://account.apple.com/account/manage'),
+                mode: LaunchMode.externalApplication,
+              ),
+            ),
+          ),
+        );
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

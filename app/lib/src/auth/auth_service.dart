@@ -10,6 +10,19 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config.dart';
 
+/// How disconnecting squareUp from someone's Apple Account went.
+enum AppleDisconnect {
+  /// Apple has removed squareUp from their account.
+  done,
+
+  /// They closed Apple's sheet.
+  cancelled,
+
+  /// It couldn't be done here (no Apple sheet on this device, or Apple
+  /// refused), so they have to remove squareUp in their Apple Account.
+  byHand,
+}
+
 /// Sign-in state for the app. With no Supabase keys it runs in demo mode,
 /// where "signing in" just opens the sample data.
 abstract class AuthService extends ChangeNotifier {
@@ -44,6 +57,13 @@ abstract class AuthService extends ChangeNotifier {
 
   /// How this account signs in, for the Account page ("Apple", "Email link").
   List<String> get signInMethods => const ['Email link'];
+
+  bool get usesApple => signInMethods.contains('Apple');
+
+  /// Removes squareUp from the person's Apple Account. Apple requires this
+  /// when an account made with Sign in with Apple is deleted. Must run while
+  /// still signed in, so before the account goes.
+  Future<AppleDisconnect> disconnectApple() async => AppleDisconnect.done;
 }
 
 class DemoAuthService extends AuthService {
@@ -218,6 +238,33 @@ class SupabaseAuthService extends AuthService {
         },
     };
     return names.isEmpty ? const ['Email link'] : names.toList();
+  }
+
+  @override
+  Future<AppleDisconnect> disconnectApple() async {
+    if (!_isApplePlatform) return AppleDisconnect.byHand;
+    try {
+      // Apple only revokes with a fresh one-time code, so its sheet shows
+      // once more. The code is used by the server straight away, not kept.
+      final credential = await SignInWithApple.getAppleIDCredential(
+        scopes: const [],
+      );
+      final res = await _client.functions.invoke(
+        'revoke-apple',
+        body: {'code': credential.authorizationCode},
+      );
+      final data = res.data;
+      return data is Map && data['revoked'] == true
+          ? AppleDisconnect.done
+          : AppleDisconnect.byHand;
+    } on SignInWithAppleAuthorizationException catch (e) {
+      return e.code == AuthorizationErrorCode.canceled
+          ? AppleDisconnect.cancelled
+          : AppleDisconnect.byHand;
+    } catch (_) {
+      // Trouble reaching Apple must not stop someone deleting their account.
+      return AppleDisconnect.byHand;
+    }
   }
 
   static String _randomNonce([int length = 32]) {
