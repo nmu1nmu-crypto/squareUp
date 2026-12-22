@@ -77,7 +77,7 @@ class _SignInScreenState extends State<SignInScreen> {
                 Wordmark(style: text.displaySmall),
                 const SizedBox(height: 8),
                 Text(
-                  'Split costs with friends.\nFree, simple, no ads.',
+                  'Split costs with friends.\nSimple, with no ads.',
                   style: text.titleMedium?.copyWith(
                     color: scheme.onSurfaceVariant,
                   ),

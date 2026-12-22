@@ -314,7 +314,7 @@ function longDate(iso: string) {
 
 function footer() {
   return [
-    "squareUp is free and never moves money: pay in your own banking app, " +
+    "squareUp never moves money: pay in your own banking app, " +
     "then record it in squareUp.",
     "Turn these emails off in squareUp: Profile > Account > Email me too.",
   ];

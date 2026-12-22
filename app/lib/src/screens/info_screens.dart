@@ -7,10 +7,8 @@ import '../widgets/common.dart';
 
 const _faq = <(String, String)>[
   (
-    'Is squareUp really free?',
-    'Yes. Every feature is included for everyone: unlimited expenses, '
-        'currency conversion, receipt photos, splitting by items, charts and '
-        'search. There are no ads and no paid plan.',
+    'How much does squareUp cost?',
+    'squareUp is free to download, and it has no ads.',
   ),
   (
     'How do I add an expense?',
@@ -161,7 +159,9 @@ class PrivacyScreen extends StatelessWidget {
                   Icons.person_outline_rounded,
                   'What we keep',
                   'Your name, email, photo, settle currency, and the groups, '
-                      'expenses and payments you add.',
+                      'expenses and payments you add. Also your Get paid '
+                      'details and booking emails, if you use them. Your '
+                      'phone contacts are never uploaded.',
                 ),
                 point(
                   Icons.face_rounded,

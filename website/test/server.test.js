@@ -19,7 +19,7 @@ test("home page is served with the contact email", async () => {
   const res = await get("/");
   assert.equal(res.status, 200);
   const html = await res.text();
-  assert.match(html, /squared up for free/);
+  assert.match(html, /Shared costs,<br> squared up/);
   assert.match(html, /info@squareup365\.com/);
   assert.doesNotMatch(html, /\{\{SUPPORT_EMAIL\}\}/);
 });
