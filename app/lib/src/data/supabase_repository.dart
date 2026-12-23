@@ -347,6 +347,23 @@ class SupabaseRepository extends SquaredRepository {
   }
 
   @override
+  String? get pinAccount => _db.auth.currentUser?.id;
+
+  @override
+  Future<List<String>?> fetchPins() async {
+    final row = await _db
+        .from('pinned_groups')
+        .select('group_ids')
+        .eq('user_id', _uid)
+        .maybeSingle();
+    return (row?['group_ids'] as List?)?.cast<String>();
+  }
+
+  @override
+  Future<void> savePins(List<String> ids) =>
+      _db.from('pinned_groups').upsert({'user_id': _uid, 'group_ids': ids});
+
+  @override
   Future<void> setGroupArchived(String groupId, bool archived) async {
     if (archived) {
       // Insert, or leave an existing row alone. A plain upsert would try to

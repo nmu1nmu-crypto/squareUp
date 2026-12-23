@@ -1013,3 +1013,24 @@ select test.as_user('00000000-0000-0000-0000-00000000000c');
 select test.fails($$select public.report_content('group', current_setting('test.rep_group')::uuid,
   current_setting('test.rep_group')::uuid, 'spam')$$, 'at most 20 reports a day');
 reset role;
+
+-- ---------------------------------------------------------------- Pinned groups
+select test.as_user('00000000-0000-0000-0000-00000000000a');
+insert into public.pinned_groups (user_id, group_ids)
+  values (auth.uid(), array['10000000-0000-0000-0000-000000000001']::uuid[])
+  on conflict (user_id) do update set group_ids = excluded.group_ids;
+insert into public.pinned_groups (user_id, group_ids)
+  values (auth.uid(), array['10000000-0000-0000-0000-000000000002',
+                            '10000000-0000-0000-0000-000000000001']::uuid[])
+  on conflict (user_id) do update set group_ids = excluded.group_ids;
+select test.ok((select group_ids[1] from public.pinned_groups)
+  = '10000000-0000-0000-0000-000000000002', 'saving pins again replaces the order');
+select test.as_user('00000000-0000-0000-0000-00000000000c');
+select test.ok((select count(*) from public.pinned_groups) = 0, 'pins are private');
+select test.fails($$insert into public.pinned_groups (user_id, group_ids)
+  values ('00000000-0000-0000-0000-00000000000d', '{}')$$, 'cannot pin for someone else');
+update public.pinned_groups set group_ids = '{}';
+reset role;
+select test.ok((select cardinality(group_ids) from public.pinned_groups
+  where user_id = '00000000-0000-0000-0000-00000000000a') = 2,
+  'nor change someone else''s pins');
