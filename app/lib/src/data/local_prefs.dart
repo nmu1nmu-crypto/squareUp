@@ -116,12 +116,42 @@ class LocalPrefs {
 
   static const _pinnedKey = 'pinned_groups';
 
-  /// Groups pinned to the top of Home and Groups, in the order shown.
-  static Future<List<String>> pinnedGroups() async =>
-      (await _prefs())?.getStringList(_pinnedKey) ?? const [];
+  static String _pinnedFor(String? account) =>
+      account == null ? _pinnedKey : '$_pinnedKey:$account';
 
-  static Future<void> setPinnedGroups(List<String> ids) async =>
-      (await _prefs())?.setStringList(_pinnedKey, ids);
+  /// Groups pinned to the top of Home and Groups, in the order shown. With
+  /// an [account], this is this device's copy of that account's pins.
+  static Future<List<String>> pinnedGroups([String? account]) async {
+    final prefs = await _prefs();
+    final ids = prefs?.getStringList(_pinnedFor(account));
+    if (ids != null || account == null) return ids ?? const [];
+    // Pins from before they were kept per account go to whoever signs in.
+    final old = prefs?.getStringList(_pinnedKey);
+    if (old == null) return const [];
+    await prefs!.setStringList(_pinnedFor(account), old);
+    await prefs.remove(_pinnedKey);
+    return old;
+  }
+
+  static Future<void> setPinnedGroups(
+    List<String> ids, [
+    String? account,
+  ]) async => (await _prefs())?.setStringList(_pinnedFor(account), ids);
+
+  /// This device's pins have been combined with the account's once. From
+  /// then on the account's list is the right one.
+  static Future<bool> pinsJoined(String account) async =>
+      (await _prefs())?.getBool('pins_joined:$account') ?? false;
+
+  static Future<void> setPinsJoined(String account) async =>
+      (await _prefs())?.setBool('pins_joined:$account', true);
+
+  /// Pins changed here that the account doesn't have yet (no signal).
+  static Future<bool> pinsUnsaved(String account) async =>
+      (await _prefs())?.getBool('pins_unsaved:$account') ?? false;
+
+  static Future<void> setPinsUnsaved(String account, bool unsaved) async =>
+      (await _prefs())?.setBool('pins_unsaved:$account', unsaved);
 
   static const _pinUsedKey = 'pin_used';
 

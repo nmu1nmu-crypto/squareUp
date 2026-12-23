@@ -246,11 +246,10 @@ class _HomeBodyState extends State<_HomeBody> {
     final view = data.view;
     final pinned =
         AppScope.of(context).repository.loadedPinnedGroups ?? const [];
-    // Pinned first, then latest activity. Home shows the top four.
-    final cards = orderGroups([
+    final cards = homeGroups([
       for (final g in groups)
         if (!_swiped.contains(g.summary.id)) g,
-    ], pinned).take(4).toList();
+    ], pinned);
     final pinHint = pinHintFor(context, cards, groups.length);
     // The cards add up the same payments their breakdown windows list.
     final overall = OverallBalance.fromPayments(data.payments, view.currency);

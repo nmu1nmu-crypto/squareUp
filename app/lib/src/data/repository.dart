@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 import 'package:squared_core/squared_core.dart';
 
@@ -103,40 +104,135 @@ abstract class SquaredRepository extends ChangeNotifier {
   List<GroupDetail>? get loadedAllGroups =>
       peek<List<GroupDetail>>('all-groups');
 
-  List<String>? _pinned;
+  /// The account pins are saved to, or null to keep them on this device only.
+  @protected
+  String? get pinAccount => null;
 
-  /// Groups pinned to the top, in the order I put them. Kept on this phone.
+  /// The account's pins, or null when it has never saved any.
+  @protected
+  Future<List<String>?> fetchPins() async => null;
+
+  @protected
+  Future<void> savePins(List<String> ids) async {}
+
+  List<String>? _pinned;
+  String? _pinnedAccount;
+
+  /// Counts changes made here, so a slower answer from the server can't undo
+  /// a newer one.
+  int _pinChanges = 0;
+
+  /// Saves go one after another, so the last change is the one that stays.
+  Future<void> _pinSaves = Future.value();
+
+  /// Groups pinned to the top, in the order I put them. Saved to my account,
+  /// with a copy on this device for when the server can't be reached.
   Future<List<String>> pinnedGroups() async {
-    if (_pinned == null) {
-      final ids = await LocalPrefs.pinnedGroups();
-      // Pins saved before the tip existed also count as having used it.
-      _pinUsed = ids.isNotEmpty || await LocalPrefs.pinUsed();
-      _pinned ??= ids;
-    }
-    return _pinned!;
+    await remember<void>('pins', _loadPins);
+    return loadedPinnedGroups ?? const [];
   }
+
+  Future<void> _loadPins() async {
+    await _readDevicePins();
+    try {
+      // Pins only change the order, so don't hold the screen up for long.
+      await _syncPins().timeout(const Duration(seconds: 5));
+    } catch (_) {
+      // No signal: this device's copy will do.
+    }
+  }
+
+  Future<void> _readDevicePins() async {
+    final account = pinAccount;
+    if (loadedPinnedGroups != null) return;
+    final ids = await LocalPrefs.pinnedGroups(account);
+    // Pins saved before the tip existed also count as having used it.
+    final used = ids.isNotEmpty || await LocalPrefs.pinUsed();
+    if (account != pinAccount || loadedPinnedGroups != null) return;
+    _pinned = ids;
+    _pinnedAccount = account;
+    _pinUsed = used;
+  }
+
+  /// Brings this device and the account in line.
+  Future<void> _syncPins() async {
+    final account = pinAccount;
+    if (account == null) return;
+    await _pinSaves;
+    final changes = _pinChanges;
+    final saved = await fetchPins();
+    final joined = await LocalPrefs.pinsJoined(account);
+    final unsaved = await LocalPrefs.pinsUnsaved(account);
+    final here = loadedPinnedGroups;
+    if (here == null || account != pinAccount || changes != _pinChanges) {
+      return;
+    }
+    final next = saved == null || (joined && unsaved)
+        ? here
+        : joined
+        ? saved
+        // First time on this device: keep the pins from both.
+        : [...saved, ...here.where((id) => !saved.contains(id))];
+    _pinned = List.unmodifiable(next);
+    if (saved != null) _pinUsed = true;
+    await LocalPrefs.setPinnedGroups(next, account);
+    if (listEquals(next, saved) || (saved == null && next.isEmpty)) {
+      await LocalPrefs.setPinsUnsaved(account, false);
+    } else {
+      await LocalPrefs.setPinsUnsaved(account, true);
+      await _queuePinSave(account);
+    }
+    // A pin made meanwhile still has to be combined on the next load.
+    if (changes == _pinChanges) await LocalPrefs.setPinsJoined(account);
+  }
+
+  /// Sends the pins as they are when its turn comes. If that fails they stay
+  /// marked as unsaved, and the next load sends them again.
+  Future<void> _queuePinSave(String account) =>
+      _pinSaves = _pinSaves.then((_) async {
+        final ids = loadedPinnedGroups;
+        if (ids == null || account != pinAccount) return;
+        final changes = _pinChanges;
+        try {
+          await savePins(ids);
+          if (changes == _pinChanges) {
+            await LocalPrefs.setPinsUnsaved(account, false);
+          }
+        } catch (_) {}
+      });
 
   bool _pinUsed = false;
 
   /// Show "Swipe right to pin" until I pin a group for the first time.
-  bool get showPinHint => _pinned != null && _pinned!.isEmpty && !_pinUsed;
+  bool get showPinHint => loadedPinnedGroups?.isEmpty == true && !_pinUsed;
 
   /// The pinned groups if already read, so screens can sort straight away.
-  List<String>? get loadedPinnedGroups => _pinned;
+  List<String>? get loadedPinnedGroups =>
+      _pinnedAccount == pinAccount ? _pinned : null;
 
   /// Saves a new pinned order and redraws the lists, without reloading any
   /// groups from the server.
   Future<void> setPinnedGroups(List<String> ids) async {
+    final account = pinAccount;
     _pinned = List.unmodifiable(ids);
+    _pinnedAccount = account;
+    _pinChanges++;
     final firstPin = ids.isNotEmpty && !_pinUsed;
     if (firstPin) _pinUsed = true;
     notifyOnly(const []);
-    await LocalPrefs.setPinnedGroups(ids);
+    await LocalPrefs.setPinnedGroups(ids, account);
     if (firstPin) await LocalPrefs.setPinUsed();
+    if (account == null) return;
+    await LocalPrefs.setPinsUnsaved(account, true);
+    // Until this device has seen the account's pins, saving would wipe the
+    // ones made elsewhere. The next load combines them instead.
+    if (await LocalPrefs.pinsJoined(account)) await _queuePinSave(account);
   }
 
   Future<void> setPinned(String groupId, bool pinned) async {
-    final now = [...await pinnedGroups()]..remove(groupId);
+    // Straight away when the list is on screen, not after a refresh.
+    final now = [...loadedPinnedGroups ?? await pinnedGroups()]
+      ..remove(groupId);
     // A newly pinned group goes to the very top.
     await setPinnedGroups(pinned ? [groupId, ...now] : now);
   }
@@ -663,6 +759,13 @@ List<GroupDetail> orderGroups(List<GroupDetail> groups, List<String> pinned) {
         : b.summary.createdAt.compareTo(a.summary.createdAt);
   });
 }
+
+/// The groups Home lists: the top four, plus any further down that are pinned
+/// or where money is still owed. The rest are under "See all".
+List<GroupDetail> homeGroups(List<GroupDetail> groups, List<String> pinned) => [
+  for (final (i, g) in orderGroups(groups, pinned).indexed)
+    if (i < 4 || pinned.contains(g.summary.id) || !g.summary.allSquare) g,
+];
 
 /// The pinned list after a drag in a list ordered by [orderGroups].
 ///
