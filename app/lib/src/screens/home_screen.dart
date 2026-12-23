@@ -472,7 +472,7 @@ class _Blob extends StatelessWidget {
 }
 
 /// One of the two balance cards on Home. At zero it turns neutral and drops
-/// its arrow, so a clear balance does not look like money moving.
+/// its up/down arrow, so a clear balance does not look like money moving.
 class TotalCard extends StatelessWidget {
   /// Creates a balance card.
   const TotalCard({
@@ -493,12 +493,18 @@ class TotalCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final accent = owed ? context.sq.green : context.sq.roseAccent;
+    final amountStyle = text.headlineMedium!.copyWith(
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    final amountHeight =
+        MediaQuery.textScalerOf(context).scale(amountStyle.fontSize!) *
+        (amountStyle.height ?? 1.3);
     // Nothing owed either way: a calm neutral card with no arrow.
     final zero = amount.isZero;
     final card = Container(
       key: Key(zero ? 'total-card-zero' : 'total-card'),
       // 15% shorter than the original 16/18 padding and 8 gap.
-      padding: const EdgeInsets.fromLTRB(16, 10, 12, 11),
+      padding: const EdgeInsets.fromLTRB(16, 14, 12, 11),
       decoration: BoxDecoration(
         color: zero
             ? context.sq.card
@@ -520,18 +526,43 @@ class TotalCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: text.bodyMedium?.copyWith(
                     color: context.sq.ink.withValues(alpha: 0.75),
                   ),
                 ),
               ),
-              if (zero)
-                // Keeps the same height as a card with its arrow badge.
-                const SizedBox(height: 28)
-              else
+              // Says the card opens something.
+              if (onTap != null)
+                Icon(
+                  Icons.north_east_rounded,
+                  key: const Key('total-card-open'),
+                  size: 16,
+                  color: context.sq.ink.withValues(alpha: 0.6),
+                ),
+            ],
+          ),
+          const SizedBox(height: 11),
+          Row(
+            children: [
+              Expanded(
+                // A long amount shrinks to fit beside the arrow, but keeps
+                // its line height so both cards stay the same size.
+                child: SizedBox(
+                  height: amountHeight,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(amount.abs().format(), style: amountStyle),
+                  ),
+                ),
+              ),
+              if (!zero) ...[
+                const SizedBox(width: 6),
                 Container(
-                  width: 28,
-                  height: 28,
+                  width: 24,
+                  height: 24,
                   decoration: BoxDecoration(
                     color: accent,
                     shape: BoxShape.circle,
@@ -541,21 +572,11 @@ class TotalCard extends StatelessWidget {
                         ? Icons.arrow_upward_rounded
                         : Icons.arrow_downward_rounded,
                     color: Colors.white,
-                    size: 18,
+                    size: 16,
                   ),
                 ),
+              ],
             ],
-          ),
-          const SizedBox(height: 5),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(
-              amount.abs().format(),
-              style: text.headlineMedium?.copyWith(
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
           ),
         ],
       ),
@@ -1005,7 +1026,10 @@ class _SettleBanner extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Settle up made easy!', style: text.titleSmall),
+                    Text(
+                      'Settle with Friends',
+                      style: text.titleMedium?.copyWith(fontSize: 19),
+                    ),
                     Text(
                       count == 1
                           ? '1 payment to complete'

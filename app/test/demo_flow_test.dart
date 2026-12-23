@@ -65,11 +65,14 @@ void main() {
     expect(find.text('£124.67'), findsOneWidget);
     expect(find.text('£22.00'), findsOneWidget);
     // Payments involving me across groups.
-    await tester.scrollUntilVisible(find.text('Settle up made easy!'), 200);
-    expect(find.text('Settle up made easy!'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Settle with Friends'), 200);
+    expect(find.text('Settle with Friends'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('House Bills'), -200);
 
     // Group screen with settle-up suggestions.
+    // Clear of the Settle with Friends footer.
+    await tester.ensureVisible(find.text('House Bills'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('House Bills'));
     await tester.pumpAndSettle();
     // The Settle up chip on the cover jumps to the settle-up section.
