@@ -27,9 +27,9 @@ void main() {
     final header = find.byKey(const Key('home-sticky-header'));
     final totals = find.byKey(const Key('home-sticky-totals'));
     final footer = find.byKey(const Key('home-settle-footer'));
-    expect(find.text('Settle up made easy!'), findsOneWidget);
+    expect(find.text('Settle with Friends'), findsOneWidget);
     expect(
-      find.descendant(of: footer, matching: find.text('Settle up made easy!')),
+      find.descendant(of: footer, matching: find.text('Settle with Friends')),
       findsOneWidget,
     );
     final footerBefore = tester.getRect(footer);

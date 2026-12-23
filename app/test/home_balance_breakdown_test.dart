@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:squared/src/widgets/balance_breakdown.dart';
+import 'package:squared/src/widgets/settle_sheet.dart';
 
 import 'free_features_test.dart' show start;
 
@@ -57,6 +59,7 @@ void main() {
         addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
       }
       await start(tester);
+      await _shot(tester, 'home-$mode');
       final screen = tester.view.physicalSize / tester.view.devicePixelRatio;
 
       await tester.tap(find.text('You are owed'));
@@ -93,4 +96,55 @@ void main() {
       expect(find.byKey(const Key('breakdown-owe')), findsNothing);
     });
   }
+
+  for (final (card, window, column) in [
+    ('You are owed', 'breakdown-owed', 0),
+    ('You owe', 'breakdown-owe', 1),
+    ('You owe', 'breakdown-owe', 2),
+  ]) {
+    testWidgets('tapping column $column of a $card row opens settle up', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      await start(tester);
+      await tester.tap(find.text(card).first);
+      await tester.pumpAndSettle();
+      final window0 = find.byKey(Key(window));
+      final payment = tester
+          .widget<BalanceBreakdown>(find.byType(BalanceBreakdown))
+          .rows
+          .first;
+
+      // The very edge of the cell counts too, not just the words.
+      final cell = tester.getRect(
+        find
+            .descendant(of: window0, matching: find.byType(TableRowInkWell))
+            .at(column),
+      );
+      await tester.tapAt(cell.topLeft + const Offset(3, 3));
+      await tester.pumpAndSettle();
+
+      expect(window0, findsNothing);
+      final sheet = tester.widget<SettleSheet>(find.byType(SettleSheet));
+      expect(sheet.groupId, payment.group.summary.id);
+      expect(sheet.from.id, payment.from.id);
+      expect(sheet.to.id, payment.to.id);
+      expect(sheet.amount, payment.amount);
+      if (column == 0) await _shot(tester, 'settle-sheet');
+    });
+  }
+
+  testWidgets('the arrow badge lines up with the amount', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await start(tester);
+    final card = find.byKey(const Key('total-card')).first;
+    Rect rect(Finder f) =>
+        tester.getRect(find.descendant(of: card, matching: f).first);
+    final amount = rect(find.byType(FittedBox));
+    final badge = rect(find.byIcon(Icons.arrow_upward_rounded));
+    final open = rect(find.byKey(const Key('total-card-open')));
+    expect(badge.center.dy, closeTo(amount.center.dy, 1));
+    expect(open.bottom, lessThan(amount.top));
+    expect(open.right, closeTo(tester.getRect(card).right - 12, 1));
+  });
 }

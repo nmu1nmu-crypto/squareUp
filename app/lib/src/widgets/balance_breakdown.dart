@@ -6,27 +6,41 @@ import 'package:squared_core/squared_core.dart';
 import '../data/repository.dart';
 import '../theme.dart';
 import 'common.dart';
+import 'settle_sheet.dart';
 
 /// Opens the "who owes what" window for one of Home's balance cards.
 ///
 /// [owed] true lists everyone who owes me; false lists everyone I owe.
 /// [payments] can hold payments in either direction; only the matching
-/// side is shown.
+/// side is shown. Tapping a row closes the window and opens the settle
+/// sheet for that payment.
 Future<void> showBalanceBreakdown(
   BuildContext context, {
   required bool owed,
   required Money total,
   required List<PendingPayment> payments,
-}) => showDialog<void>(
-  context: context,
-  // Light dim, so the page shows through the frosted glass.
-  barrierColor: Colors.black.withValues(alpha: 0.35),
-  builder: (_) =>
-      BalanceBreakdown(owed: owed, total: total, payments: payments),
-);
+}) async {
+  final picked = await showDialog<PendingPayment>(
+    context: context,
+    // Light dim, so the page shows through the frosted glass.
+    barrierColor: Colors.black.withValues(alpha: 0.35),
+    builder: (_) =>
+        BalanceBreakdown(owed: owed, total: total, payments: payments),
+  );
+  if (picked == null || !context.mounted) return;
+  await showSettleSheet(
+    context,
+    groupId: picked.group.summary.id,
+    from: picked.from,
+    to: picked.to,
+    amount: picked.amount,
+    groupName: picked.group.summary.name,
+  );
+}
 
 /// A window, at most 80% of the screen each way, with a table of each
-/// person, their group and the amount, one row per group.
+/// person, their group and the amount, one row per group. Pops with the
+/// payment whose row was tapped.
 class BalanceBreakdown extends StatelessWidget {
   const BalanceBreakdown({
     super.key,
@@ -68,6 +82,17 @@ class BalanceBreakdown extends StatelessWidget {
         child: child,
       ),
     );
+
+    // One tappable cell. All cells of a row share its height, so the whole
+    // row responds and highlights together.
+    Widget tapCell(PendingPayment p, Widget child, {bool end = false}) =>
+        TableCell(
+          verticalAlignment: TableCellVerticalAlignment.intrinsicHeight,
+          child: TableRowInkWell(
+            onTap: () => Navigator.of(context).pop(p),
+            child: cell(child, end: end),
+          ),
+        );
 
     return Dialog(
       key: Key(owed ? 'breakdown-owed' : 'breakdown-owe'),
@@ -150,87 +175,107 @@ class BalanceBreakdown extends StatelessWidget {
                             : Colors.white.withValues(alpha: 0.55),
                         borderRadius: BorderRadius.circular(10),
                       ),
-                      child: Table(
-                        key: const Key('breakdown-table'),
-                        border: TableBorder.all(
-                          color: grid,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        columnWidths: const {
-                          0: FlexColumnWidth(1.25),
-                          1: FlexColumnWidth(1),
-                          2: IntrinsicColumnWidth(),
-                        },
-                        defaultVerticalAlignment:
-                            TableCellVerticalAlignment.middle,
-                        children: [
-                          TableRow(
-                            decoration: BoxDecoration(
-                              color: dark
-                                  ? Colors.white.withValues(alpha: 0.05)
-                                  : context.sq.green.withValues(alpha: 0.08),
-                            ),
-                            children: [
-                              cell(
-                                Text(
-                                  owed ? 'Who owes you' : 'You owe',
-                                  style: head,
-                                ),
-                              ),
-                              cell(Text('Group', style: head)),
-                              cell(Text('Amount', style: head), end: true),
-                            ],
+                      // Lets the tap highlight show above the pane.
+                      child: Material(
+                        type: MaterialType.transparency,
+                        borderRadius: BorderRadius.circular(10),
+                        clipBehavior: Clip.antiAlias,
+                        child: Table(
+                          key: const Key('breakdown-table'),
+                          border: TableBorder.all(
+                            color: grid,
+                            borderRadius: BorderRadius.circular(10),
                           ),
-                          for (final p in list)
+                          columnWidths: const {
+                            0: FlexColumnWidth(1.25),
+                            1: FlexColumnWidth(1),
+                            2: IntrinsicColumnWidth(),
+                          },
+                          defaultVerticalAlignment:
+                              TableCellVerticalAlignment.middle,
+                          children: [
                             TableRow(
+                              decoration: BoxDecoration(
+                                color: dark
+                                    ? Colors.white.withValues(alpha: 0.05)
+                                    : context.sq.green.withValues(alpha: 0.08),
+                              ),
                               children: [
                                 cell(
-                                  Row(
-                                    children: [
-                                      MemberAvatar(
-                                        owed ? p.from : p.to,
-                                        radius: 12,
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Flexible(
-                                        child: Text(
-                                          (owed ? p.from : p.to).name,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: text.bodyMedium?.copyWith(
-                                            fontWeight: FontWeight.w600,
+                                  Text(
+                                    owed ? 'Who owes you' : 'You owe',
+                                    style: head,
+                                  ),
+                                ),
+                                cell(Text('Group', style: head)),
+                                cell(Text('Amount', style: head), end: true),
+                              ],
+                            ),
+                            for (final p in list)
+                              TableRow(
+                                children: [
+                                  tapCell(
+                                    p,
+                                    Row(
+                                      children: [
+                                        MemberAvatar(
+                                          owed ? p.from : p.to,
+                                          radius: 12,
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Flexible(
+                                          child: Text(
+                                            (owed ? p.from : p.to).name,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: text.bodyMedium?.copyWith(
+                                              fontWeight: FontWeight.w600,
+                                            ),
                                           ),
                                         ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                cell(
-                                  Text(
-                                    p.group.summary.name,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: text.bodyMedium?.copyWith(
-                                      color: context.sq.mutedInk,
-                                    ),
-                                  ),
-                                ),
-                                cell(
-                                  Text(
-                                    p.amount.format(),
-                                    style: text.bodyMedium?.copyWith(
-                                      color: amountColor,
-                                      fontWeight: FontWeight.w700,
-                                      fontFeatures: const [
-                                        FontFeature.tabularFigures(),
                                       ],
                                     ),
                                   ),
-                                  end: true,
-                                ),
-                              ],
-                            ),
-                        ],
+                                  tapCell(
+                                    p,
+                                    Text(
+                                      p.group.summary.name,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: text.bodyMedium?.copyWith(
+                                        color: context.sq.mutedInk,
+                                      ),
+                                    ),
+                                  ),
+                                  tapCell(
+                                    p,
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          p.amount.format(),
+                                          style: text.bodyMedium?.copyWith(
+                                            color: amountColor,
+                                            fontWeight: FontWeight.w700,
+                                            fontFeatures: const [
+                                              FontFeature.tabularFigures(),
+                                            ],
+                                          ),
+                                        ),
+                                        const SizedBox(width: 2),
+                                        Icon(
+                                          Icons.chevron_right_rounded,
+                                          size: 16,
+                                          color: context.sq.mutedInk,
+                                        ),
+                                      ],
+                                    ),
+                                    end: true,
+                                  ),
+                                ],
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
