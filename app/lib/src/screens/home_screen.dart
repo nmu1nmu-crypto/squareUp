@@ -538,7 +538,7 @@ class TotalCard extends StatelessWidget {
                 Icon(
                   Icons.north_east_rounded,
                   key: const Key('total-card-open'),
-                  size: 16,
+                  size: 11,
                   color: context.sq.ink.withValues(alpha: 0.6),
                 ),
             ],
