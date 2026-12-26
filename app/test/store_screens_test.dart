@@ -12,6 +12,8 @@ import 'package:squared/src/app.dart';
 import 'package:squared/src/appearance.dart';
 import 'package:squared/src/auth/auth_service.dart';
 import 'package:squared/src/data/demo_repository.dart';
+import 'package:squared/src/data/models.dart';
+import 'package:squared/src/data/repository.dart';
 import 'package:squared/src/data/settle_view.dart';
 import 'package:squared_core/squared_core.dart';
 
@@ -77,6 +79,39 @@ Future<void> _shot(WidgetTester t, String name) async {
   });
 }
 
+/// A trip for five where Sam and Jo are a couple: they owe £40 between them.
+Future<(String, String, String)> _coupleTrip(DemoRepository repo) async {
+  final id = await repo.createGroup(
+    name: 'Lake District',
+    kind: GroupKind.trip,
+    currency: 'GBP',
+  );
+  for (final n in ['James', 'Priya', 'Sam', 'Jo']) {
+    await repo.addMember(id, n);
+  }
+  final g = await repo.loadGroup(id);
+  final ids = {for (final m in g.members) m.isMe ? 'me' : m.name: m.id};
+  for (final (what, who, minor) in [
+    ('Cottage', 'me', 24000),
+    ('Pub dinner', 'James', 15000),
+    ('Groceries', 'Jo', 11000),
+  ]) {
+    await repo.addExpense(
+      NewExpense(
+        groupId: id,
+        description: what,
+        currency: 'GBP',
+        amountMinor: minor,
+        method: SplitMethod.equal,
+        categoryId: 'general',
+        paid: {ids[who]!: minor},
+        owed: splitEqual(minor, ids.values.toList()),
+      ),
+    );
+  }
+  return (id, ids['Sam']!, ids['Jo']!);
+}
+
 void main() {
   const phones = {
     'iphone': (TargetPlatform.iOS, Size(440, 956), 62.0, 34.0),
@@ -101,11 +136,12 @@ void main() {
           errors.add(d.exceptionAsString().split('\n').first);
       addTearDown(() => FlutterError.onError = old);
 
+      final repo = _StoreRepository();
       final appearance = Appearance(ThemeMode.light);
       await t.pumpWidget(
         SquaredApp(
           auth: DemoAuthService()..enterDemo(),
-          repository: _StoreRepository(),
+          repository: repo,
           appearance: appearance,
         ),
       );
@@ -147,6 +183,29 @@ void main() {
         router.pop();
         await t.pumpAndSettle();
       }
+
+      // Settle together, last so the couple's trip is on no other screen.
+      final (trip, sam, jo) = await _coupleTrip(repo);
+      router.go('/groups/$trip');
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('add-member')));
+      await t.pumpAndSettle();
+      for (final key in [
+        'settle-together',
+        'couple-pick-$sam',
+        'couple-pick-$jo',
+      ]) {
+        await t.ensureVisible(find.byKey(Key(key)));
+        await t.pumpAndSettle();
+        await t.tap(find.byKey(Key(key)));
+        await t.pumpAndSettle();
+      }
+      await _shot(t, '$phone-together');
+      await t.tap(find.byKey(const Key('couple-link')));
+      await t.pumpAndSettle(const Duration(seconds: 6));
+      await t.tap(find.byKey(const Key('chip-settle')));
+      await t.pumpAndSettle();
+      expect(find.text('Sam & Jo owe You'), findsOneWidget);
       expect(errors, isEmpty);
     }, variant: TargetPlatformVariant.only(platform));
   }
