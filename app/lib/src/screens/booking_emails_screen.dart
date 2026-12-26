@@ -315,8 +315,11 @@ class _BookingEmailsScreenState extends State<BookingEmailsScreen> {
             _Step(
               n: 3,
               text:
-                  'In Gmail, search for the venue\'s emails, for example '
-                  'from:padelstars.co.uk, then open the search options and '
+                  'In Gmail, search for your booking confirmations. For '
+                  'Padelstars that is: from:no-reply@nettla.co '
+                  'subject:"Court booking confirmed" (Padelstars bookings '
+                  'come from nettla.co, not padelstars.co.uk, which only '
+                  'sends newsletters). Then open the search options and '
                   'choose Create filter → Forward it to → your squareUp365 '
                   'address → Create filter.',
               action: 'Open Gmail filters',
