@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.squareup.split",
+      "sha256_cert_fingerprints": ["C5:E0:A7:6C:BC:64:B3:D9:9E:8E:99:01:42:52:3D:CD:15:3A:3B:B1:EA:EB:1D:5A:09:0A:CF:CC:45:B1:F2:01"]
+    }
+  }
+]

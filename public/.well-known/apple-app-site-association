@@ -1,0 +1,10 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["DZDMWU3J75.app.squareup.split"],
+        "components": [{ "/": "/join/*", "comment": "Group invite links" }]
+      }
+    ]
+  }
+}

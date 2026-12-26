@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>squareUp365: split costs with friends</title>
+<meta name="description" content="squareUp365 keeps track of shared costs for trips, house bills and nights out, and settles everyone up in the fewest payments. No ads.">
+<meta name="theme-color" content="#064E3B">
+<meta name="apple-itunes-app" content="app-id=6848791455">
+<link rel="canonical" href="https://squareup365.com/">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/img/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="squareUp365">
+<meta property="og:title" content="squareUp365: split costs with friends">
+<meta property="og:description" content="Trips, house bills and nights out, squared up in the fewest payments. No ads.">
+<meta property="og:url" content="https://squareup365.com/">
+<meta property="og:image" content="https://squareup365.com/img/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="/fonts/rethink-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/site.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"squareUp365","operatingSystem":"iOS, Android","applicationCategory":"FinanceApplication","offers":{"@type":"Offer","price":"0","priceCurrency":"GBP"},"url":"https://squareup365.com/","publisher":{"@type":"Organization","name":"squareUp365","url":"https://squareup365.com/"}}
+</script>
+<script>document.documentElement.classList.add("js");</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<!-- Phones: just the download card. The full site is one tap away (#site). -->
+<section class="get" aria-label="Get the squareUp365 app">
+  <a class="wordmark" href="/" aria-label="squareUp365 home">
+    <img src="/img/icon.svg" alt="" width="56" height="56">
+    <span>square<b>U</b>p<i>365</i></span>
+  </a>
+  <div class="get-card">
+    <p class="get-title">Split trips, bills and nights out with friends.</p>
+    <p class="sub">Fewest payments, no ads.</p>
+    <div class="stores" data-stores>
+      <a class="store" data-store="ios" href="https://apps.apple.com/app/id6848791455"><img src="/img/app-store-badge.svg" alt="Download on the App Store" width="180" height="60"></a>
+      <a class="store" data-store="android" href="https://play.google.com/store/apps/details?id=app.squareup.split"><img src="/img/google-play-badge.svg" alt="Get it on Google Play" width="203" height="60"></a>
+    </div>
+  </div>
+  <a class="continue" href="#site">or continue to the squareUp365 website</a>
+</section>
+
+<div id="site">
+<header class="hero on-deep">
+  <div class="container">
+    <nav class="nav" aria-label="Main">
+      <a class="wordmark" href="/" aria-label="squareUp365 home">
+        <img src="/img/icon.svg" alt="" width="40" height="40">
+        <span>square<b>U</b>p<i>365</i></span>
+      </a>
+      <ul>
+        <li><a href="#try">Try it</a></li>
+        <li><a href="#tour">The app</a></li>
+        <li><a href="#features">Features</a></li>
+        <li><a href="#questions">Questions</a></li>
+      </ul>
+      <div class="nav-actions">
+        <a class="button quiet" href="/app/">Sign in</a>
+        <a class="button" href="#download">Get the app</a>
+      </div>
+    </nav>
+
+    <div class="hero-grid">
+      <div class="hero-copy">
+        <h1>Shared costs,<br> squared up</h1>
+        <p class="lede">Log who paid, see who owes, settle in the fewest payments.</p>
+        <div class="stores" data-stores>
+          <a class="store" data-store="ios" href="https://apps.apple.com/app/id6848791455"><img src="/img/app-store-badge.svg" alt="Download on the App Store" width="162" height="54" fetchpriority="high"></a>
+          <a class="store" data-store="android" href="https://play.google.com/store/apps/details?id=app.squareup.split"><img src="/img/google-play-badge.svg" alt="Get it on Google Play" width="182" height="54"></a>
+        </div>
+        <p class="free">For iPhone and Android. No ads.</p>
+      </div>
+      <div class="hero-shots">
+        <figure><img src="/img/screen-group.webp" alt="A Greece Trip group in squareUp365, with its expenses and members" width="720" height="1564"></figure>
+        <figure><img src="/img/screen-home.webp" alt="The squareUp365 home screen: you are owed £124.67, you owe £22.00, and four groups" width="720" height="1564" fetchpriority="high"></figure>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+  <!-- Signature: the app's settle-up maths, working in the browser. -->
+  <section class="section try" id="try" aria-labelledby="try-title">
+    <div class="container">
+      <div class="section-head">
+        <h2 id="try-title">Square up a weekend away, right here</h2>
+        <p>Put in what everyone paid. squareUp365 works out who pays whom, in as few payments as possible.</p>
+      </div>
+
+      <div class="try-grid">
+        <form class="panel" id="calc" autocomplete="off" novalidate>
+          <div class="panel-head">
+            <h3>Who paid what</h3>
+            <label class="field-label">
+              <span class="visually-hidden">Currency</span>
+              <select class="select" id="currency" aria-label="Currency">
+                <option value="GBP">£ GBP</option>
+                <option value="EUR">€ EUR</option>
+                <option value="USD">$ USD</option>
+              </select>
+            </label>
+          </div>
+          <ol class="people" id="people">
+            <li class="person"><span class="avatar" aria-hidden="true">Y</span><input class="input" name="name" value="You" aria-label="Name"><input class="input money" name="paid" value="240.00" inputmode="decimal" aria-label="Paid by You"><button class="icon-button" type="button" data-remove aria-label="Remove You"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></li>
+            <li class="person"><span class="avatar" aria-hidden="true">J</span><input class="input" name="name" value="James" aria-label="Name"><input class="input money" name="paid" value="96.00" inputmode="decimal" aria-label="Paid by James"><button class="icon-button" type="button" data-remove aria-label="Remove James"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></li>
+            <li class="person"><span class="avatar" aria-hidden="true">P</span><input class="input" name="name" value="Priya" aria-label="Name"><input class="input money" name="paid" value="44.00" inputmode="decimal" aria-label="Paid by Priya"><button class="icon-button" type="button" data-remove aria-label="Remove Priya"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></li>
+            <li class="person"><span class="avatar" aria-hidden="true">S</span><input class="input" name="name" value="Sam" aria-label="Name"><input class="input money" name="paid" value="0" inputmode="decimal" aria-label="Paid by Sam"><button class="icon-button" type="button" data-remove aria-label="Remove Sam"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></li>
+          </ol>
+          <div class="people-foot">
+            <button class="button quiet" type="button" id="add-person">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+              Add a person
+            </button>
+            <p class="total" id="total">Total <strong>£380.00</strong></p>
+          </div>
+        </form>
+
+        <div class="panel result on-deep" aria-live="polite">
+          <h3>Fewest payments</h3>
+          <p class="share" id="share">Split equally, £95.00 each.</p>
+          <ol class="transfers" id="transfers">
+            <li class="transfer"><span class="pair" aria-hidden="true"><span class="avatar m4">S</span><span class="avatar m1">Y</span></span><span class="who">Sam pays You</span><span class="amount">£95.00</span></li>
+            <li class="transfer"><span class="pair" aria-hidden="true"><span class="avatar m3">P</span><span class="avatar m1">Y</span></span><span class="who">Priya pays You</span><span class="amount">£50.00</span></li>
+            <li class="transfer"><span class="pair" aria-hidden="true"><span class="avatar m3">P</span><span class="avatar m2">J</span></span><span class="who">Priya pays James</span><span class="amount">£1.00</span></li>
+          </ol>
+          <p class="square" id="square" hidden>Everyone is already square.</p>
+          <p class="note">The app does the same for every expense, in any currency, and keeps a record when people pay. Nothing you type here leaves this page.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Switcher: five real screens from the app. -->
+  <section class="section tour" id="tour" aria-labelledby="tour-title">
+    <div class="container">
+      <div class="section-head">
+        <h2 id="tour-title">Built for trips, house bills and nights out</h2>
+      </div>
+      <div class="tour-grid">
+        <div>
+          <div class="tabs" role="tablist" aria-label="App screens" hidden>
+            <button class="tab" role="tab" id="tab-home" aria-controls="f-home" aria-selected="true">Balances</button>
+            <button class="tab" role="tab" id="tab-add" aria-controls="f-add" aria-selected="false" tabindex="-1">Add an expense</button>
+            <button class="tab" role="tab" id="tab-settle" aria-controls="f-settle" aria-selected="false" tabindex="-1">Settle up</button>
+            <button class="tab" role="tab" id="tab-groups" aria-controls="f-groups" aria-selected="false" tabindex="-1">Groups</button>
+            <button class="tab" role="tab" id="tab-spending" aria-controls="f-spending" aria-selected="false" tabindex="-1">Spending</button>
+          </div>
+          <div class="feature" id="f-home" role="tabpanel" aria-labelledby="tab-home" data-shot="home">
+            <h3>Who owes what, the moment you open it</h3>
+            <p>What you are owed and what you owe, across every group, in your own currency. Tap either total to see who and where.</p>
+          </div>
+          <div class="feature" id="f-add" role="tabpanel" aria-labelledby="tab-add" data-shot="add">
+            <h3>Add an expense in seconds</h3>
+            <p>Split equally, by percentage or by exact amounts, or item by item from the receipt. Add a photo and a note if you like.</p>
+          </div>
+          <div class="feature" id="f-settle" role="tabpanel" aria-labelledby="tab-settle" data-shot="settle">
+            <h3>Settle up and pay in a tap</h3>
+            <p>The fewest payments that square everyone up. Pay through a friend's Monzo, PayPal or Revolut link, or record cash.</p>
+          </div>
+          <div class="feature" id="f-groups" role="tabpanel" aria-labelledby="tab-groups" data-shot="groups">
+            <h3>Every group in one place</h3>
+            <p>Invite friends with a link, or add them by name until they join. Settled groups tuck away when you are done.</p>
+          </div>
+          <div class="feature" id="f-spending" role="tabpanel" aria-labelledby="tab-spending" data-shot="spending">
+            <h3>See where the money went</h3>
+            <p>Your share or the whole group's, by category and by month.</p>
+          </div>
+        </div>
+        <div class="tour-shot">
+          <img data-shot="home" src="/img/screen-home.webp" alt="squareUp365 home: balances and groups" width="720" height="1564" loading="lazy">
+          <img data-shot="add" src="/img/screen-add.webp" alt="Adding an expense to the Greece Trip group" width="720" height="1564" loading="lazy">
+          <img data-shot="settle" src="/img/screen-settle.webp" alt="Settle up: four payments that square everyone up" width="720" height="1564" loading="lazy">
+          <img data-shot="groups" src="/img/screen-groups.webp" alt="The groups list with each group's balance" width="720" height="1564" loading="lazy">
+          <img data-shot="spending" src="/img/screen-spending.webp" alt="Spending by category and by month" width="720" height="1564" loading="lazy">
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="features" aria-labelledby="features-title">
+    <div class="container free-grid">
+      <div class="section-head">
+        <h2 id="features-title">Everything you need to split fairly</h2>
+        <p>From a quick coffee to a two-week trip in three currencies, squareUp365 keeps the sums straight.</p>
+      </div>
+      <div>
+        <ul class="included">
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Any currency, converted daily</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Split by items on a receipt</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Receipt photos and notes</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Spending charts</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Search every expense</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Settle across groups</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Payment links and reminders</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Dark mode</li>
+        </ul>
+        <p class="no-ads">No ads. No tracking.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="questions" aria-labelledby="faq-title">
+    <div class="container faq-grid">
+      <div class="section-head">
+        <h2 id="faq-title">Questions</h2>
+        <p class="more">Anything else? See <a href="/support">help and support</a>.</p>
+      </div>
+      <div class="faq">
+        <details>
+          <summary>How much does squareUp365 cost?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary>
+          <p>squareUp365 is free to download, and it has no ads.</p>
+        </details>
+        <details>
+          <summary>Do my friends need the app?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary>
+          <p>No. Add them to a group by name and split with them straight away. Send an invite link whenever you like, and they take over their place when they join.</p>
+        </details>
+        <details>
+          <summary>How do different currencies work?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary>
+          <p>Each expense keeps the currency it was paid in. Your balances and settle-up payments are shown in your own currency, converted with daily central-bank exchange rates. You can change your currency in Profile.</p>
+        </details>
+        <details>
+          <summary>Does squareUp365 move money?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary>
+          <p>No. It works out who should pay whom and opens your friend's Monzo, PayPal or Revolut link, or shows their bank details, so you pay them directly. Then you mark it as paid.</p>
+        </details>
+        <details>
+          <summary>What happens to my data?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary>
+          <p>Only the people in a group can see its expenses. There is no tracking and nothing is sold. You can delete your account at any time. Read the <a href="/privacy">privacy policy</a>.</p>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <section class="section download on-deep" id="download" aria-labelledby="download-title">
+    <div class="container download-grid">
+      <div>
+        <div class="section-head">
+          <h2 id="download-title">Get squareUp365 on your phone</h2>
+          <p>Start a group for your next trip, flat or dinner, and invite everyone with a link.</p>
+          <p class="web-app">On a computer? <a href="/app/">Use squareUp365 in your browser</a> to see every group and download your expenses as Excel or CSV.</p>
+        </div>
+        <div class="download-actions">
+          <div class="qr">
+            <img src="/img/qr-get.svg" alt="QR code that opens squareUp365 in your phone's app store" width="116" height="116">
+            <span>Scan with your phone's camera to open the right store.</span>
+          </div>
+          <div class="stores" data-stores>
+            <a class="store" data-store="ios" href="https://apps.apple.com/app/id6848791455"><img src="/img/app-store-badge.svg" alt="Download on the App Store" width="162" height="54" loading="lazy"></a>
+            <a class="store" data-store="android" href="https://play.google.com/store/apps/details?id=app.squareup.split"><img src="/img/google-play-badge.svg" alt="Get it on Google Play" width="182" height="54" loading="lazy"></a>
+          </div>
+        </div>
+      </div>
+      <div class="download-shot">
+        <img src="/img/screen-settle.webp" alt="" width="720" height="1564" loading="lazy">
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="container">
+    <div class="mast">
+      <a class="wordmark" href="/" aria-label="squareUp365 home">
+        <img src="/img/icon.svg" alt="" width="40" height="40">
+        <span>square<b>U</b>p<i>365</i></span>
+      </a>
+      <p>squareUp365 is the simple way to split costs with friends.</p>
+    </div>
+    <nav aria-label="Footer">
+      <a href="/app/">squareUp365 in your browser</a>
+      <a href="/support">Help and support</a>
+      <a href="/privacy">Privacy policy</a>
+      <a href="/terms">Terms of use</a>
+      <a href="/delete-account">Delete your account</a>
+      <a href="mailto:info@squareup365.com">Contact</a>
+      <span class="copy">© 2026 squareUp365</span>
+    </nav>
+  </div>
+</footer>
+</div>
+
+<script src="/site.js" defer></script>
+</body>
+</html>
