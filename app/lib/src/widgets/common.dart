@@ -98,6 +98,28 @@ class MemberAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // A couple who settle together: both, overlapping, in the space of one.
+    if (member.isCouple) {
+      final r = radius * 0.64;
+      return SizedBox.square(
+        dimension: radius * 2,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Positioned(
+              left: 0,
+              top: 0,
+              child: MemberAvatar(member.couple.first, radius: r, ring: ring),
+            ),
+            Positioned(
+              right: 0,
+              bottom: 0,
+              child: MemberAvatar(member.couple.last, radius: r, ring: true),
+            ),
+          ],
+        ),
+      );
+    }
     var (bg, fg) = member.colors;
     if (context.sq.isDark) {
       // Same hue, but a deep tint with light initials so it sits on dark cards.

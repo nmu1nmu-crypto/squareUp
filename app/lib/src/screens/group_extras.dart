@@ -10,6 +10,7 @@ import '../data/models.dart';
 import '../data/settle_view.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/settle_maths.dart' show coupleParts;
 import 'account_screen.dart' show editText, showMemberSheet;
 
 const _months = [
@@ -75,12 +76,52 @@ Future<void> showPeopleSheet(
   required VoidCallback onAddByName,
 }) {
   final groupId = detail.summary.id;
+  final summary = detail.summary;
   final invited = AppScope.of(context).repository.invitedMemberIds(groupId);
+  // With only two people there is nobody else to settle with.
+  final canLink = detail.members.length > 2 && _single(detail).length > 1;
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     builder: (sheet) {
       final text = Theme.of(sheet).textTheme;
+      Widget person(Member m) => ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: MemberAvatar(m),
+        title: Text(m.isMe ? '${m.name} (you)' : m.name),
+        subtitle: m.isPlaceholder
+            ? FutureBuilder<Set<String>>(
+                future: invited,
+                builder: (_, snap) => Text(
+                  (snap.data ?? const {}).contains(m.id)
+                      ? 'Invite sent · Not joined yet'
+                      : 'Not joined yet',
+                  key: Key('member-status-${m.id}'),
+                ),
+              )
+            : const Text('On squareUp365'),
+        trailing: m.isPlaceholder
+            ? TextButton(
+                key: Key('invite-${m.id}'),
+                onPressed: () {
+                  Navigator.pop(sheet);
+                  context.push('/groups/$groupId/invite?member=${m.id}');
+                },
+                child: FutureBuilder<Set<String>>(
+                  future: invited,
+                  builder: (_, snap) => Text(
+                    (snap.data ?? const {}).contains(m.id)
+                        ? 'Invite again'
+                        : 'Invite',
+                  ),
+                ),
+              )
+            : null,
+        onTap: () {
+          Navigator.pop(sheet);
+          showMemberSheet(context, m, groupId: groupId);
+        },
+      );
       return SafeArea(
         child: ConstrainedBox(
           constraints: BoxConstraints(
@@ -120,45 +161,25 @@ Future<void> showPeopleSheet(
                 ),
               ),
               for (final m in detail.members)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: MemberAvatar(m),
-                  title: Text(m.isMe ? '${m.name} (you)' : m.name),
-                  subtitle: m.isPlaceholder
-                      ? FutureBuilder<Set<String>>(
-                          future: invited,
-                          builder: (_, snap) => Text(
-                            (snap.data ?? const {}).contains(m.id)
-                                ? 'Invite sent · Not joined yet'
-                                : 'Not joined yet',
-                            key: Key('member-status-${m.id}'),
-                          ),
-                        )
-                      : const Text('On squareUp365'),
-                  trailing: m.isPlaceholder
-                      ? TextButton(
-                          key: Key('invite-${m.id}'),
-                          onPressed: () {
-                            Navigator.pop(sheet);
-                            context.push(
-                              '/groups/$groupId/invite?member=${m.id}',
-                            );
-                          },
-                          child: FutureBuilder<Set<String>>(
-                            future: invited,
-                            builder: (_, snap) => Text(
-                              (snap.data ?? const {}).contains(m.id)
-                                  ? 'Invite again'
-                                  : 'Invite',
-                            ),
-                          ),
-                        )
-                      : null,
+                if (summary.coupleOf(m.id) == null) person(m),
+              for (final c in detail.settleMembers.where((m) => m.isCouple))
+                _CoupleBox(
+                  couple: c,
+                  onUnlink: () {
+                    Navigator.pop(sheet);
+                    _confirmUnlink(context, groupId, c);
+                  },
+                  children: [for (final m in c.people) person(m)],
+                ),
+              if (canLink) ...[
+                const SizedBox(height: 10),
+                _SettleTogetherTile(
                   onTap: () {
                     Navigator.pop(sheet);
-                    showMemberSheet(context, m, groupId: groupId);
+                    showSettleTogetherSheet(context, detail);
                   },
                 ),
+              ],
             ],
           ),
         ),
@@ -167,13 +188,266 @@ Future<void> showPeopleSheet(
   );
 }
 
+/// Members who aren't in a couple yet.
+List<Member> _single(GroupDetail g) => [
+  for (final m in g.members)
+    if (g.summary.coupleOf(m.id) == null) m,
+];
+
+void _say(BuildContext context, String message) => ScaffoldMessenger.of(context)
+  ..hideCurrentSnackBar()
+  ..showSnackBar(SnackBar(content: Text(message)));
+
+/// Two people who settle together, boxed as one in the People list.
+class _CoupleBox extends StatelessWidget {
+  const _CoupleBox({
+    required this.couple,
+    required this.onUnlink,
+    required this.children,
+  });
+  final Member couple;
+  final VoidCallback onUnlink;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final sq = context.sq;
+    final text = Theme.of(context).textTheme;
+    return Container(
+      key: Key('couple-${couple.id}'),
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.fromLTRB(12, 2, 4, 4),
+      decoration: BoxDecoration(
+        color: sq.mint.withValues(alpha: 0.3),
+        border: Border.all(color: sq.mintStrong, width: 1.5),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      // Lets the rows' tap highlight show above the tint.
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          children: [
+            Row(
+              children: [
+                Icon(Icons.link_rounded, size: 18, color: sq.greenDark),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Settle together',
+                    style: text.labelLarge?.copyWith(
+                      color: sq.greenDark,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  key: Key('unlink-${couple.id}'),
+                  onPressed: onUnlink,
+                  child: const Text('Unlink'),
+                ),
+              ],
+            ),
+            ...children,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SettleTogetherTile extends StatelessWidget {
+  const _SettleTogetherTile({required this.onTap});
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final sq = context.sq;
+    return ListTile(
+      key: const Key('settle-together'),
+      tileColor: sq.mint,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: sq.green, width: 1.5),
+      ),
+      leading: Icon(Icons.people_alt_rounded, color: sq.greenDark),
+      title: Text(
+        'Settle together',
+        style: TextStyle(color: sq.greenDark, fontWeight: FontWeight.w600),
+      ),
+      subtitle: const Text('For couples: pay and get paid as one'),
+      trailing: Icon(Icons.chevron_right_rounded, color: sq.greenDark),
+      onTap: onTap,
+    );
+  }
+}
+
+Future<void> _confirmUnlink(
+  BuildContext context,
+  String groupId,
+  Member couple,
+) async {
+  final repo = AppScope.of(context).repository;
+  final yes = await showDialog<bool>(
+    context: context,
+    builder: (dialog) => AlertDialog(
+      title: Text('Unlink ${couple.youName}?'),
+      content: const Text(
+        'They will settle up separately again. Any difference between the '
+        'two of them will show in the group.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialog, false),
+          child: const Text('Cancel'),
+        ),
+        TextButton(
+          key: const Key('unlink-confirm'),
+          onPressed: () => Navigator.pop(dialog, true),
+          child: const Text('Unlink'),
+        ),
+      ],
+    ),
+  );
+  if (yes != true) return;
+  try {
+    await repo.unlinkCouple(groupId, couple.id);
+    if (context.mounted) _say(context, '${couple.youName} settle separately');
+  } catch (_) {
+    if (context.mounted) _say(context, 'Could not unlink them. Try again.');
+  }
+}
+
+/// "Who settles together?": pick the two people of a couple.
+Future<void> showSettleTogetherSheet(
+  BuildContext context,
+  GroupDetail detail,
+) async {
+  final pair = await showModalBottomSheet<Member>(
+    context: context,
+    isScrollControlled: true,
+    builder: (_) => _PickCouple(_single(detail)),
+  );
+  if (pair == null || !context.mounted) return;
+  final [a, b] = pair.people;
+  try {
+    await AppScope.of(context).repository
+        .linkCouple(detail.summary.id, a.id, b.id);
+    if (context.mounted) _say(context, '${pair.youName} now settle together');
+  } catch (_) {
+    if (context.mounted) _say(context, 'Could not link them. Try again.');
+  }
+}
+
+class _PickCouple extends StatefulWidget {
+  const _PickCouple(this.members);
+  final List<Member> members;
+
+  @override
+  State<_PickCouple> createState() => _PickCoupleState();
+}
+
+class _PickCoupleState extends State<_PickCouple> {
+  final _picked = <String>{};
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final sq = context.sq;
+    final two = [
+      for (final m in widget.members)
+        if (_picked.contains(m.id)) m,
+    ];
+    final pair = two.length == 2 ? Member.pair(two[0], two[1]) : null;
+    return SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.8,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Who settles together?', style: text.titleLarge),
+              const SizedBox(height: 4),
+              Text(
+                'Pick two people',
+                style: text.bodyMedium?.copyWith(color: sq.mutedInk),
+              ),
+              const SizedBox(height: 10),
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Column(
+                    children: [
+                      for (final m in widget.members)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 2),
+                          child: CheckboxListTile(
+                            key: Key('couple-pick-${m.id}'),
+                            value: _picked.contains(m.id),
+                            // Two are enough: untick one to swap.
+                            enabled:
+                                _picked.length < 2 || _picked.contains(m.id),
+                            checkboxShape: const CircleBorder(),
+                            selected: _picked.contains(m.id),
+                            selectedTileColor: sq.mint,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                            ),
+                            secondary: MemberAvatar(m),
+                            title: Text(m.isMe ? '${m.name} (you)' : m.name),
+                            onChanged: (on) => setState(
+                              () => on == true
+                                  ? _picked.add(m.id)
+                                  : _picked.remove(m.id),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'They still add expenses and split bills as two people. Only '
+                'settling up is combined.',
+                style: text.bodySmall?.copyWith(color: sq.mutedInk),
+              ),
+              const SizedBox(height: 12),
+              FilledButton(
+                key: const Key('couple-link'),
+                onPressed: pair == null
+                    ? null
+                    : () => Navigator.pop(context, pair),
+                child: Text(
+                  pair == null
+                      ? 'Settle together'
+                      : 'Settle ${pair.isMe ? pair.youName.replaceFirst('You', 'you') : pair.name} together',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Everyone's net balance in the group, in my settle currency where possible.
 Future<void> showBalancesSheet(
   BuildContext context,
   GroupDetail detail,
   SettleView view,
 ) {
-  final converted = view.consolidated(detail.balances);
+  // A couple who settle together show as one, with each part underneath.
+  final balances = detail.summary.settleBalances;
+  final converted = view.consolidated(balances);
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -182,7 +456,7 @@ Future<void> showBalancesSheet(
       List<Money> amounts(Member m) => converted != null
           ? [Money(converted[m.id] ?? 0, view.currency)]
           : [
-              for (final e in detail.balances.entries)
+              for (final e in balances.entries)
                 if ((e.value[m.id] ?? 0) != 0) Money(e.value[m.id]!, e.key),
             ];
       return SafeArea(
@@ -201,12 +475,15 @@ Future<void> showBalancesSheet(
                 style: text.bodySmall?.copyWith(color: sheet.sq.mutedInk),
               ),
               const SizedBox(height: 8),
-              for (final m in detail.members)
+              for (final m in detail.settleMembers)
                 ListTile(
                   key: Key('balance-${m.id}'),
                   contentPadding: EdgeInsets.zero,
                   leading: MemberAvatar(m),
-                  title: Text(m.isMe ? 'You' : m.name),
+                  title: Text(m.youName),
+                  subtitle: m.isCouple
+                      ? Text(coupleParts(detail, m, view))
+                      : null,
                   trailing: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.end,

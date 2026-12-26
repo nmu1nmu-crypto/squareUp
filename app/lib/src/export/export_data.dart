@@ -172,13 +172,10 @@ class ExportData {
   }
 
   String _myBalance(GroupDetail g) {
-    final me = g.summary.myMemberId;
-    if (me == null) return '';
+    if (g.summary.myMemberId == null) return '';
     final parts = [
-      for (final e in g.balances.entries)
-        if ((e.value[me] ?? 0) != 0)
-          (e.value[me]! > 0 ? "You're owed " : 'You owe ') +
-              Money(e.value[me]!.abs(), e.key).format(),
+      for (final m in g.summary.myBalances)
+        (m.isPositive ? "You're owed " : 'You owe ') + m.abs().format(),
     ];
     return parts.isEmpty ? 'Settled' : parts.join(', ');
   }

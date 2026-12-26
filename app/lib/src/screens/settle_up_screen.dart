@@ -3,7 +3,6 @@ import 'package:squared_core/squared_core.dart';
 
 import '../app_scope.dart';
 import '../data/local_prefs.dart';
-import '../data/models.dart';
 import '../data/repository.dart';
 import '../data/settle_view.dart';
 import '../theme.dart';
@@ -344,7 +343,7 @@ class _AcrossToggle extends StatelessWidget {
         ? 'One payment per person, with what you owe each other offset. '
               'Recording it squares every group.'
         : only != null
-        ? 'You and ${only!.other.name} owe each other in '
+        ? '${only!.us.youName} and ${only!.other.name} owe each other in '
               '${_and([for (final l in only!.legs) l.group.summary.name])}. '
               'Combine it into one payment.'
         : 'Combine what you and $people people owe each other in '
@@ -487,17 +486,16 @@ class _CombinedRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final sq = context.sq;
-    String name(Member m) => m.isMe ? 'You' : m.name;
     final title = c.isEven
-        ? 'You and ${c.other.name} are even'
-        : '${name(c.from)} ${c.from.isMe ? 'owe' : 'owes'} ${name(c.to)}';
+        ? '${c.us.youName} and ${c.other.name} are even'
+        : '${c.from.youName} ${c.from.owes} ${c.to.youName}';
     final color = c.isEven
         ? sq.mutedInk
         : c.from.isMe
         ? sq.owe
         : sq.greenDark;
     return Padding(
-      key: Key('settle-combined-${c.other.userId}'),
+      key: Key('settle-combined-${c.keyName}'),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -533,7 +531,7 @@ class _CombinedRow extends StatelessWidget {
                 for (final l in c.legs)
                   Text(
                     '${l.group.summary.name}: '
-                    '${l.from.isMe ? 'you owe' : 'owes you'} '
+                    '${l.from.isMe ? 'you owe' : '${l.from.owes} you'} '
                     '${l.amount.format()}',
                     style: text.labelSmall?.copyWith(color: sq.mutedInk),
                   ),
@@ -541,7 +539,7 @@ class _CombinedRow extends StatelessWidget {
             ),
           ),
           FilledButton.tonal(
-            key: Key('settle-combined-button-${c.other.userId}'),
+            key: Key('settle-combined-button-${c.keyName}'),
             style: FilledButton.styleFrom(
               minimumSize: const Size(0, 38),
               padding: const EdgeInsets.symmetric(horizontal: 14),

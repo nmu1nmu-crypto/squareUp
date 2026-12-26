@@ -1034,3 +1034,108 @@ reset role;
 select test.ok((select cardinality(group_ids) from public.pinned_groups
   where user_id = '00000000-0000-0000-0000-00000000000a') = 2,
   'nor change someone else''s pins');
+
+-- ---------------------------------------------------------------- Settle together
+-- Alice, Bob and Carol. Bob is owed 30, Alice owes 40, Carol is owed 10.
+-- Alice and Carol are the couple: together they owe Bob 30.
+reset role;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+with g as (insert into public.groups (name) values ('Couple test') returning id)
+insert into test.ids select 'c_group', id from g;
+insert into public.group_members (group_id, user_id, display_name) values
+  ((select v from test.ids where k='c_group'), '00000000-0000-0000-0000-00000000000b', 'Bob'),
+  ((select v from test.ids where k='c_group'), '00000000-0000-0000-0000-00000000000c', 'Carol');
+insert into test.ids
+select 'c_' || case user_id
+    when '00000000-0000-0000-0000-00000000000a' then 'alice'
+    when '00000000-0000-0000-0000-00000000000b' then 'bob'
+    else 'carol' end, id
+  from public.group_members where group_id = (select v from test.ids where k='c_group');
+insert into public.payments (group_id, from_member_id, to_member_id, currency, amount_minor) values
+  ((select v from test.ids where k='c_group'), (select v from test.ids where k='c_bob'),
+   (select v from test.ids where k='c_alice'), 'GBP', 3000),
+  ((select v from test.ids where k='c_group'), (select v from test.ids where k='c_carol'),
+   (select v from test.ids where k='c_alice'), 'GBP', 1000);
+
+select test.as_user('00000000-0000-0000-0000-00000000000b');
+select public.set_my_bank_details('Bob Brown', '12-34-56', '12345678');
+select test.as_user('00000000-0000-0000-0000-00000000000c');
+select test.ok((select count(*) from public.bank_details_for('00000000-0000-0000-0000-00000000000b')) = 0,
+  'on her own, Carol owes Bob nothing and cannot see his bank details');
+
+select test.as_user('00000000-0000-0000-0000-00000000000d');
+select test.fails($$select public.link_couple((select v from test.ids where k='c_group'),
+  (select v from test.ids where k='c_alice'), (select v from test.ids where k='c_carol'))$$,
+  'an outsider cannot link two people');
+select test.as_user(null);
+select test.fails($$select public.link_couple(gen_random_uuid(), gen_random_uuid(), gen_random_uuid())$$,
+  'nor can someone signed out');
+
+select test.as_user('00000000-0000-0000-0000-00000000000b');
+select test.fails($$insert into public.settle_couples (group_id, member_a, member_b)
+  values ((select v from test.ids where k='c_group'), (select v from test.ids where k='c_alice'),
+          (select v from test.ids where k='c_carol'))$$, 'couples are only made through link_couple');
+select test.fails($$select public.link_couple((select v from test.ids where k='c_group'),
+  (select v from test.ids where k='c_alice'), (select v from test.ids where k='c_alice'))$$,
+  'nobody is a couple on their own');
+select test.fails($$select public.link_couple((select v from test.ids where k='c_group'),
+  (select v from test.ids where k='c_alice'), (select v from test.ids where k='pay_carol'))$$,
+  'both must be in the group');
+select public.link_couple((select v from test.ids where k='c_group'),
+  (select v from test.ids where k='c_alice'), (select v from test.ids where k='c_carol'));
+select test.ok((select count(*) from public.settle_couples) = 1, 'the group sees the couple');
+select test.fails($$select public.link_couple((select v from test.ids where k='c_group'),
+  (select v from test.ids where k='c_carol'), (select v from test.ids where k='c_bob'))$$,
+  'nobody can be in two couples');
+select test.fails($$select * from public.settle_balances((select v from test.ids where k='c_group'))$$,
+  'the joint balances are internal');
+
+select test.as_user('00000000-0000-0000-0000-00000000000d');
+select test.ok((select count(*) from public.settle_couples) = 0, 'outsiders see no couples');
+select test.fails($$select public.unlink_couple((select v from test.ids where k='c_group'),
+  (select v from test.ids where k='c_alice'))$$, 'and cannot unlink one');
+
+select test.as_user('00000000-0000-0000-0000-00000000000c');
+select test.ok((select sort_code from public.bank_details_for('00000000-0000-0000-0000-00000000000b')) = '123456',
+  'linked, either of them can pay Bob, so Carol sees his bank details');
+reset role;
+select test.ok((select count(*) from public.settle_balances((select v from test.ids where k='c_group'))
+    where balance_minor = -3000) = 2
+  and (select balance_minor from public.settle_balances((select v from test.ids where k='c_group'))
+    where member_id = (select v from test.ids where k='c_bob')) = 3000,
+  'both halves of the couple owe the joint amount');
+
+-- Carol pays Bob for both. Alice is left at -40 and Carol at +40, which is
+-- between the two of them.
+update public.groups set start_date = current_date - 5, end_date = current_date - 2
+  where id = (select v from test.ids where k='c_group');
+delete from public.settle_reminders;
+select test.ok((select count(*) from public.due_settle_reminders()
+    where group_id = (select v from test.ids where k='c_group'))
+  = (select count(*) from public.profiles p where p.id in ('00000000-0000-0000-0000-00000000000a',
+      '00000000-0000-0000-0000-00000000000b', '00000000-0000-0000-0000-00000000000c')
+     and p.notify_payments
+     and extract(hour from now() at time zone coalesce(nullif(p.time_zone, ''), 'Europe/London')) >= 9),
+  'while they owe, both of the couple are due a reminder');
+select test.ok((select count(distinct couple_id) from public.settle_reminder_group((select v from test.ids where k='c_group'))) = 1
+  and (select count(*) from public.settle_reminder_group((select v from test.ids where k='c_group'))
+       where couple_id is not null) = 2, 'the reminder says who is a couple');
+insert into public.payments (group_id, from_member_id, to_member_id, currency, amount_minor) values
+  ((select v from test.ids where k='c_group'), (select v from test.ids where k='c_carol'),
+   (select v from test.ids where k='c_bob'), 'GBP', 3000);
+select test.ok(not exists (select 1 from public.settle_balances((select v from test.ids where k='c_group'))
+  where balance_minor <> 0), 'one payment from either of them squares the couple');
+select test.ok(not exists (select 1 from public.due_settle_reminders()
+  where group_id = (select v from test.ids where k='c_group')), 'and nobody is reminded');
+
+select test.as_user('00000000-0000-0000-0000-00000000000a');
+select public.unlink_couple((select v from test.ids where k='c_group'), (select v from test.ids where k='c_alice'));
+reset role;
+select test.ok((select count(*) from public.settle_balances((select v from test.ids where k='c_group'))
+  where balance_minor in (-4000, 4000)) = 2, 'unlinked, what is left between them shows again');
+select test.as_user('00000000-0000-0000-0000-00000000000a');
+select public.link_couple((select v from test.ids where k='c_group'),
+  (select v from test.ids where k='c_alice'), (select v from test.ids where k='c_carol'));
+select public.delete_group((select v from test.ids where k='c_group'));
+reset role;
+select test.ok((select count(*) from public.settle_couples) = 0, 'deleting the group removes the couple');

@@ -39,8 +39,7 @@ class SettleNotice {
   /// on the other side, plus (when simplified) anyone whose debts with
   /// these two the payment stands in for.
   Set<String> notify({required String? me}) => {
-    for (final m in [from, to])
-      if (m.userId != null) m.userId!,
+    for (final m in [...from.people, ...to.people]) ?m.userId,
     for (final l in legs) ...l.alsoAffects,
   }..remove(me);
 
@@ -83,7 +82,18 @@ class SettleNotice {
   );
 }
 
-Map<String, Object?> _person(Member m) => {'name': m.name, 'user_id': m.userId};
+/// Notices name everyone, me included, so it's "Alex owes", "Sam & Jo owe".
+String _owe(Member m) => m.isCouple ? 'owe' : 'owes';
+
+/// A couple also lists its two people, so the server can say "you & Alex".
+Map<String, Object?> _person(Member m) => {
+  'name': m.name,
+  'user_id': m.userId,
+  if (m.isCouple)
+    'people': [
+      for (final p in m.people) {'name': p.name, 'user_id': p.userId},
+    ],
+};
 
 Map<String, Object?> _money(Money m) => {
   'minor': m.minor,
@@ -162,8 +172,9 @@ class SettleNoticeLeg {
     final g = p.group;
     final plan = [
       for (final s in view.payments(g))
-        '${g.member(s.transfer.from).name} pays '
-            '${g.member(s.transfer.to).name} ${_shown(s)}',
+        '${g.settleMember(s.transfer.from).name} '
+            '${g.settleMember(s.transfer.from).isCouple ? 'pay' : 'pays'} '
+            '${g.settleMember(s.transfer.to).name} ${_shown(s)}',
     ];
     final table = <Map<String, Object?>>[];
     final how = view.simplify
@@ -261,6 +272,28 @@ class SettleNoticeLeg {
             : 'is owed $net'}',
       );
     }
+    // Couples last: their two balances above, added together.
+    for (final m in g.settleMembers.where((m) => m.isCouple)) {
+      final net = _format([
+        for (final e in g.summary.settleBalances.entries)
+          if ((e.value[m.id] ?? 0) != 0) Money(e.value[m.id]!, e.key),
+      ], signed: true);
+      final words = net == '0'
+          ? 'square'
+          : net.startsWith('-')
+          ? 'owe ${net.substring(1)}'
+          : 'are owed $net';
+      table.add({
+        'name': '${m.name} together',
+        'user_id': null,
+        'paid': '0',
+        'share': '0',
+        'settled': '',
+        'balance': words,
+        'sign': net == '0' ? 0 : (net.startsWith('-') ? -1 : 1),
+      });
+      lines.add('${m.name} settle together → $words');
+    }
     return lines;
   }
 
@@ -271,7 +304,7 @@ class SettleNoticeLeg {
     List<Map<String, Object?>> table,
   ) {
     final lines = <String>[
-      'What ${p.from.name} owes ${p.to.name} for each bill they shared '
+      'What ${p.from.name} ${_owe(p.from)} ${p.to.name} for each bill they shared '
           '(their share of what the other paid), less anything already '
           'paid between them.',
     ];
@@ -284,8 +317,8 @@ class SettleNoticeLeg {
             expenses: [
               LedgerExpense(
                 currency: e.amount.currency,
-                paid: e.paidMinor,
-                owed: e.owedMinor,
+                paid: g.summary.joined(e.paidMinor),
+                owed: g.summary.joined(e.owedMinor),
               ),
             ],
           )[e.amount.currency] ??
@@ -293,7 +326,7 @@ class SettleNoticeLeg {
       for (final t in d) {
         if (t.from == a && t.to == b) {
           lines.add(
-            '${e.description}: ${p.from.name} owes '
+            '${e.description}: ${p.from.name} ${_owe(p.from)} '
             '${Money(t.amount, e.amount.currency).format()}',
           );
           table.add({
@@ -303,7 +336,7 @@ class SettleNoticeLeg {
           });
         } else if (t.from == b && t.to == a) {
           lines.add(
-            '${e.description}: ${p.to.name} owes '
+            '${e.description}: ${p.to.name} ${_owe(p.to)} '
             '${Money(t.amount, e.amount.currency).format()}',
           );
           table.add({
@@ -315,7 +348,10 @@ class SettleNoticeLeg {
       }
     }
     for (final pay in g.payments) {
-      final between = {pay.from.id, pay.to.id};
+      final between = {
+        g.summary.settleId(pay.from.id),
+        g.summary.settleId(pay.to.id),
+      };
       if (between.length == 2 && between.containsAll([a, b])) {
         lines.add(
           'Already paid: ${pay.from.name} → ${pay.to.name} '
@@ -331,8 +367,9 @@ class SettleNoticeLeg {
   /// nothing: this payment settles their part for them.
   static Set<String> _rerouted(GroupDetail g, PendingPayment p) {
     final square = {
-      for (final m in g.members)
-        if (g.balances.values.every((b) => (b[m.id] ?? 0) == 0)) m.id,
+      for (final m in g.settleMembers)
+        if (g.summary.settleBalances.values.every((b) => (b[m.id] ?? 0) == 0))
+          m.id,
     };
     final ids = <String>{};
     final pair = {p.from.id, p.to.id};
@@ -342,7 +379,10 @@ class SettleNoticeLeg {
         if (pair.contains(t.to) && !pair.contains(t.from)) ids.add(t.from);
       }
     }
-    return {for (final id in ids.intersection(square)) ?g.member(id).userId};
+    return {
+      for (final id in ids.intersection(square))
+        for (final m in g.settleMember(id).people) ?m.userId,
+    };
   }
 
   static String _format(List<Money> amounts, {bool signed = false}) {

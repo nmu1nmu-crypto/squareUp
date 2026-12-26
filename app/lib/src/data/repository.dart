@@ -355,6 +355,13 @@ abstract class SquaredRepository extends ChangeNotifier {
   /// Returns their member id.
   Future<String> addMember(String groupId, String name);
 
+  /// Makes two people in a group settle up as one ("Settle together").
+  /// Expenses and splits stay as they are.
+  Future<void> linkCouple(String groupId, String memberA, String memberB);
+
+  /// Undoes [linkCouple] for the couple [memberId] is in.
+  Future<void> unlinkCouple(String groupId, String memberId);
+
   /// Replaces the group's cover photo (JPEG bytes).
   Future<void> setGroupPhoto(String groupId, Uint8List photo);
 
@@ -570,6 +577,9 @@ class PendingPayment {
     List<LedgerPart>? ledger,
   }) : ledger = ledger ?? [(from: from.id, to: to.id, amount: amount)];
   final GroupDetail group;
+
+  /// A person, or a couple who settle together ([Member.isCouple]). When I'm
+  /// in the couple, [Member.isMe] is true, so it counts as mine.
   final Member from;
   final Member to;
 
@@ -585,8 +595,8 @@ class PendingPayment {
     for (final p in view.payments(g))
       PendingPayment(
         g,
-        g.member(p.transfer.from),
-        g.member(p.transfer.to),
+        g.settleMember(p.transfer.from),
+        g.settleMember(p.transfer.to),
         p.shown,
         ledger: p.parts,
       ),
@@ -628,11 +638,22 @@ class CombinedPayment {
   /// The person on the other side (not me).
   Member get other => from.isMe ? to : from;
 
+  /// My side: me, or me and my partner.
+  Member get us => from.isMe ? from : to;
+
+  /// Tells this payment's row from the others: the other side, plus my side
+  /// when I settle with a partner.
+  String get keyName => us.isCouple
+      ? '${us.accountKey}|${other.accountKey}'
+      : '${other.accountKey}';
+
   bool get isEven => amount.minor == 0;
 
   /// My [payments] with each person who is in two or more of them, netted
   /// into one. People not on the app yet (placeholders) can't be matched
   /// across groups, so they keep separate payments, as do mixed currencies.
+  /// A couple is only matched with the same couple, on either side: what Sam
+  /// owes alone in another group stays apart from what Sam & Alex owe.
   /// Returns the combined payments and the payments left as they were, both
   /// in the original order.
   static (List<CombinedPayment>, List<PendingPayment>) combine(
@@ -641,8 +662,11 @@ class CombinedPayment {
     final byUser = <String, List<PendingPayment>>{};
     for (final p in payments) {
       final other = p.from.isMe ? p.to : p.from;
-      if (!(p.from.isMe || p.to.isMe) || other.userId == null) continue;
-      (byUser[other.userId!] ??= []).add(p);
+      final mine = p.from.isMe ? p.from : p.to;
+      if (!mine.isMe || other.accountKey == null) continue;
+      final us = mine.isCouple ? mine.accountKey : 'me';
+      if (us == null) continue;
+      (byUser['$us|${other.accountKey}'] ??= []).add(p);
     }
     final combined = <CombinedPayment>[];
     final used = <PendingPayment>{};

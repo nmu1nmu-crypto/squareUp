@@ -970,10 +970,10 @@ class _OwesLine extends StatelessWidget {
         children: [
           TextSpan(
             text: iPay
-                ? 'You owe ${p.to.name} '
-                : (p.to.isMe
-                      ? '${p.from.name} owes you '
-                      : '${p.from.name} owes ${p.to.name} '),
+                ? '${p.from.youName} owe ${p.to.name} '
+                : (p.to.isMe && !p.to.isCouple
+                      ? '${p.from.name} ${p.from.owes} you '
+                      : '${p.from.name} ${p.from.owes} ${p.to.youName} '),
           ),
           TextSpan(
             text: p.amount.format(),

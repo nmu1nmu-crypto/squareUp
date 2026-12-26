@@ -62,7 +62,9 @@ class SettleMathsCard extends StatelessWidget {
     // Net per currency shown, then member: what the simplified payments move.
     final nets = <String, Map<String, int>>{};
     for (final p in simple) {
-      final n = nets[p.currency] ??= {for (final m in group.members) m.id: 0};
+      final n = nets[p.currency] ??= {
+        for (final m in group.settleMembers) m.id: 0,
+      };
       n[p.transfer.to] = (n[p.transfer.to] ?? 0) + p.transfer.amount;
       n[p.transfer.from] = (n[p.transfer.from] ?? 0) - p.transfer.amount;
     }
@@ -121,6 +123,15 @@ class SettleMathsCard extends StatelessWidget {
                   if (n.value != 0) n.key: n.value,
               },
             ),
+          for (final m in group.settleMembers.where((m) => m.isCouple))
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                '${m.youName} together: ${coupleParts(group, m, view)}',
+                key: Key('settle-maths-couple-${m.id}'),
+                style: text.bodySmall?.copyWith(color: sq.mutedInk),
+              ),
+            ),
           if (_square(nets).isNotEmpty)
             Padding(
               key: Key('settle-maths-square-${group.summary.id}'),
@@ -157,12 +168,30 @@ class SettleMathsCard extends StatelessWidget {
 
   /// Names of members who are square in every currency shown.
   List<String> _square(Map<String, Map<String, int>> nets) => [
-    for (final m in group.members)
+    for (final m in group.settleMembers)
       if (nets.isNotEmpty && nets.values.every((n) => (n[m.id] ?? 0) == 0))
-        m.isMe ? 'You' : m.name,
+        m.youName,
   ];
 
   static String _count(int n) => n == 1 ? '1 payment' : '$n payments';
+}
+
+/// "Sam −£100.00, Alex +£10.00": what each half of a couple brings to their
+/// joint balance.
+String coupleParts(GroupDetail g, Member couple, SettleView view) {
+  final c = view.consolidated(g.balances);
+  final byCurrency = c == null ? g.balances : {view.currency: c};
+  String amounts(Member m) {
+    final parts = [
+      for (final e in byCurrency.entries)
+        if ((e.value[m.id] ?? 0) case final v when v != 0)
+          '${v < 0 ? '−' : '+'}${Money(v.abs(), e.key).format()}',
+    ];
+    return parts.isEmpty ? Money.zero(view.currency).format() : parts.join(' ');
+  }
+
+  return [for (final m in couple.people) '${m.youName} ${amounts(m)}']
+      .join(', ');
 }
 
 /// "7 → 3" pill: payments from the bills against simplified.
@@ -258,14 +287,14 @@ class _NetBars extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 4),
             child: Row(
               children: [
-                MemberAvatar(group.member(e.key), radius: 12),
+                MemberAvatar(group.settleMember(e.key), radius: 12),
                 const SizedBox(width: 8),
                 SizedBox(
-                  width: 64,
+                  width: group.summary.couples.isEmpty ? 64 : 88,
                   child: Text(
-                    group.member(e.key).isMe ? 'You' : group.member(e.key).name,
+                    group.settleMember(e.key).youName,
                     style: text.bodySmall?.copyWith(
-                      fontWeight: group.member(e.key).isMe
+                      fontWeight: group.settleMember(e.key).isMe
                           ? FontWeight.w700
                           : null,
                     ),
@@ -376,10 +405,9 @@ class _PaymentLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final sq = context.sq;
     final text = Theme.of(context).textTheme;
-    final from = group.member(payment.transfer.from);
-    final to = group.member(payment.transfer.to);
+    final from = group.settleMember(payment.transfer.from);
+    final to = group.settleMember(payment.transfer.to);
     final mine = from.isMe || to.isMe;
-    String name(Member m) => m.isMe ? 'You' : m.name;
     final colour = struck
         ? sq.mutedInk
         : from.isMe
@@ -416,7 +444,7 @@ class _PaymentLine extends StatelessWidget {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                '${name(from)} ${from.isMe ? 'owe' : 'owes'} ${name(to)}',
+                '${from.youName} ${from.owes} ${to.youName}',
                 style: style,
                 overflow: TextOverflow.ellipsis,
               ),

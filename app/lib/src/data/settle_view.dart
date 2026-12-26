@@ -41,14 +41,15 @@ class SettleView {
     return rates!.consolidate(balances, currency);
   }
 
-  /// My balance in a group in the settle currency. Null if not convertible
+  /// My balance in a group in the settle currency (my partner's and mine
+  /// together, if we settle as one). Null if not convertible
   /// (the UI then lists the original currencies).
   Money? myTotal(GroupSummary g) {
     final me = g.myMemberId;
     if (me == null) return Money.zero(currency);
-    final c = consolidated(g.balances);
+    final c = consolidated(g.settleBalances);
     if (c == null) return null;
-    return Money(c[me] ?? 0, currency);
+    return Money(c[g.settleId(me)] ?? 0, currency);
   }
 
   /// Suggested payments. In the settle currency when possible, otherwise one
@@ -83,20 +84,28 @@ class SettleView {
   /// currency and only shown converted. Recording "€46.67" rather than
   /// "£40.00" squares the group exactly for everyone, whatever currency they
   /// settle in, and stays square when rates move.
+  ///
+  /// A couple who settle together count as one here: [SettlePayment.transfer]
+  /// has the id they share ([GroupDetail.settleMember]), while the parts to
+  /// record name one of the two.
   List<SettlePayment> payments(GroupDetail g) {
+    final balances = g.summary.settleBalances;
     final used = {
-      for (final e in g.balances.entries)
+      for (final e in balances.entries)
         if (e.value.values.any((v) => v != 0)) e.key,
     };
-    LedgerPart part(Transfer<String> t, String cur) =>
-        (from: t.from, to: t.to, amount: Money(t.amount, cur));
+    LedgerPart part(Transfer<String> t, String cur) => (
+      from: g.recordId(t.from, cur, pays: true),
+      to: g.recordId(t.to, cur, pays: false),
+      amount: Money(t.amount, cur),
+    );
 
     if (used.length == 1 &&
         used.single != currency &&
         _canConvert([used.single])) {
       final c = used.single;
       final list = simplify
-          ? simplifyDebts(g.balances[c]!)
+          ? simplifyDebts(balances[c]!)
           : (g.directDebts[c] ?? const <Transfer<String>>[]);
       return [
         for (final t in list)
@@ -109,7 +118,7 @@ class SettleView {
     }
     if (simplify) {
       return [
-        for (final (t, cur) in suggestions(g.balances))
+        for (final (t, cur) in suggestions(balances))
           SettlePayment(t, cur, [part(t, cur)]),
       ];
     }

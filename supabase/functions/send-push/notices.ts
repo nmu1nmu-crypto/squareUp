@@ -13,7 +13,12 @@ import {
 } from "./email_html.ts";
 
 export type MoneyJson = { minor: number; currency: string; text?: string };
-export type PersonJson = { name: string; user_id: string | null };
+/** One person, or a couple who settle together ([people] has both). */
+export type PersonJson = {
+  name: string;
+  user_id: string | null;
+  people?: { name: string; user_id: string | null }[];
+};
 
 /** What the app saves with a settle-up (SettleNotice.toJson in the app). */
 export type SettleDetails = {
@@ -66,10 +71,17 @@ const money = (m: MoneyJson) => m.text ?? formatMoney(m.minor, m.currency);
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** "you" for the reader, their name for anyone else. */
+/** Whether [reader] is this person, or half of this couple. */
+const isReader = (p: PersonJson | undefined, reader: string) =>
+  !!p &&
+  (p.user_id === reader || (p.people ?? []).some((x) => x.user_id === reader));
+
+/** "you" for the reader ("you & Alex" in a couple), else the name. */
 function who(p: PersonJson | undefined, reader: string) {
   if (!p) return "someone";
-  return p.user_id && p.user_id === reader ? "you" : p.name;
+  if (!isReader(p, reader)) return p.name;
+  const partner = p.people?.find((x) => x.user_id !== reader);
+  return partner ? `you & ${partner.name}` : "you";
 }
 
 /** The settle-up as one reader sees it. */
@@ -106,7 +118,8 @@ export function settlementNotice(
     short.push("Only the difference changed hands.");
   } else if (legs[0]) {
     const l = legs[0];
-    const readerInPayment = [l.from.user_id, l.to.user_id].includes(reader);
+    const readerInPayment = isReader(l.from, reader) ||
+      isReader(l.to, reader);
     short.push(
       d.simplified
         ? readerInPayment
@@ -183,8 +196,11 @@ export type ReminderRow = {
   member_id: string;
   user_id: string | null;
   name: string;
-  currency: string;
+  /** Null for half of a couple with no balance of their own. */
+  currency: string | null;
   balance_minor: number;
+  /** Shared by the two people of a couple, who settle as one. */
+  couple_id?: string | null;
 };
 
 /** Fewest payments that square balances (same rule as the app). */
@@ -227,26 +243,40 @@ export function reminderNotice(
 ): Notice | null {
   const me = rows.find((r) => r.user_id === reader);
   if (!me) return null;
+  // A couple counts as one: their balances are added together.
+  const unit = (r: ReminderRow) => r.couple_id ?? r.member_id;
+  const mine = unit(me);
   const byCurrency = new Map<string, Map<string, number>>();
-  const names = new Map<string, ReminderRow>();
+  const people = new Map<string, Map<string, ReminderRow>>();
   for (const r of rows) {
-    names.set(r.member_id, r);
+    const id = unit(r);
+    const in_ = people.get(id) ?? new Map<string, ReminderRow>();
+    in_.set(r.member_id, r);
+    people.set(id, in_);
+    if (!r.currency) continue;
     const b = byCurrency.get(r.currency) ?? new Map<string, number>();
-    b.set(r.member_id, (b.get(r.member_id) ?? 0) + Number(r.balance_minor));
+    b.set(id, (b.get(id) ?? 0) + Number(r.balance_minor));
     byCurrency.set(r.currency, b);
   }
+  const of = (id: string) => [...(people.get(id)?.values() ?? [])];
+  const name = (id: string) =>
+    of(id).map((r) => r.name).join(" & ") || "someone";
+  const partner = of(mine).find((r) => r.member_id !== me.member_id);
+  const us = partner ? `you & ${partner.name}` : "you";
   const iOwe: string[] = [];
   const owedToMe: string[] = [];
   let reminded = false;
   for (const [currency, balances] of byCurrency) {
     for (const t of simplifyDebts(balances)) {
       const amount = formatMoney(t.amount, currency);
-      if (t.from === me.member_id) {
-        iOwe.push(`${names.get(t.to)?.name ?? "someone"} ${amount}`);
-      } else if (t.to === me.member_id) {
-        const debtor = names.get(t.from);
-        owedToMe.push(`${debtor?.name ?? "someone"} owes you ${amount}`);
-        if (debtor?.user_id) reminded = true;
+      if (t.from === mine) {
+        iOwe.push(`${name(t.to)} ${amount}`);
+      } else if (t.to === mine) {
+        const debtors = of(t.from);
+        owedToMe.push(
+          `${name(t.from)} ${debtors.length > 1 ? "owe" : "owes"} ${us} ${amount}`,
+        );
+        if (debtors.some((r) => r.user_id)) reminded = true;
       }
     }
   }
@@ -254,7 +284,7 @@ export function reminderNotice(
 
   const ended = `${groupName} ended on ${longDate(endDate)}.`;
   const parts: string[] = [];
-  if (iOwe.length) parts.push(`You owe ${list(iOwe)}.`);
+  if (iOwe.length) parts.push(`${cap(us)} owe ${list(iOwe)}.`);
   if (owedToMe.length) {
     parts.push(
       `${cap(list(owedToMe))}.` +
@@ -278,7 +308,7 @@ export function reminderNotice(
       preheader: body,
       eyebrow: `Time to settle up · ${groupName}`,
       headline: iOwe.length
-        ? `You owe ${list(iOwe)}`
+        ? `${cap(us)} owe ${list(iOwe)}`
         : cap(list(owedToMe)),
       sub: ended,
       sections: [{
@@ -338,8 +368,8 @@ function settlementHtml(
 ) {
   const legs = d.legs ?? [];
   const across = legs.length > 1;
-  const iGetPaid = d.to.user_id === reader;
-  const iPay = d.from.user_id === reader;
+  const iGetPaid = isReader(d.to, reader);
+  const iPay = isReader(d.from, reader);
   const sections: Section[] = [];
 
   if (across) {
@@ -408,7 +438,10 @@ function settlementHtml(
       );
       parts.push(payments(plan.map((p) => ({
         text: p,
-        mine: p.startsWith(`${l.from.name} pays ${l.to.name}`),
+        // "Sam pays Ann", or "Sam & Alex pay Ann" for a couple.
+        mine: ["pays", "pay"].some((v) =>
+          p.startsWith(`${l.from.name} ${v} ${l.to.name}`)
+        ),
       }))));
     }
     sections.push({
