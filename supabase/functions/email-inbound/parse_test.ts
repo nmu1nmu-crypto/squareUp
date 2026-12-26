@@ -57,6 +57,7 @@ Deno.test("Padelstars booking, auto-forwarded by a Gmail filter", () => {
     booking_start: "17:00",
     booking_end: "19:00",
     external_ref: "RZoC2K1UXkfmNXHu81L1",
+    booking_ref: null,
   });
 });
 
@@ -155,6 +156,102 @@ Deno.test("an email with no price is unreadable", () => {
     fromEmail: "a@b.com",
     subject: "See you Sunday",
     text: "Court 2 at 5pm, bring balls",
+    html: "",
+    date: sent,
+  });
+  assertEquals(p.kind, "unreadable");
+});
+
+// Padelstars' real cancellation email (Nettla), as Gmail's plain text shows it.
+const cancelText = `Hi Naeem, your court booking has been cancelled
+
+Court Booking
+
+Sun 27 Dec, 10:30 - 12:30
+
+Padelstars, Chigwell
+
+Court 1 - Raven's Budgens
+
+Reference: S51QveS8KCYBrzkYhDic
+
+Refund
+
+You will be refunded 100% of your original purchase (minus the Technology Fee) to your club wallet
+
+Location
+
+Roding Sports Centre, Chigwell, IG7 5AB, United Kingdom`;
+
+Deno.test("Padelstars cancellation", () => {
+  const p = parseEmail({
+    fromName: "Padelstars, Chigwell",
+    fromEmail: "no-reply@nettla.co",
+    subject: "Court booking cancelled",
+    text: cancelText,
+    html: "",
+    date: sent,
+  });
+  assertEquals(p, {
+    kind: "cancellation",
+    external_ref: "S51QveS8KCYBrzkYhDic",
+    booking_date: "2026-12-27",
+    booking_start: "10:30",
+    booking_end: "12:30",
+    venue_name: "Padelstars, Chigwell",
+  });
+});
+
+Deno.test("a cancellation forwarded by hand", () => {
+  const p = parseEmail({
+    fromName: "Naeem",
+    fromEmail: "someone@gmail.com",
+    subject: "Fwd: Court booking cancelled",
+    text: `---------- Forwarded message ---------
+From: Padelstars, Chigwell <no-reply@nettla.co>
+Date: Fri, Dec 18, 2026 at 12:55 PM
+Subject: Court booking cancelled
+To: <someone@gmail.com>
+
+${cancelText}`,
+    html: "",
+    date: sent,
+  });
+  assertEquals(p.kind, "cancellation");
+});
+
+Deno.test("a confirmation keeps Nettla's booking id for cancelling later", () => {
+  const p = parseEmail({
+    fromName: "Padelstars, Chigwell",
+    fromEmail: "no-reply@nettla.co",
+    subject: "Court booking confirmed",
+    text: `Hi Naeem, you're booked in!
+Court Booking
+Sun 27 Dec, 10:30 - 12:30
+Padelstars, Chigwell
+Court 1 - Raven's Budgens
+Reference: 5gtxbKDFYHKlzHplNTpR
+Manage https://app.nettla.co/bookings/S51QveS8KCYBrzkYhDic
+Total
+£91.20
+Club Cancellation Policy
+Cancellation deadline: 24 hours before`,
+    html: "",
+    date: sent,
+  });
+  if (p.kind !== "booking") throw new Error(p.kind);
+  assertEquals(p.external_ref, "5gtxbKDFYHKlzHplNTpR");
+  assertEquals(p.booking_ref, "S51QveS8KCYBrzkYhDic");
+});
+
+Deno.test("a newsletter from the same sender is not a booking", () => {
+  const p = parseEmail({
+    fromName: "Padelstars Chigwell",
+    fromEmail: "no-reply@nettla.co",
+    subject: "Elite Spanish Coach -  Spaces filling fast!",
+    text: `October Coaching Sessions with Coach Angel! With our Friday morning
+session already fully booked, there are still a limited number of spaces.
+Only £25 per player.`,
     html: "",
     date: sent,
   });

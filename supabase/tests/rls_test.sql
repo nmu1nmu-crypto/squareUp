@@ -836,6 +836,36 @@ select test.as_user('00000000-0000-0000-0000-00000000000c');
 select test.ok((select count(*) from public.email_imports) = 0, 'other people cannot');
 reset role;
 
+-- Cancellation emails cross out the booking they cancel.
+create temp table tok as
+  select split_part(split_part(address, '+', 2), '@', 1) t from inbox_a;
+create temp table imp2 as select public.import_booking_email((select t from tok),
+  '{"kind":"booking","description":"Padel booking – Court 1","currency":"GBP","amount_minor":6840,
+    "booking_date":"2027-01-02","booking_start":"10:30","booking_end":"12:30",
+    "external_ref":"5gtxbKDFYHKlzHplNTpR","booking_ref":"S51QveS8KCYBrzkYhDic"}') r;
+select test.ok((select booking_ref = 'S51QveS8KCYBrzkYhDic' from public.expenses
+  where id = (select (r ->> 'expense_id')::uuid from imp2)), 'a confirmation keeps the booking system''s id');
+create temp table imp3 as select public.import_booking_email((select t from tok),
+  '{"kind":"booking","description":"Padel booking – Court 2","currency":"GBP","amount_minor":9120,
+    "booking_date":"2027-01-03","booking_start":"11:30","booking_end":"13:30",
+    "external_ref":"OtherRef123"}') r;
+select test.ok((public.import_booking_email((select t from tok),
+  '{"kind":"cancellation","external_ref":"S51QveS8KCYBrzkYhDic","booking_date":"2027-01-02","booking_start":"10:30"}')
+  ->> 'status') = 'cancelled', 'a cancellation email is recognised');
+select test.ok((select deleted_at is not null and deleted_note = 'Booking cancelled'
+  and deleted_by = '00000000-0000-0000-0000-00000000000a'
+  from public.expenses where id = (select (r ->> 'expense_id')::uuid from imp2)),
+  'its booking is crossed out as cancelled, by the address owner');
+select test.ok((public.import_booking_email((select t from tok),
+  '{"kind":"cancellation","external_ref":"NotKnown999","booking_date":"2027-01-03","booking_start":"11:30"}')
+  ->> 'status') = 'cancelled', 'a cancellation without a known reference');
+select test.ok((select deleted_at is not null from public.expenses
+  where id = (select (r ->> 'expense_id')::uuid from imp3)),
+  'without a matching reference, the same court time is cancelled');
+select test.ok((public.import_booking_email((select t from tok),
+  '{"kind":"cancellation","external_ref":"S51QveS8KCYBrzkYhDic","booking_date":"2027-01-02","booking_start":"10:30"}')
+  ->> 'status') = 'no_match', 'cancelling twice finds nothing the second time');
+
 -- ---------------------------------------------------------------- Settle-up notices
 -- In "Pay test": Alice settles with Carol. Carol is told, with the
 -- breakdown; Dan (not in it) and Bob (left) are dropped.
