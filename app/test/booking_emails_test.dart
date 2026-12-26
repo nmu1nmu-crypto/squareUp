@@ -79,6 +79,11 @@ void main() {
       matches(RegExp(r'^demo\+[a-z0-9]{10}@inbound\.postmarkapp\.com$')),
     );
     expect(find.text('Forward them automatically from Gmail'), findsOneWidget);
+    // Padelstars confirmations come from nettla.co, not padelstars.co.uk.
+    expect(
+      find.textContaining('from:no-reply@nettla.co', skipOffstage: false),
+      findsOneWidget,
+    );
 
     await tester.tap(find.byKey(const Key('copy-booking-address')));
     await tester.pumpAndSettle();

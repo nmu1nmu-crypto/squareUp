@@ -9,6 +9,16 @@ export type Parsed =
   | { kind: "gmail_code"; gmail_code: string | null; gmail_link: string | null }
   | { kind: "unreadable"; detail: string }
   | {
+    // "Your court booking has been cancelled": cross out the expense for
+    // that booking. Matched on the reference, else on the date and time.
+    kind: "cancellation";
+    external_ref: string | null;
+    booking_date: string | null;
+    booking_start: string | null;
+    booking_end: string | null;
+    venue_name: string | null;
+  }
+  | {
     kind: "booking";
     description: string;
     notes: string | null;
@@ -22,6 +32,9 @@ export type Parsed =
     booking_start: string | null;
     booking_end: string | null;
     external_ref: string | null;
+    /** The booking system's own id for the booking (Nettla's "Manage"
+     *  link), which is what its cancellation email calls the reference. */
+    booking_ref: string | null;
   };
 
 export type Email = {
@@ -276,6 +289,26 @@ export function parseEmail(e: Email): Parsed {
   const fromText = e.text ? lines(e.text) : [];
   // HTML keeps table rows together ("Total  £91.20"); fall back to text.
   let ls = fromHtml.length ? fromHtml : fromText;
+
+  if (isCancellation(subject, ls)) {
+    const fwd = forwardedHeader(ls);
+    const sent = fwd?.date && !isNaN(fwd.date.getTime()) ? fwd.date : e.date;
+    const slot = findSlot(ls, sent);
+    let venue: string | null = null;
+    if (slot) {
+      const next = ls[slot.line + 1];
+      if (next && !COURT.test(next) && !REF.test(next) && next.length <= 80) venue = next;
+    }
+    return {
+      kind: "cancellation",
+      external_ref: findReference(ls),
+      booking_date: slot?.date ?? null,
+      booking_start: slot?.start ?? null,
+      booking_end: slot?.start && slot.end ? slot.end : null,
+      venue_name: venue,
+    };
+  }
+
   let total = findTotal(ls);
   if (!total && fromText.length && ls !== fromText) {
     ls = fromText;
@@ -291,6 +324,11 @@ export function parseEmail(e: Email): Parsed {
   const sent = fwd?.date && !isNaN(fwd.date.getTime()) ? fwd.date : e.date;
   const slot = findSlot(ls, sent);
   const ref = findReference(ls);
+  // Newsletters and offers ("fully booked", "£15 per session") come from the
+  // same senders. A real booking has a reference or a date and time.
+  if (!ref && !slot?.start) {
+    return { kind: "unreadable", detail: "This doesn't look like a booking confirmation." };
+  }
   const court = ls.join("\n").match(COURT);
   const courtText = court ? `${court[1][0].toUpperCase()}${court[1].slice(1).toLowerCase()} ${court[2].toUpperCase()}` : null;
 
@@ -351,5 +389,24 @@ export function parseEmail(e: Email): Parsed {
     // Without a reference, the original email's id still stops the same
     // auto-forwarded email being added twice.
     external_ref: ref ?? (e.messageId ? `msg:${e.messageId.slice(0, 190)}` : null),
+    booking_ref: findBookingId(`${e.html}\n${e.text}`),
   };
+}
+
+/** "Hi Naeem, your court booking has been cancelled". A confirmation's
+ *  "Cancellation Policy" and "Cancellation deadline" lines don't count. */
+export function isCancellation(subject: string, ls: string[]): boolean {
+  const s = subject.replace(/^((fwd?|fw|re):\s*)+/i, "");
+  const said = /\b(booking|reservation)\s+(has been\s+|was\s+|is\s+)?(cancel+ed)\b|\b(has been|was) cancel+ed\b|\bcancel+ation confirm/i;
+  if (said.test(s)) return true;
+  // A hand-forwarded email keeps the original subject in its header.
+  return ls.slice(0, 25).some((l) =>
+    /^subject:/i.test(l) ? said.test(l) : /^hi\b.*cancel+ed\b/i.test(l) && said.test(l)
+  );
+}
+
+/** Nettla (Padelstars' booking system) links each booking as
+ *  app.nettla.co/bookings/<id>; a cancellation quotes that id. */
+export function findBookingId(raw: string): string | null {
+  return raw.match(/app\.nettla\.co\/bookings\/([A-Za-z0-9]{8,40})/)?.[1] ?? null;
 }

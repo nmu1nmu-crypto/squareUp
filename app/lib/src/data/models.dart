@@ -915,7 +915,8 @@ class EmailImport {
 
   final DateTime receivedAt;
 
-  /// added, duplicate, unreadable, gmail_code or rejected.
+  /// added, duplicate, unreadable, gmail_code, rejected, cancelled or
+  /// no_match (a cancellation for a booking that isn't there).
   final String status;
   final String? fromName;
   final String? subject;

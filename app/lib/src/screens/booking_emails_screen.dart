@@ -188,7 +188,7 @@ class _BookingEmailsScreenState extends State<BookingEmailsScreen> {
           'Booking confirmations sent to this address are added to '
           '"$_groupName" as paid by you and split equally, with the date, '
           'time, venue and booking reference filled in. The same booking is '
-          'never added twice. This address is just for you, so keep it '
+          'never added twice, and a cancellation email crosses it out. This address is just for you, so keep it '
           'private.',
           style: muted,
         ),
@@ -315,10 +315,14 @@ class _BookingEmailsScreenState extends State<BookingEmailsScreen> {
             _Step(
               n: 3,
               text:
-                  'In Gmail, search for the venue\'s emails, for example '
-                  'from:padelstars.co.uk, then open the search options and '
-                  'choose Create filter → Forward it to → your squareUp365 '
-                  'address → Create filter.',
+                  'In Gmail, search for your booking emails. For '
+                  'Padelstars that is: from:no-reply@nettla.co '
+                  'subject:"court booking" (this catches both bookings '
+                  'and cancellations; Padelstars bookings come from '
+                  'nettla.co, not padelstars.co.uk). Then open the search '
+                  'options and choose Create filter → Forward it to → your '
+                  'squareUp365 address → Create filter. A cancellation '
+                  'crosses out its booking\'s expense.',
               action: 'Open Gmail filters',
               onAction: () => _open(gmailFilters),
               last: true,
@@ -440,7 +444,17 @@ class _ImportRow extends StatelessWidget {
         'Gmail confirmation code',
       ),
       'rejected' => (Icons.block_rounded, sq.owe, 'Not added'),
-      _ => (Icons.help_outline_rounded, sq.owe, 'Couldn\'t read the price'),
+      'cancelled' => (
+        Icons.event_busy_rounded,
+        sq.mutedInk,
+        'Booking cancelled, expense crossed out',
+      ),
+      'no_match' => (
+        Icons.event_busy_rounded,
+        sq.owe,
+        'Cancellation, no matching booking',
+      ),
+      _ => (Icons.help_outline_rounded, sq.owe, 'Couldn\'t read this email'),
     };
     final from = [
       if (e.fromName != null && e.fromName!.isNotEmpty) e.fromName!,

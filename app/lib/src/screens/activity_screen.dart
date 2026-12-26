@@ -148,6 +148,10 @@ class _ActivityScreenState extends State<ActivityScreen> {
   }
 }
 
+/// The note the server puts on an expense whose booking was cancelled by
+/// email (import_booking_email).
+const cancelledBookingNote = 'Booking cancelled';
+
 /// A deleted expense: crossed out and faded, counted nowhere. Hover (or long
 /// press) shows who deleted it; tapping opens the details.
 class _DeletedEntry extends StatelessWidget {
@@ -161,6 +165,9 @@ class _DeletedEntry extends StatelessWidget {
     return n == null || n.isEmpty ? null : n;
   }
 
+  /// Crossed out by the venue's cancellation email.
+  bool get _cancelled => _note == cancelledBookingNote;
+
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
@@ -168,7 +175,8 @@ class _DeletedEntry extends StatelessWidget {
     final struck = TextDecoration.lineThrough;
     return Tooltip(
       message:
-          'Deleted by $_who · ${friendlyDate(a.deletedAt!)}'
+          '${_cancelled ? 'Booking cancelled' : 'Deleted by $_who'} · '
+          '${friendlyDate(a.deletedAt!)}'
           '${_note == null ? '' : '\n“$_note”'}',
       child: SoftCard(
         key: Key('deleted-${a.title}'),
@@ -225,7 +233,9 @@ class _DeletedEntry extends StatelessWidget {
             Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                _DeletedTag(),
+                _DeletedTag(
+                  label: _cancelled ? 'Cancelled booking' : 'Deleted',
+                ),
                 const SizedBox(height: 4),
                 Text(
                   friendlyDate(a.date),
@@ -327,6 +337,9 @@ class _DeletedEntry extends StatelessWidget {
 }
 
 class _DeletedTag extends StatelessWidget {
+  const _DeletedTag({this.label = 'Deleted'});
+  final String label;
+
   @override
   Widget build(BuildContext context) {
     final owe = context.sq.owe;
@@ -337,7 +350,7 @@ class _DeletedTag extends StatelessWidget {
         borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
-        'Deleted',
+        label,
         style: Theme.of(context).textTheme.labelSmall
             ?.copyWith(color: owe, fontWeight: FontWeight.w700),
       ),
