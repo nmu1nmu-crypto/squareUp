@@ -16,11 +16,54 @@ class Member {
     this.isMe = false,
     this.colorSlot,
     this.photo,
+    this.couple = const [],
   });
+
+  /// Two people who settle together, as one side of a payment. Only made by
+  /// [GroupDetail.settleMember]; everywhere else a member is one person.
+  /// [id] is the first one's, which is what [GroupSummary.settleBalances]
+  /// uses for the pair.
+  factory Member.pair(Member a, Member b) => Member(
+    id: a.id,
+    name: '${a.name} & ${b.name}',
+    isMe: a.isMe || b.isMe,
+    colorSlot: a.colorSlot,
+    couple: [a, b],
+  );
 
   final String id;
   final String name;
+
+  /// Null for a couple too: use [people].
   final String? userId;
+
+  /// Both people of a couple who settle together; empty for one person.
+  final List<Member> couple;
+  bool get isCouple => couple.isNotEmpty;
+
+  /// The person, or both people of a couple.
+  List<Member> get people => isCouple ? couple : [this];
+
+  /// "You", "Sam", "Sam & Alex", or "You & Alex".
+  String get youName => !isMe
+      ? name
+      : !isCouple
+      ? 'You'
+      : 'You & ${couple.firstWhere((m) => !m.isMe).name}';
+
+  /// "You owe", "Sam & Alex owe", but "Sam owes".
+  String get owes => isMe || isCouple ? 'owe' : 'owes';
+
+  /// Says whether two members in different groups are the same person or the
+  /// same couple. Null when someone isn't on the app, as they can't be
+  /// matched.
+  String? get accountKey {
+    final ids = [for (final m in people) m.userId];
+    return ids.contains(null)
+        ? null
+        : (ids.nonNulls.toList()..sort()).join('+');
+  }
+
   final bool isMe;
 
   /// Where this person sits in their group's member list (oldest first).
@@ -202,7 +245,11 @@ class GroupSummary {
     this.lastActivityAt,
     this._sport,
     this.createdByMe = true,
+    this.couples = const [],
   });
+
+  /// Pairs of member ids who settle up as one ("Settle together").
+  final List<(String, String)> couples;
 
   /// I made this group (so I own it). Others can only leave it.
   final bool createdByMe;
@@ -255,9 +302,34 @@ class GroupSummary {
   final Map<String, Map<String, int>> balances;
   final String? myMemberId;
 
-  /// Every member is at zero in every currency.
-  bool get allSquare =>
-      balances.values.every((byMember) => byMember.values.every((v) => v == 0));
+  /// The couple a member is in, if any.
+  (String, String)? coupleOf(String memberId) =>
+      couples.where((c) => c.$1 == memberId || c.$2 == memberId).firstOrNull;
+
+  /// The id a member settles under: the first one's for a couple.
+  String settleId(String memberId) => coupleOf(memberId)?.$1 ?? memberId;
+
+  /// Amounts by member id, with each couple's added together.
+  Map<String, int> joined(Map<String, int> byMember) {
+    if (couples.isEmpty) return byMember;
+    final out = <String, int>{};
+    byMember.forEach((id, v) {
+      final unit = settleId(id);
+      out[unit] = (out[unit] ?? 0) + v;
+    });
+    return out;
+  }
+
+  /// [balances] for settling up: a couple counts as one. What the two owe
+  /// each other cancels out, so it never shows while they are linked.
+  Map<String, Map<String, int>> get settleBalances => couples.isEmpty
+      ? balances
+      : {for (final e in balances.entries) e.key: joined(e.value)};
+
+  /// Nobody has anything to settle in any currency.
+  bool get allSquare => settleBalances.values.every(
+    (byMember) => byMember.values.every((v) => v == 0),
+  );
 
   /// I'm square in every currency but someone else still owes. Shown as
   /// "you're settled" with what's outstanding; it can't be archived until
@@ -269,12 +341,15 @@ class GroupSummary {
   bool get hidden => archived && allSquare;
 
   /// What the group owes me (positive) or I owe (negative), in each original
-  /// currency. Non-zero entries only.
-  List<Money> get myBalances => [
-    if (myMemberId != null)
-      for (final e in balances.entries)
-        if ((e.value[myMemberId] ?? 0) != 0) Money(e.value[myMemberId]!, e.key),
-  ];
+  /// currency. Non-zero entries only. In a couple, the two of us together.
+  List<Money> get myBalances {
+    final me = myMemberId == null ? null : settleId(myMemberId!);
+    return [
+      if (me != null)
+        for (final e in settleBalances.entries)
+          if ((e.value[me] ?? 0) != 0) Money(e.value[me]!, e.key),
+    ];
+  }
 }
 
 class ExpenseItem {
@@ -397,9 +472,36 @@ class GroupDetail {
   final String defaultCurrency;
 
   Member member(String id) => members.firstWhere((m) => m.id == id);
+
+  /// Who settles under [id]: that person, or the couple they're in.
+  Member settleMember(String id) {
+    final c = summary.coupleOf(id);
+    return c == null ? member(id) : Member.pair(member(c.$1), member(c.$2));
+  }
+
+  /// Everyone who settles up here, with each couple as one.
+  List<Member> get settleMembers => [
+    for (final m in members)
+      if (summary.settleId(m.id) == m.id) settleMember(m.id),
+  ];
+
+  /// Which person a payment by (or to) [id] is saved under. For a couple:
+  /// me if I'm in it, otherwise whichever of them owes (or is owed) most.
+  String recordId(String id, String currency, {required bool pays}) {
+    final m = settleMember(id);
+    if (!m.isCouple) return id;
+    for (final p in m.people) {
+      if (p.isMe) return p.id;
+    }
+    final b = balances[currency] ?? const <String, int>{};
+    final [x, y] = [for (final p in m.people) b[p.id] ?? 0];
+    return (pays ? y < x : y > x) ? m.people[1].id : m.people[0].id;
+  }
+
   Member? get me => members.where((m) => m.isMe).firstOrNull;
 
   /// Who owes whom straight from the bills, per currency (not simplified).
+  /// A couple who settle together count as one.
   Map<String, List<Transfer<String>>> get directDebts =>
       _groupDirectDebts(this);
 
@@ -853,16 +955,17 @@ Map<String, List<Transfer<String>>> _groupDirectDebts(GroupDetail g) =>
           if (e.paidMinor.isNotEmpty && e.owedMinor.isNotEmpty)
             LedgerExpense(
               currency: e.amount.currency,
-              paid: e.paidMinor,
-              owed: e.owedMinor,
+              paid: g.summary.joined(e.paidMinor),
+              owed: g.summary.joined(e.owedMinor),
             ),
       ],
       payments: [
         for (final p in g.payments)
-          if (p.amount.minor > 0 && p.from.id != p.to.id)
+          if (p.amount.minor > 0 &&
+              g.summary.settleId(p.from.id) != g.summary.settleId(p.to.id))
             LedgerPayment(
-              from: p.from.id,
-              to: p.to.id,
+              from: g.summary.settleId(p.from.id),
+              to: g.summary.settleId(p.to.id),
               amount: p.amount.minor,
               currency: p.amount.currency,
             ),

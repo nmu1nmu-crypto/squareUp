@@ -393,6 +393,47 @@ class SupabaseRepository extends SquaredRepository {
   }
 
   @override
+  Future<void> linkCouple(String groupId, String a, String b) async {
+    await _db.rpc<void>(
+      'link_couple',
+      params: {'p_group': groupId, 'p_a': a, 'p_b': b},
+    );
+    notifyListeners();
+  }
+
+  @override
+  Future<void> unlinkCouple(String groupId, String memberId) async {
+    await _db.rpc<void>(
+      'unlink_couple',
+      params: {'p_group': groupId, 'p_member': memberId},
+    );
+    notifyListeners();
+  }
+
+  /// Couples who settle together, by group.
+  Future<Map<String, List<(String, String)>>> _couples(List<String> ids) async {
+    try {
+      final rows = await _db
+          .from('settle_couples')
+          .select('group_id, member_a, member_b')
+          .inFilter('group_id', ids)
+          .order('created_at');
+      return {
+        for (final e in _groupBy(rows).entries)
+          e.key: [
+            for (final r in e.value)
+              (r['member_a'] as String, r['member_b'] as String),
+          ],
+      };
+    } on PostgrestException catch (e) {
+      // The table arrives with migration 20261226000023. Any other error
+      // must show: without the couples the amounts would be wrong.
+      if (e.code == 'PGRST205' || e.code == '42P01') return const {};
+      rethrow;
+    }
+  }
+
+  @override
   Future<void> leaveGroup(String groupId) async {
     await _db.rpc('leave_group', params: {'gid': groupId});
     notifyListeners();
@@ -581,11 +622,13 @@ class SupabaseRepository extends SquaredRepository {
         for (final r in mine) (r['groups'] as Map)['image_path'] as String?,
       ]),
       _archivedIds(),
+      _couples(groupIds),
     ]);
     final balanceRows = results[0] as _Rows;
     final members = results[1] as _Rows;
     final images = results[2] as Map<String, ImageProvider>;
     final archived = results[3] as Set<String>;
+    final couples = results[4] as Map<String, List<(String, String)>>;
     final memberCounts = <String, int>{};
     for (final m in members) {
       final id = m['group_id'] as String;
@@ -614,6 +657,7 @@ class SupabaseRepository extends SquaredRepository {
           endDate: _date((r['groups'] as Map)['end_date']),
           notes: (r['groups'] as Map)['description'] as String?,
           balances: _balanceMap(balancesByGroup[r['group_id']] ?? const []),
+          couples: couples[r['group_id']] ?? const [],
         ),
     ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     return groups;
@@ -783,6 +827,7 @@ class SupabaseRepository extends SquaredRepository {
           .from('member_balances')
           .select('group_id, member_id, currency, balance_minor')
           .inFilter('group_id', ids),
+      _couples(ids),
     ]);
     final groupRows = results[0] as _Rows;
     final membersBy = _groupBy(results[1] as _Rows);
@@ -794,6 +839,7 @@ class SupabaseRepository extends SquaredRepository {
     };
     final paymentsBy = _groupBy(results[4] as _Rows);
     final balancesBy = _groupBy(results[5] as _Rows);
+    final couplesBy = results[6] as Map<String, List<(String, String)>>;
 
     final pictures = await Future.wait([
       _images('group-images', [
@@ -820,6 +866,7 @@ class SupabaseRepository extends SquaredRepository {
             expenseRows: expensesBy[id] ?? const [],
             paymentRows: paymentsBy[id] ?? const [],
             balanceRows: balancesBy[id] ?? const [],
+            couples: couplesBy[id] ?? const [],
             groupImages: pictures[0],
             receipts: pictures[1],
             avatars: pictures[2],
@@ -834,6 +881,7 @@ class SupabaseRepository extends SquaredRepository {
     required List<Map<String, dynamic>> expenseRows,
     required List<Map<String, dynamic>> paymentRows,
     required List<Map<String, dynamic>> balanceRows,
+    required List<(String, String)> couples,
     required Map<String, ImageProvider> groupImages,
     required Map<String, ImageProvider> receipts,
     required Map<String, ImageProvider> avatars,
@@ -928,6 +976,7 @@ class SupabaseRepository extends SquaredRepository {
         memberCount: members.length,
         createdAt: DateTime.parse(group['created_at'] as String),
         balances: balances,
+        couples: couples,
         myMemberId: me?.id,
         archived: archived,
         createdByMe: group['created_by'] == _uid,

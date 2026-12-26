@@ -240,8 +240,8 @@ class _GroupViewState extends State<_GroupView> {
                               SettleRow(
                                 groupId: g.id,
                                 groupLabel: g.name,
-                                from: detail.member(t.from),
-                                to: detail.member(t.to),
+                                from: detail.settleMember(t.from),
+                                to: detail.settleMember(t.to),
                                 amount: Money(t.amount, currency),
                               ),
                           ],

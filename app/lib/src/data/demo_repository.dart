@@ -526,6 +526,27 @@ class DemoRepository extends SquaredRepository {
   }
 
   @override
+  Future<void> linkCouple(String groupId, String a, String b) async {
+    final g = _groups[groupId]!;
+    final taken = {
+      for (final c in g.couples) ...[c.$1, c.$2],
+    };
+    if (a == b || taken.contains(a) || taken.contains(b)) {
+      throw StateError('Pick two people who are not in a couple yet.');
+    }
+    g.couples.add((a, b));
+    notifyListeners();
+  }
+
+  @override
+  Future<void> unlinkCouple(String groupId, String memberId) async {
+    _groups[groupId]!.couples.removeWhere(
+      (c) => c.$1 == memberId || c.$2 == memberId,
+    );
+    notifyListeners();
+  }
+
+  @override
   Future<void> leaveGroup(String groupId) async {
     // Gone from my account; in real use the others keep it.
     _groups.remove(groupId);
@@ -827,6 +848,7 @@ class _DemoGroup {
 
   /// Someone else made it, so I can leave it but not delete it.
   bool createdByMe = true;
+  final couples = <(String, String)>[];
   final expenses = <_DemoExpense>[];
   final payments = <PaymentItem>[];
 
@@ -889,6 +911,7 @@ class _DemoGroup {
     myMemberId: meId,
     archived: archived,
     createdByMe: createdByMe,
+    couples: [...couples],
     startDate: startDate,
     endDate: endDate,
     notes: notes,

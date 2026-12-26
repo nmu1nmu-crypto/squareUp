@@ -15,6 +15,7 @@ import '../data/settle_view.dart';
 import '../screens/get_paid_screen.dart';
 import '../theme.dart';
 import 'common.dart';
+import 'settle_maths.dart' show coupleParts;
 
 /// Settle up one suggested payment.
 ///
@@ -81,6 +82,10 @@ class SettleSheet extends StatefulWidget {
 
 class _SettleSheetState extends State<SettleSheet> {
   late Future<List<PayoutMethod>> _methods;
+
+  /// Who I'm paying: when that's a couple, either of them can be picked, and
+  /// it counts for both.
+  late Member _payee = widget.to.people.first;
   late _Step _step = (widget.from.isMe || widget.to.isMe)
       ? _Step.choose
       : _Step.record;
@@ -97,6 +102,8 @@ class _SettleSheetState extends State<SettleSheet> {
 
   bool get _iPay => widget.from.isMe;
   bool get _iGetPaid => widget.to.isMe;
+
+  /// Who did it, for "You paid £20.00".
   String _name(Member m) => m.isMe ? 'You' : m.name;
   String get _reference => widget.groupName == null || _combined
       ? 'squareUp365'
@@ -109,7 +116,6 @@ class _SettleSheetState extends State<SettleSheet> {
     _loaded = true;
     final repo = AppScope.of(context).repository;
     // Whose details matter: the payee's when I pay, mine when I get paid.
-    final userId = _iPay ? widget.to.userId : null;
     if (_iGetPaid) {
       LocalPrefs.lastRequestKind().then((k) {
         final kind = PayoutKind.parse(k);
@@ -120,9 +126,39 @@ class _SettleSheetState extends State<SettleSheet> {
     }
     _methods = _iGetPaid
         ? repo.loadMyPayoutMethods()
-        : userId == null
-        ? Future.value(const [])
-        : repo.loadPayoutMethods(userId);
+        : _iPay
+        ? _firstPayee()
+        : Future.value(const []);
+  }
+
+  Future<List<PayoutMethod>> _methodsOf(Member m) => m.userId == null
+      ? Future.value(const [])
+      : AppScope.of(context).repository.loadPayoutMethods(m.userId!);
+
+  /// Starts a couple on whichever of them has added a way to get paid.
+  Future<List<PayoutMethod>> _firstPayee() async {
+    final people = widget.to.people;
+    final all = await Future.wait([for (final m in people) _methodsOf(m)]);
+    final i = all.indexWhere((l) => l.isNotEmpty);
+    if (i > 0 && mounted) setState(() => _payee = people[i]);
+    return all[i < 0 ? 0 : i];
+  }
+
+  void _pickPayee(Member m) => setState(() {
+    _payee = m;
+    _methods = _methodsOf(m);
+  });
+
+  /// [parts] saved under the person I paid, when the payee is a couple.
+  List<LedgerPart> _toPayee(PendingPayment l, List<LedgerPart> parts) {
+    if (!_iPay || !widget.to.isCouple || !l.to.isCouple) return parts;
+    final paid = l.to.people.firstWhere(
+      (m) => m.userId == null ? m.id == _payee.id : m.userId == _payee.userId,
+      orElse: () => l.to.people.first,
+    );
+    return [
+      for (final p in parts) (from: p.from, to: paid.id, amount: p.amount),
+    ];
   }
 
   void _toast(String message) => ScaffoldMessenger.of(context)
@@ -187,9 +223,12 @@ class _SettleSheetState extends State<SettleSheet> {
       // paid, in the group's own currency.
       final recorded = {
         for (final l in legs)
-          l.group.summary.id: _combined
-              ? l.ledger
-              : SettlePayment.toLedger(amount, l.amount, l.ledger),
+          l.group.summary.id: _toPayee(
+            l,
+            _combined
+                ? l.ledger
+                : SettlePayment.toLedger(amount, l.amount, l.ledger),
+          ),
       };
       await repo.recordSettlement(
         payments: [
@@ -217,7 +256,7 @@ class _SettleSheetState extends State<SettleSheet> {
       Navigator.pop(context);
       _toast(
         _combined && amount.minor == 0
-            ? 'Recorded: you and $_otherName are square in '
+            ? 'Recorded: ${_us.youName} and $_otherName are square in '
                   '${widget.legs!.length} groups'
             : _combined
             ? 'Recorded: ${_name(widget.from)} paid ${amount.format()}, '
@@ -233,6 +272,7 @@ class _SettleSheetState extends State<SettleSheet> {
     }
   }
 
+  Member get _us => widget.from.isMe ? widget.from : widget.to;
   String get _otherName => widget.from.isMe ? widget.to.name : widget.from.name;
 
   Future<void> _request(PayoutMethod? m) async {
@@ -279,6 +319,11 @@ class _SettleSheetState extends State<SettleSheet> {
                   const SizedBox(height: 14),
                   _Legs(widget.legs!),
                 ],
+                if (!_combined &&
+                    (widget.from.isCouple || widget.to.isCouple)) ...[
+                  const SizedBox(height: 14),
+                  _CoupleNote(groupId: widget.groupId, sheet: widget),
+                ],
                 const SizedBox(height: 20),
                 if (_combined && widget.amount.minor == 0)
                   _evenStep()
@@ -315,7 +360,8 @@ class _SettleSheetState extends State<SettleSheet> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'What you owe $_otherName and what $_otherName owes you cancel '
+          'What you owe $_otherName and what $_otherName '
+          '${widget.from.isMe ? widget.to.owes : widget.from.owes} you cancel '
           'out. Nobody needs to pay.',
           textAlign: TextAlign.center,
           style: text.bodyMedium?.copyWith(color: context.sq.mutedInk),
@@ -350,10 +396,37 @@ class _SettleSheetState extends State<SettleSheet> {
   );
 
   Widget _payChooser(List<PayoutMethod> raw) {
+    if (!widget.to.isCouple) return _payOptions(raw);
+    final text = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('Pay either of them', style: text.titleSmall),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final m in widget.to.people)
+              ChoiceChip(
+                key: Key('payee-${m.id}'),
+                showCheckmark: false,
+                label: Text(m.name),
+                selected: m.id == _payee.id,
+                onSelected: (_) => _pickPayee(m),
+              ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        _payOptions(raw),
+      ],
+    );
+  }
+
+  Widget _payOptions(List<PayoutMethod> raw) {
     final text = Theme.of(context).textTheme;
     final muted = context.sq.mutedInk;
     final methods = sortForPaying(raw, widget.amount);
-    final payee = widget.to.name;
+    final payee = _payee.name;
     final other = TextButton(
       key: const Key('settle-other-way'),
       onPressed: () => setState(() => _step = _Step.record),
@@ -439,7 +512,7 @@ class _SettleSheetState extends State<SettleSheet> {
   }
 
   String _hint(PayoutMethod m) => switch (m.kind) {
-    PayoutKind.bank => 'Copy ${widget.to.name}\'s sort code and account number',
+    PayoutKind.bank => 'Copy ${_payee.name}\'s sort code and account number',
     _ when m.fillsAmount(widget.amount) =>
       'Opens ${m.summary} with ${widget.amount.format()} filled in',
     _ => 'Opens ${m.summary}. We copy ${widget.amount.format()} to paste',
@@ -458,7 +531,11 @@ class _SettleSheetState extends State<SettleSheet> {
     final record = TextButton(
       key: const Key('settle-mark-received'),
       onPressed: () => setState(() => _step = _Step.record),
-      child: Text('$payer already paid? Record it'),
+      child: Text(
+        widget.from.isCouple
+            ? 'Already paid? Record it'
+            : '$payer already paid? Record it',
+      ),
     );
 
     if (mine.isEmpty) {
@@ -669,7 +746,7 @@ class _SettleSheetState extends State<SettleSheet> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'Did you pay ${widget.to.name} ${widget.amount.format()} '
+          'Did you pay ${_payee.name} ${widget.amount.format()} '
           'with ${m.kind.label}?',
           style: text.titleMedium,
           textAlign: TextAlign.center,
@@ -716,8 +793,6 @@ class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    String name(Member m) => m.isMe ? 'You' : m.name;
-    final verb = from.isMe ? 'owe' : 'owes';
     return Column(
       children: [
         Row(
@@ -736,7 +811,10 @@ class _Header extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 12),
-        Text('${name(from)} $verb ${name(to)}', style: text.titleMedium),
+        Text(
+          '${from.youName} ${from.owes} ${to.youName}',
+          style: text.titleMedium,
+        ),
         const SizedBox(height: 2),
         Text(
           amount.format(),
@@ -884,7 +962,8 @@ class _Legs extends StatelessWidget {
                     Text(
                       l.from.isMe
                           ? 'You owe ${l.amount.format()}'
-                          : 'Owes you ${l.amount.format()}',
+                          : '${l.from.isCouple ? 'Owe' : 'Owes'} you '
+                                '${l.amount.format()}',
                       style: text.bodyMedium?.copyWith(
                         color: l.from.isMe ? sq.owe : sq.greenDark,
                         fontWeight: FontWeight.w600,
@@ -902,6 +981,73 @@ class _Legs extends StatelessWidget {
                 'is paid.',
                 style: text.bodySmall?.copyWith(color: sq.mutedInk),
               ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Why a couple's amount isn't what either of them owes: each one's balance,
+/// and that one payment counts for both.
+class _CoupleNote extends StatefulWidget {
+  const _CoupleNote({required this.groupId, required this.sheet});
+  final String groupId;
+  final SettleSheet sheet;
+
+  @override
+  State<_CoupleNote> createState() => _CoupleNoteState();
+}
+
+class _CoupleNoteState extends State<_CoupleNote> {
+  Future<(GroupDetail, SettleView)>? _data;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final repo = AppScope.of(context).repository;
+    _data ??= (repo.loadGroup(widget.groupId), repo.loadSettleView()).wait;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final sq = context.sq;
+    final couples = [
+      for (final m in [widget.sheet.from, widget.sheet.to])
+        if (m.isCouple) m,
+    ];
+    return FutureBuilder(
+      future: _data,
+      builder: (context, snap) => Container(
+        key: const Key('settle-couple-note'),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          border: Border.all(color: sq.line),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final c in couples) ...[
+              Text('${c.youName} settle together', style: text.titleSmall),
+              if (snap.data case (final group, final view))
+                Text(
+                  '${coupleParts(group, c, view)} in this group',
+                  key: Key('settle-couple-parts-${c.id}'),
+                  style: text.bodyMedium?.copyWith(color: sq.mutedInk),
+                ),
+              const SizedBox(height: 4),
+            ],
+            Text(
+              widget.sheet.from.isCouple
+                  ? 'Either of ${widget.sheet.from.isMe ? 'you' : 'them'} can '
+                        'pay, and it counts for both.'
+                  : 'One payment to either of '
+                        '${widget.sheet.to.isMe ? 'you' : 'them'} counts for '
+                        'both.',
+              style: text.bodySmall?.copyWith(color: sq.mutedInk),
             ),
           ],
         ),

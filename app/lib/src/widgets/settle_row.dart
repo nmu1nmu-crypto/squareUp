@@ -33,8 +33,6 @@ class SettleRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    String name(Member m) => m.isMe ? 'You' : m.name;
-    final verb = from.isMe ? 'owe' : 'owes';
     final iPay = from.isMe;
 
     return Padding(
@@ -59,7 +57,10 @@ class SettleRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('${name(from)} $verb ${name(to)}', style: text.titleSmall),
+                Text(
+                  '${from.youName} ${from.owes} ${to.youName}',
+                  style: text.titleSmall,
+                ),
                 Text(
                   groupName == null
                       ? amount.format()

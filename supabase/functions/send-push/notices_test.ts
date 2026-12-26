@@ -2,6 +2,7 @@
 import { assert, assertEquals, assertStringIncludes } from "jsr:@std/assert@1";
 import {
   reminderNotice,
+  type ReminderRow,
   type SettleDetails,
   settlementNotice,
   simplifyDebts,
@@ -116,6 +117,54 @@ Deno.test("reminder: who owes asks to settle, who is owed hears about it", () =>
   assertStringIncludes(ann_.body, "We've sent them a reminder too.");
   assertEquals(
     reminderNotice("g", "Greece Trip", "2026-12-18", rows, "u-dan"),
+    null,
+  );
+});
+
+Deno.test("a couple who settle together: both are told, as you & partner", () => {
+  const couple = { name: "Cat & Ben", user_id: null, people: [cat, ben] };
+  const d = structuredClone(simplified);
+  d.from = couple;
+  d.legs![0].from = couple;
+  const b = settlementNotice(d, "u-ben");
+  assertStringIncludes(b.body, "You & Cat paid Ann £30.00 (cash) in Padel.");
+  assertStringIncludes(b.body, "the fewest payments");
+  assertStringIncludes(b.html, "You paid");
+  assertStringIncludes(
+    settlementNotice(d, "u-ann").body,
+    "Cat & Ben paid you £30.00",
+  );
+});
+
+Deno.test("reminder: a couple's balances are added together", () => {
+  const row = (id: string, balance: number, couple: string | null) => ({
+    member_id: `m-${id}`,
+    user_id: `u-${id}`,
+    name: id[0].toUpperCase() + id.slice(1),
+    currency: "GBP",
+    balance_minor: balance,
+    couple_id: couple,
+  });
+  const rows = [
+    row("ann", 9000, null),
+    row("sam", -10000, "c1"),
+    row("alex", 1000, "c1"),
+  ];
+  const remind = (r: ReminderRow[], who: string) =>
+    reminderNotice("g", "Lakes", "2026-12-18", r, who);
+  assertStringIncludes(remind(rows, "u-sam")!.body, "You & Alex owe Ann £90.00.");
+  assertStringIncludes(remind(rows, "u-alex")!.body, "You & Sam owe Ann £90.00.");
+  assertStringIncludes(remind(rows, "u-ann")!.body, "Sam & Alex owe you £90.00.");
+  // Nothing of their own to settle, but still half of the couple.
+  const zero = [
+    row("ann", 9000, null),
+    row("sam", -9000, "c1"),
+    { ...row("alex", 0, "c1"), currency: null },
+  ];
+  assertStringIncludes(remind(zero, "u-alex")!.body, "You & Sam owe Ann £90.00.");
+  // Square together: nothing to say.
+  assertEquals(
+    remind([row("sam", -1000, "c1"), row("alex", 1000, "c1")], "u-sam"),
     null,
   );
 });
