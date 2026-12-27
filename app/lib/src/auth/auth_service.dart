@@ -30,11 +30,15 @@ abstract class AuthService extends ChangeNotifier {
   bool get isDemo;
   bool get appleAvailable => true;
 
-  /// Google sign-in is set up for iPhone. Android needs its own OAuth client
-  /// (tied to the app's signing key) before the button can show there.
-  /// In a browser it uses Google's web sign-in through Supabase.
+  /// Google sign-in: native sheet on iPhone and Android, Google's web
+  /// sign-in through Supabase in a browser. Android relies on an Android
+  /// OAuth client in Google Cloud for app.squareup.split carrying the SHA-1
+  /// of the Play app-signing key (docs/STORE_SUBMISSION.md); without it the
+  /// sheet reports an error.
   bool get googleAvailable =>
-      kIsWeb || defaultTargetPlatform == TargetPlatform.iOS;
+      kIsWeb ||
+      defaultTargetPlatform == TargetPlatform.iOS ||
+      defaultTargetPlatform == TargetPlatform.android;
 
   /// Email of the signed-in account, if known.
   String? get email => null;
