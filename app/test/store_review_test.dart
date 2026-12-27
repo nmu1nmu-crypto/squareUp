@@ -30,11 +30,23 @@ void main() {
     );
 
     expect(find.byKey(const Key('password')), findsNothing);
+    // With Google offered too (Android, like iPhone) the toggle sits below
+    // the fold of the test screen.
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('toggle-password')),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.tap(find.byKey(const Key('toggle-password')));
     await tester.pump();
 
     await tester.enterText(find.byType(TextField).first, 'review@example.com');
     await tester.enterText(find.byKey(const Key('password')), 'secret123');
+    await tester.scrollUntilVisible(
+      find.text('Sign in'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.tap(find.text('Sign in'));
     await tester.pump();
 
