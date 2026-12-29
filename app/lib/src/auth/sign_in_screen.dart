@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app_scope.dart';
@@ -53,6 +54,11 @@ class _SignInScreenState extends State<SignInScreen> {
     final auth = AppScope.of(context).auth;
     final text = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
+    // The Android app leads with Google and keeps Apple as a small link at
+    // the bottom, for people who joined with Apple on an iPhone. iPhone (App
+    // Store guideline 4.8) and the browser show Apple's button first.
+    final appleAsLink =
+        !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
     return Scaffold(
       body: SafeArea(
@@ -98,7 +104,7 @@ class _SignInScreenState extends State<SignInScreen> {
                     ),
                   ),
                 ] else ...[
-                  if (auth.appleAvailable)
+                  if (auth.appleAvailable && !appleAsLink) ...[
                     FilledButton.icon(
                       style: FilledButton.styleFrom(
                         backgroundColor: scheme.brightness == Brightness.dark
@@ -114,8 +120,9 @@ class _SignInScreenState extends State<SignInScreen> {
                       icon: const Icon(Icons.apple),
                       label: const Text('Continue with Apple'),
                     ),
-                  if (auth.googleAvailable) ...[
-                    const SizedBox(height: 12),
+                    if (auth.googleAvailable) const SizedBox(height: 12),
+                  ],
+                  if (auth.googleAvailable)
                     OutlinedButton.icon(
                       onPressed: _busy
                           ? null
@@ -123,7 +130,6 @@ class _SignInScreenState extends State<SignInScreen> {
                       icon: const _GoogleG(),
                       label: const Text('Continue with Google'),
                     ),
-                  ],
                   const SizedBox(height: 24),
                   Row(
                     children: [
@@ -207,6 +213,23 @@ class _SignInScreenState extends State<SignInScreen> {
                         _usePassword
                             ? 'Email me a link instead'
                             : 'Sign in with a password',
+                      ),
+                    ),
+                  ],
+                  if (auth.appleAvailable && appleAsLink) ...[
+                    const SizedBox(height: 24),
+                    TextButton(
+                      key: const Key('apple-link'),
+                      style: TextButton.styleFrom(
+                        foregroundColor: scheme.onSurfaceVariant,
+                        textStyle: text.bodySmall,
+                      ),
+                      onPressed: _busy
+                          ? null
+                          : () => _run(auth.signInWithApple),
+                      child: const Text(
+                        'Used Apple before? Sign in with Apple',
+                        textAlign: TextAlign.center,
                       ),
                     ),
                   ],
