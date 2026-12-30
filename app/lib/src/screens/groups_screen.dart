@@ -39,8 +39,8 @@ class _GroupsScreenState extends State<GroupsScreen> {
   final _swiped = <String, bool>{};
 
   Future<(List<GroupDetail>, SettleView)> _load(SquaredRepository repo) async {
-    final groups = repo.loadAllGroups();
-    final view = repo.loadSettleView();
+    final groups = repo.showAllGroups();
+    final view = repo.showSettleView();
     await repo.pinnedGroups();
     return (await groups, await view);
   }

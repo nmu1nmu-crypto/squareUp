@@ -1,4 +1,7 @@
+import 'dart:convert';
 import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart' show compute;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -13,6 +16,7 @@ import 'booking.dart';
 import 'models.dart';
 import 'payout.dart';
 import 'repository.dart';
+import 'saved_copy.dart';
 import 'settle_view.dart';
 
 /// Reads and writes the Supabase schema in /supabase/migrations.
@@ -22,12 +26,125 @@ import 'settle_view.dart';
 typedef _Rows = List<Map<String, dynamic>>;
 
 class SupabaseRepository extends SquaredRepository {
-  SupabaseRepository(this._db) {
-    // Signing in, out or as someone else: nothing kept so far applies.
-    _db.auth.onAuthStateChange.listen((change) {
-      if (change.event != AuthChangeEvent.tokenRefreshed) clearKept();
-    });
+  /// [saved] keeps a copy of my groups between runs of the app.
+  SupabaseRepository(this._db, {SavedCopy? saved})
+    : _copy = saved,
+      _keptFor = _db.auth.currentUser?.id {
+    _db.auth.onAuthStateChange.listen(
+      (change) {
+        final user = change.session?.user.id;
+        if (user != _keptFor || user == null) {
+          // Signed in, out or as someone else: nothing kept so far applies.
+          _keptFor = user;
+          clearKept();
+          showingSavedFrom.value = null;
+          _forgetSaved();
+        } else if (change.event != AuthChangeEvent.tokenRefreshed &&
+            change.event != AuthChangeEvent.initialSession) {
+          clearKept();
+        }
+      },
+      // No signal while renewing the sign-in: it is tried again later.
+      onError: (_) {},
+    );
   }
+
+  final SavedCopy? _copy;
+
+  /// Whose answers are kept, on screen and on the phone.
+  String? _keptFor;
+
+  /// What the saved copy holds: the server's own rows, so it is read back
+  /// exactly like a fresh answer. Pictures aren't saved.
+  Map<String, Object?> _savedRows = {};
+
+  /// Changes to the saved copy happen one after another.
+  Future<void> _saving = Future.value();
+
+  static const _savedVersion = 1;
+
+  /// Puts back the groups from the last run, for the screens to show while
+  /// the first reads are on their way or there's no signal. Call it before
+  /// the first screen is drawn.
+  Future<void> restoreSaved() async {
+    final copy = _copy;
+    if (copy == null) return;
+    try {
+      final text = await copy.read();
+      if (text == null) return;
+      final rows = jsonDecode(text) as Map<String, dynamic>;
+      final me = _db.auth.currentUser?.id;
+      if (me == null ||
+          rows['user'] != me ||
+          rows['version'] != _savedVersion) {
+        _forgetSaved();
+        return;
+      }
+      await readDevicePins();
+      final at = DateTime.parse(rows['at'] as String);
+      final groups = _groupsFrom(rows['groups'] as Map<String, dynamic>);
+      final settings = _settingsFrom(rows['settings'] as Map<String, dynamic>);
+      final rates = _ratesFrom((rows['rates'] as List).cast());
+      final profile = rows['profile'] as Map<String, dynamic>?;
+      keepSaved('all-groups', groups, at);
+      keepSaved('settings', settings, at);
+      keepSaved(
+        'settle-view',
+        SettleView(currency: settings.settleCurrency, rates: rates),
+        at,
+      );
+      if (profile != null) {
+        keepSaved(
+          'profile',
+          _profileFrom(profile, _db.auth.currentUser, null),
+          at,
+        );
+      }
+      _savedRows = rows;
+    } catch (_) {
+      _forgetSaved(); // Unreadable: start afresh.
+    }
+  }
+
+  void _forgetSaved() {
+    _savedRows = {};
+    final copy = _copy;
+    if (copy == null) return;
+    _saving = _saving.then((_) => copy.delete()).catchError((_) {});
+  }
+
+  /// Adds fresh [rows] to the saved copy, if [user] is still signed in.
+  void _save(String? user, Map<String, Object?> rows) {
+    final copy = _copy;
+    if (copy == null || user == null || user != _db.auth.currentUser?.id) {
+      return;
+    }
+    _savedRows = {
+      ..._savedRows,
+      ...rows,
+      'user': user,
+      'version': _savedVersion,
+    };
+    final next = _savedRows;
+    // Only once there is enough to open the app with.
+    if (!['groups', 'settings', 'rates'].every(next.containsKey)) return;
+    _saving = _saving
+        .then((_) async {
+          if (!identical(next, _savedRows)) return; // A newer one follows.
+          final text = await compute(jsonEncode, next);
+          // Signed out meanwhile: the delete is already queued behind this.
+          if (identical(next, _savedRows)) await copy.write(text);
+        })
+        .catchError((_) {});
+  }
+
+  /// Settles once every change to the saved copy so far is done.
+  @visibleForTesting
+  Future<void> get savingDone => _saving;
+
+  @override
+  bool isNoSignal(Object error) =>
+      super.isNoSignal(error) || error is AuthRetryableFetchException;
 
   final SupabaseClient _db;
 
@@ -155,6 +272,7 @@ class SupabaseRepository extends SquaredRepository {
     // link (perhaps on another device) shows straight away. Offline, show
     // what we have. Sent together with the profile, to wait only once.
     final saved = _db.auth.currentUser;
+    final me = saved?.id;
     final asked = _db.auth
         .getUser()
         .then<User?>((r) => r.user ?? saved)
@@ -167,12 +285,21 @@ class SupabaseRepository extends SquaredRepository {
     final path = p['avatar_path'] as String?;
     final photos = await _images('avatars', [path]);
     final user = await asked;
+    _save(me, {'profile': p});
+    return _profileFrom(p, user, photos[path]);
+  }
+
+  static MyProfile _profileFrom(
+    Map<String, dynamic> p,
+    User? user,
+    ImageProvider? photo,
+  ) {
     final pending = user?.newEmail;
     return MyProfile(
       name: p['display_name'] as String,
       email: user?.email,
       pendingEmail: pending != null && pending.isNotEmpty ? pending : null,
-      photo: photos[path],
+      photo: photo,
       phone: p['phone'] as String?,
       timeZone: p['time_zone'] as String?,
       language: p['language'] as String? ?? 'en',
@@ -422,24 +549,29 @@ class SupabaseRepository extends SquaredRepository {
   }
 
   /// Couples who settle together, by group.
-  Future<Map<String, List<(String, String)>>> _couples(List<String> ids) async {
+  Future<Map<String, List<(String, String)>>> _couples(
+    List<String> ids,
+  ) async => _couplesBy(await _coupleRows(ids));
+
+  static Map<String, List<(String, String)>> _couplesBy(_Rows rows) => {
+    for (final e in _groupBy(rows).entries)
+      e.key: [
+        for (final r in e.value)
+          (r['member_a'] as String, r['member_b'] as String),
+      ],
+  };
+
+  Future<_Rows> _coupleRows(List<String> ids) async {
     try {
-      final rows = await _db
+      return await _db
           .from('settle_couples')
           .select('group_id, member_a, member_b')
           .inFilter('group_id', ids)
           .order('created_at');
-      return {
-        for (final e in _groupBy(rows).entries)
-          e.key: [
-            for (final r in e.value)
-              (r['member_a'] as String, r['member_b'] as String),
-          ],
-      };
     } on PostgrestException catch (e) {
       // The table arrives with migration 20261226000023. Any other error
       // must show: without the couples the amounts would be wrong.
-      if (e.code == 'PGRST205' || e.code == '42P01') return const {};
+      if (e.code == 'PGRST205' || e.code == '42P01') return const [];
       rethrow;
     }
   }
@@ -702,16 +834,20 @@ class SupabaseRepository extends SquaredRepository {
   Future<UserSettings> loadSettings() => remember('settings', _fetchSettings);
 
   Future<UserSettings> _fetchSettings() async {
+    final me = _db.auth.currentUser?.id;
     final p = await _db
         .from('profiles')
         .select('settle_currency, settle_currency_auto')
         .eq('id', _uid)
         .single();
-    return UserSettings(
-      settleCurrency: p['settle_currency'] as String,
-      auto: p['settle_currency_auto'] as bool,
-    );
+    _save(me, {'settings': p});
+    return _settingsFrom(p);
   }
+
+  static UserSettings _settingsFrom(Map<String, dynamic> p) => UserSettings(
+    settleCurrency: p['settle_currency'] as String,
+    auto: p['settle_currency_auto'] as bool,
+  );
 
   @override
   Future<void> setSettleCurrency(String currency, {bool auto = false}) async {
@@ -726,9 +862,15 @@ class SupabaseRepository extends SquaredRepository {
   Future<ExchangeRates?> loadRates() => remember('rates', _fetchRates);
 
   Future<ExchangeRates?> _fetchRates() async {
+    final me = _db.auth.currentUser?.id;
     final rows = await _db
         .from('exchange_rates')
         .select('currency, per_usd, rate_date');
+    _save(me, {'rates': rows});
+    return _ratesFrom(rows);
+  }
+
+  static ExchangeRates? _ratesFrom(_Rows rows) {
     if (rows.length < 2) return null;
     return ExchangeRates(
       base: 'USD',
@@ -759,7 +901,8 @@ class SupabaseRepository extends SquaredRepository {
     final ready = freshGroup(groupId);
     if (ready != null) return Future.value(ready);
     return remember('group:$groupId', () async {
-      final found = await _fetchDetails([groupId]);
+      final rows = await _fetchRows([groupId]);
+      final found = _groupsFrom(rows, await _pictures(rows));
       if (found.isEmpty) throw StateError('This group could not be found.');
       return found.single;
     });
@@ -769,9 +912,12 @@ class SupabaseRepository extends SquaredRepository {
   /// for each group.
   @override
   Future<List<GroupDetail>> loadAllGroups() => remember('all-groups', () async {
+    final me = _db.auth.currentUser?.id;
+    final at = DateTime.now();
     final ids = [for (final r in await _memberships()) r['group_id'] as String];
-    return (await _fetchDetails(ids))
-      ..sort((a, b) => b.summary.createdAt.compareTo(a.summary.createdAt));
+    final rows = await _fetchRows(ids);
+    _save(me, {'groups': rows, 'at': at.toUtc().toIso8601String()});
+    return _groupsFrom(rows, await _pictures(rows));
   });
 
   static const _expenseColumns =
@@ -791,10 +937,10 @@ class SupabaseRepository extends SquaredRepository {
       ((e['receipts'] as List?)?.firstOrNull as Map?)?['storage_path']
           as String?;
 
-  /// Loads the given groups with their members, expenses, payments and
+  /// The server's rows for the given groups: members, expenses, payments and
   /// balances. All the reads go out at the same time.
-  Future<List<GroupDetail>> _fetchDetails(List<String> ids) async {
-    if (ids.isEmpty) return [];
+  Future<Map<String, dynamic>> _fetchRows(List<String> ids) async {
+    if (ids.isEmpty) return {'ids': ids};
     final results = await Future.wait<Object>([
       _db
           .from('groups')
@@ -838,35 +984,63 @@ class SupabaseRepository extends SquaredRepository {
           .from('member_balances')
           .select('group_id, member_id, currency, balance_minor')
           .inFilter('group_id', ids),
-      _couples(ids),
+      _coupleRows(ids),
     ]);
-    final groupRows = results[0] as _Rows;
-    final membersBy = _groupBy(results[1] as _Rows);
+    return {
+      'ids': ids,
+      'groups': results[0],
+      'members': results[1],
+      'archives': results[2],
+      'expenses': {
+        for (final (i, rows) in (results[3] as List<_Rows>).indexed)
+          ids[i]: rows,
+      },
+      'payments': results[4],
+      'balances': results[5],
+      'couples': results[6],
+    };
+  }
+
+  static _Rows _rowsOf(Object? rows) => ((rows as List?) ?? const []).cast();
+
+  /// The pictures those rows mention: covers, receipts and profile photos.
+  Future<List<Map<String, ImageProvider>>> _pictures(
+    Map<String, dynamic> rows,
+  ) => Future.wait([
+    _images('group-images', [
+      for (final g in _rowsOf(rows['groups'])) g['image_path'] as String?,
+    ]),
+    _images('receipts', [
+      for (final list in ((rows['expenses'] as Map?) ?? const {}).values)
+        for (final e in _rowsOf(list)) _receiptPath(e),
+    ]),
+    _images('avatars', [
+      for (final m in _rowsOf(rows['members'])) _avatarPath(m),
+    ]),
+  ]);
+
+  /// The groups in [rows], newest first, fresh or from the saved copy. A
+  /// saved copy has no [pictures]: people show as initials.
+  List<GroupDetail> _groupsFrom(
+    Map<String, dynamic> rows, [
+    List<Map<String, ImageProvider>> pictures = const [{}, {}, {}],
+  ]) {
+    final ids = (rows['ids'] as List).cast<String>();
+    final membersBy = _groupBy(_rowsOf(rows['members']));
     final archived = {
-      for (final r in results[2] as _Rows) r['group_id'] as String,
+      for (final r in _rowsOf(rows['archives'])) r['group_id'] as String,
     };
     final expensesBy = {
-      for (final (i, rows) in (results[3] as List<_Rows>).indexed) ids[i]: rows,
+      for (final e in ((rows['expenses'] as Map?) ?? const {}).entries)
+        e.key as String: _rowsOf(e.value),
     };
-    final paymentsBy = _groupBy(results[4] as _Rows);
-    final balancesBy = _groupBy(results[5] as _Rows);
-    final couplesBy = results[6] as Map<String, List<(String, String)>>;
+    final paymentsBy = _groupBy(_rowsOf(rows['payments']));
+    final balancesBy = _groupBy(_rowsOf(rows['balances']));
+    final couplesBy = _couplesBy(_rowsOf(rows['couples']));
 
-    final pictures = await Future.wait([
-      _images('group-images', [
-        for (final g in groupRows) g['image_path'] as String?,
-      ]),
-      _images('receipts', [
-        for (final rows in expensesBy.values)
-          for (final e in rows) _receiptPath(e),
-      ]),
-      _images('avatars', [
-        for (final rows in membersBy.values)
-          for (final m in rows) _avatarPath(m),
-      ]),
-    ]);
-
-    final byId = {for (final g in groupRows) g['id'] as String: g};
+    final byId = {
+      for (final g in _rowsOf(rows['groups'])) g['id'] as String: g,
+    };
     return [
       for (final id in ids)
         if (byId[id] case final group?)
@@ -882,7 +1056,7 @@ class SupabaseRepository extends SquaredRepository {
             receipts: pictures[1],
             avatars: pictures[2],
           ),
-    ];
+    ]..sort((a, b) => b.summary.createdAt.compareTo(a.summary.createdAt));
   }
 
   GroupDetail _detail(

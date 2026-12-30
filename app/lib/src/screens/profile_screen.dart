@@ -103,8 +103,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<(MyProfile, UserSettings)> _load(SquaredRepository repo) async {
-    final profile = repo.loadProfile();
-    final settings = repo.loadSettings();
+    final profile = repo.showProfile();
+    final settings = repo.showSettings();
     return (await profile, await settings);
   }
 

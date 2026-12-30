@@ -7,6 +7,7 @@ import 'src/appearance.dart';
 import 'src/auth/auth_service.dart';
 import 'src/config.dart';
 import 'src/data/demo_repository.dart';
+import 'src/data/saved_copy.dart';
 import 'src/data/supabase_repository.dart';
 
 Future<void> main() async {
@@ -33,10 +34,12 @@ Future<void> main() async {
       publishableKey: AppConfig.supabasePublishableKey,
     );
     final client = Supabase.instance.client;
+    final repository = SupabaseRepository(client, saved: SavedCopy.forDevice());
+    await repository.restoreSaved();
     runApp(
       SquaredApp(
         auth: SupabaseAuthService(client),
-        repository: SupabaseRepository(client),
+        repository: repository,
         appearance: appearance,
       ),
     );

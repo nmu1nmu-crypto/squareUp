@@ -43,6 +43,7 @@ dependencies:
   squared_core:
     path: ../packages/squared_core
   shared_preferences: ^2.5.6
+  path_provider: ^2.1.7
   local_auth: ^3.0.4
   in_app_review: ^2.0.12
   package_info_plus: ^10.2.2

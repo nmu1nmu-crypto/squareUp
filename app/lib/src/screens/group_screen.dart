@@ -26,8 +26,8 @@ class GroupScreen extends StatelessWidget {
   final String groupId;
 
   Future<(GroupDetail, SettleView)> _load(SquaredRepository repo) async {
-    final group = repo.loadGroup(groupId);
-    final view = repo.loadSettleView();
+    final group = repo.showGroup(groupId);
+    final view = repo.showSettleView();
     return (await group, await view);
   }
 

@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show listEquals;
+import 'package:http/http.dart' show ClientException;
 import 'package:material_ui/material_ui.dart';
 import 'package:squared_core/squared_core.dart';
 
@@ -34,7 +36,11 @@ abstract class SquaredRepository extends ChangeNotifier {
   Future<T> remember<T>(String key, Future<T> Function() load) {
     final hit = _kept[key];
     if (hit != null && hit.fresh) return hit.future as Future<T>;
-    final kept = _Kept(load(), last: hit?.value ?? hit?.last);
+    final kept = _Kept(
+      load(),
+      last: hit?.value ?? hit?.last,
+      lastAt: hit?.arrivedAt,
+    );
     _kept[key] = kept;
     kept.future.then(
       (value) {
@@ -42,7 +48,11 @@ abstract class SquaredRepository extends ChangeNotifier {
         kept.last = null;
       },
       onError: (Object _) {
-        if (identical(_kept[key], kept)) _kept.remove(key);
+        // Tried again next time, still with the last answer to show.
+        kept.expired = true;
+        if (kept.last == null && identical(_kept[key], kept)) {
+          _kept.remove(key);
+        }
       },
     );
     return kept.future as Future<T>;
@@ -65,6 +75,75 @@ abstract class SquaredRepository extends ChangeNotifier {
     final value = hit?.value ?? hit?.last;
     return value is T ? value : null;
   }
+
+  /// Puts back an answer from an earlier run of the app, to show until the
+  /// first real one arrives. Never replaces an answer from this run.
+  @protected
+  void keepSaved(String key, Object value, DateTime at) =>
+      _kept.putIfAbsent(key, () => _Kept.saved(value, at));
+
+  /// When the groups on screen are from, while the server can't be reached.
+  /// Null when they are up to date.
+  final showingSavedFrom = ValueNotifier<DateTime?>(null);
+
+  /// Whether [error] means the server couldn't be reached, rather than that
+  /// it said no.
+  @protected
+  bool isNoSignal(Object error) =>
+      error is ClientException || error is TimeoutException;
+
+  /// [load], or without signal the last answer there was. For showing only:
+  /// anything that acts on the figures uses the plain loads.
+  Future<T> _orLast<T extends Object>(
+    Future<T> Function() load,
+    T? Function() last,
+  ) async {
+    try {
+      return await load();
+    } catch (e) {
+      final saved = isNoSignal(e) ? last() : null;
+      if (saved == null) rethrow;
+      return saved;
+    }
+  }
+
+  /// [loadAllGroups] for a screen that only shows them (see [_orLast]).
+  Future<List<GroupDetail>> showAllGroups() => _orLast(() async {
+    final groups = await loadAllGroups();
+    showingSavedFrom.value = null;
+    return groups;
+  }, _lastGroups);
+
+  List<GroupDetail>? _lastGroups() {
+    final groups = loadedAllGroups;
+    if (groups != null) {
+      showingSavedFrom.value = _kept['all-groups']?.arrivedAt;
+    }
+    return groups;
+  }
+
+  /// [loadGroup] for a screen that only shows it (see [_orLast]).
+  Future<GroupDetail> showGroup(String groupId) =>
+      _orLast(() => loadGroup(groupId), () {
+        final group = loadedGroup(groupId);
+        if (group != null && _lastGroups() == null) {
+          showingSavedFrom.value = _kept['group:$groupId']?.arrivedAt;
+        }
+        return group;
+      });
+
+  Future<SettleView> showSettleView() =>
+      _orLast(loadSettleView, () => loadedSettleView);
+
+  Future<MyProfile> showProfile() => _orLast(loadProfile, () => loadedProfile);
+
+  Future<UserSettings> showSettings() =>
+      _orLast(loadSettings, () => loadedSettings);
+
+  Future<List<ActivityEntry>> showActivity() => _orLast(loadActivity, () {
+    _lastGroups();
+    return loadedActivity;
+  });
 
   /// Has everything read again and tells open screens to reload, for example
   /// when the app comes back to the front. Screens opened meanwhile show the
@@ -136,9 +215,13 @@ abstract class SquaredRepository extends ChangeNotifier {
   /// My settings if they were loaded before (see [loadedGroup]).
   UserSettings? get loadedSettings => _latest<UserSettings>('settings');
 
-  /// My activity if it was loaded before (see [loadedGroup]).
-  List<ActivityEntry>? get loadedActivity =>
-      _latest<List<ActivityEntry>>('activity');
+  /// My activity if it, or all my groups, were loaded before (see
+  /// [loadedGroup]).
+  List<ActivityEntry>? get loadedActivity {
+    final ready = _latest<List<ActivityEntry>>('activity');
+    final groups = ready == null ? loadedAllGroups : null;
+    return groups == null ? ready : _activityOf(groups);
+  }
 
   /// All my groups if they were loaded before (see [loadedGroup]).
   List<GroupDetail>? get loadedAllGroups =>
@@ -173,7 +256,7 @@ abstract class SquaredRepository extends ChangeNotifier {
   }
 
   Future<void> _loadPins() async {
-    await _readDevicePins();
+    await readDevicePins();
     try {
       // Pins only change the order, so don't hold the screen up for long.
       await _syncPins().timeout(const Duration(seconds: 5));
@@ -182,7 +265,9 @@ abstract class SquaredRepository extends ChangeNotifier {
     }
   }
 
-  Future<void> _readDevicePins() async {
+  /// The pins saved on this device, for the account signed in.
+  @protected
+  Future<void> readDevicePins() async {
     final account = pinAccount;
     if (loadedPinnedGroups != null) return;
     final ids = await LocalPrefs.pinnedGroups(account);
@@ -539,11 +624,11 @@ abstract class SquaredRepository extends ChangeNotifier {
 
   /// Expenses and payments across all my groups, newest first.
   Future<List<ActivityEntry>> loadActivity() =>
-      remember('activity', _buildActivity);
+      remember('activity', () async => _activityOf(await loadAllGroups()));
 
-  Future<List<ActivityEntry>> _buildActivity() async {
+  static List<ActivityEntry> _activityOf(List<GroupDetail> groups) {
     final out = <ActivityEntry>[];
-    for (final g in await loadAllGroups()) {
+    for (final g in groups) {
       // Archived settled groups are hidden from every screen.
       if (g.summary.hidden) continue;
       String name(Member m) => m.isMe ? 'You' : m.name;
@@ -600,12 +685,23 @@ class SettledCleanup {
 }
 
 class _Kept {
-  _Kept(this.future, {this.last});
+  _Kept(this.future, {this.last, this.lastAt});
+
+  /// An answer from an earlier run of the app: only for showing.
+  _Kept.saved(Object this.last, DateTime this.lastAt)
+    : future = Future.value(last) {
+    expired = true;
+  }
+
   final Future<Object?> future;
 
   /// The answer before this one, shown until [value] arrives.
   Object? last;
+  final DateTime? lastAt;
   bool expired = false;
+
+  /// When the answer to show was asked for.
+  DateTime? get arrivedAt => value != null ? _at : lastAt;
   final _at = DateTime.now();
   Object? value;
   bool get fresh =>
