@@ -61,6 +61,8 @@ jobs:
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
       BUNDLE_GEMFILE: ${{ github.workspace }}/app/Gemfile
+      # The Intel Macs need longer than fastlane's 3 seconds to read the project.
+      FASTLANE_XCODEBUILD_SETTINGS_TIMEOUT: 60
     steps:
       - uses: actions/checkout@v4
 
