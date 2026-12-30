@@ -6,6 +6,7 @@ import '../app_scope.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../data/settle_view.dart';
+import '../layout.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import 'home_screen.dart'
@@ -62,7 +63,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
         title: const Text('Groups'),
         centerTitle: false,
         titleTextStyle: text.headlineMedium,
-        toolbarHeight: 68,
+        toolbarHeight: Layout.fit(context, 68, 56),
         actions: [
           IconButton(
             tooltip: 'Search expenses',
@@ -106,6 +107,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
     SettleView view,
   ) {
     final text = Theme.of(context).textTheme;
+    final side = Layout.fit(context, 20, 16);
     final overall = OverallBalance.from([
       for (final g in groups) g.summary,
     ], view);
@@ -168,7 +170,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
     return CustomScrollView(
       slivers: [
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+          padding: EdgeInsets.fromLTRB(side, 4, side, 0),
           sliver: SliverList.list(
             children: [
               // Overall balance with the filter menu.
@@ -283,7 +285,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
         // Hold a card to drag it; it is pinned where dropped. Archived
         // groups keep their place.
         SliverPadding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
+          padding: EdgeInsets.symmetric(horizontal: side),
           sliver: SliverReorderableList(
             key: const Key('groups-list'),
             itemCount: shown.length,
@@ -297,7 +299,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
             itemBuilder: (context, i) {
               final g = shown[i];
               final item = Padding(
-                padding: const EdgeInsets.only(bottom: 12),
+                padding: EdgeInsets.only(bottom: Layout.fit(context, 12, 9)),
                 child: card(g),
               );
               return archivedView
@@ -314,7 +316,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
           ),
         ),
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
+          padding: EdgeInsets.fromLTRB(side, 0, side, 32),
           sliver: SliverList.list(
             children: [
               if (shown.any((g) => g.summary.allSquare && !g.isSettled) &&

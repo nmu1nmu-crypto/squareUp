@@ -58,6 +58,9 @@ void main() {
 
   testWidgets('total cards are 15% shorter', (tester) async {
     await start(tester);
+    // The largest iPhone; smaller phones tighten the cards further.
+    tester.view.physicalSize = const Size(440, 956) * 3;
+    await tester.pumpAndSettle();
     final h = tester.getSize(find.byKey(const Key('total-card')).first).height;
     // Was 108.7 at this size.
     expect(h, closeTo(108.66 * 0.85, 1.5));
