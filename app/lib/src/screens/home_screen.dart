@@ -258,6 +258,9 @@ class _HomeBodyState extends State<_HomeBody> {
         : overall.first;
     final extra = overall.skip(1).toList();
     final converted = groups.any((g) => view.needsConversion(g.balances.keys));
+    // Smaller phones get tighter spacing, so more groups fit on screen.
+    double fit(double full, double small) => Layout.fit(context, full, small);
+    final side = fit(20, 16);
 
     return Stack(
       children: [
@@ -273,7 +276,10 @@ class _HomeBodyState extends State<_HomeBody> {
               AnimatedContainer(
                 key: const Key('home-sticky-header'),
                 duration: const Duration(milliseconds: 150),
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+                padding: EdgeInsets.symmetric(
+                  horizontal: side,
+                  vertical: fit(8, 2),
+                ),
                 decoration: BoxDecoration(
                   border: Border(
                     bottom: BorderSide(
@@ -302,7 +308,7 @@ class _HomeBodyState extends State<_HomeBody> {
                     slivers: [
                       // The greeting scrolls away...
                       SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+                        padding: EdgeInsets.fromLTRB(side, fit(14, 6), side, 0),
                         sliver: SliverList.list(
                           children: [
                             // A long name shrinks to fit rather than wrapping.
@@ -312,18 +318,18 @@ class _HomeBodyState extends State<_HomeBody> {
                               child: Text(
                                 greeting(DateTime.now(), data.firstName),
                                 style: text.headlineMedium?.copyWith(
-                                  fontSize: 32,
+                                  fontSize: fit(32, 26),
                                 ),
                               ),
                             ),
-                            const SizedBox(height: 4),
+                            SizedBox(height: fit(4, 2)),
                             Text(
                               "Here's your balance overview",
                               style: text.bodyLarge?.copyWith(
                                 color: context.sq.mutedInk,
                               ),
                             ),
-                            const SizedBox(height: 16),
+                            SizedBox(height: fit(16, 8)),
                           ],
                         ),
                       ),
@@ -334,7 +340,12 @@ class _HomeBodyState extends State<_HomeBody> {
                           key: const Key('home-sticky-totals'),
                           color: context.sq.canvas,
                           child: Padding(
-                            padding: const EdgeInsets.fromLTRB(20, 6, 20, 10),
+                            padding: EdgeInsets.fromLTRB(
+                              side,
+                              fit(6, 4),
+                              side,
+                              fit(10, 6),
+                            ),
                             child: Row(
                               children: [
                                 Expanded(
@@ -370,7 +381,7 @@ class _HomeBodyState extends State<_HomeBody> {
                         ),
                       ),
                       SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
+                        padding: EdgeInsets.symmetric(horizontal: side),
                         sliver: SliverList.list(
                           children: [
                             for (final b in extra)
@@ -394,19 +405,19 @@ class _HomeBodyState extends State<_HomeBody> {
                                   ),
                                 ),
                               ),
-                            const SizedBox(height: 16),
+                            SizedBox(height: fit(16, 8)),
                             SectionHeader(
                               'Your Groups',
                               onAction: () => context.go('/groups'),
                             ),
-                            const SizedBox(height: 12),
+                            SizedBox(height: fit(12, 8)),
                             if (groups.isEmpty) _EmptyGroups(),
                           ],
                         ),
                       ),
                       // Hold a card to drag it; it is pinned where dropped.
                       SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                        padding: EdgeInsets.fromLTRB(side, 0, side, 12),
                         sliver: SliverReorderableList(
                           key: const Key('home-groups'),
                           itemCount: cards.length,
@@ -423,7 +434,7 @@ class _HomeBodyState extends State<_HomeBody> {
                               key: ValueKey('home-group-${g.summary.id}'),
                               index: i,
                               child: Padding(
-                                padding: const EdgeInsets.only(bottom: 12),
+                                padding: EdgeInsets.only(bottom: fit(12, 9)),
                                 child: _homeCard(
                                   g,
                                   view,
@@ -443,7 +454,12 @@ class _HomeBodyState extends State<_HomeBody> {
               if (data.pendingPayments > 0)
                 Container(
                   key: const Key('home-settle-footer'),
-                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 10),
+                  padding: EdgeInsets.fromLTRB(
+                    side,
+                    fit(8, 6),
+                    side,
+                    fit(10, 8),
+                  ),
                   color: context.sq.canvas,
                   child: _SettleBanner(count: data.pendingPayments),
                 ),
@@ -493,7 +509,9 @@ class TotalCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final accent = owed ? context.sq.green : context.sq.roseAccent;
+    double fit(double full, double small) => Layout.fit(context, full, small);
     final amountStyle = text.headlineMedium!.copyWith(
+      fontSize: fit(28, 25),
       fontFeatures: const [FontFeature.tabularFigures()],
     );
     final amountHeight =
@@ -503,8 +521,7 @@ class TotalCard extends StatelessWidget {
     final zero = amount.isZero;
     final card = Container(
       key: Key(zero ? 'total-card-zero' : 'total-card'),
-      // 15% shorter than the original 16/18 padding and 8 gap.
-      padding: const EdgeInsets.fromLTRB(16, 14, 12, 11),
+      padding: EdgeInsets.fromLTRB(fit(16, 14), fit(14, 11), 12, fit(11, 9)),
       decoration: BoxDecoration(
         color: zero
             ? context.sq.card
@@ -543,7 +560,7 @@ class TotalCard extends StatelessWidget {
                 ),
             ],
           ),
-          const SizedBox(height: 11),
+          SizedBox(height: fit(11, 6)),
           Row(
             children: [
               Expanded(
@@ -758,8 +775,9 @@ class GroupCard extends StatelessWidget {
     final g = group;
     final total = view.myTotal(g);
     final others = g.myBalances.where((b) => b.currency != view.currency);
+    double fit(double full, double small) => Layout.fit(context, full, small);
     return SoftCard(
-      padding: const EdgeInsets.all(12),
+      padding: EdgeInsets.all(fit(12, 10)),
       color: settled ? context.sq.settledCard : null,
       // Two-pane layout: the group open on the right is outlined.
       outline: OpenGroup.of(context) == g.id ? context.sq.green : null,
@@ -770,14 +788,14 @@ class GroupCard extends StatelessWidget {
           Row(
             children: [
               SizedBox(
-                width: 76,
-                height: 66,
+                width: fit(76, 64),
+                height: fit(66, 56),
                 child: GroupCover.of(
                   g,
                   borderRadius: BorderRadius.circular(14),
                 ),
               ),
-              const SizedBox(width: 14),
+              SizedBox(width: fit(14, 12)),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -806,7 +824,9 @@ class GroupCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '${g.memberCount} members',
+                      g.memberCount == 1
+                          ? '1 member'
+                          : '${g.memberCount} members',
                       style: text.bodyMedium?.copyWith(
                         color: context.sq.mutedInk,
                       ),
@@ -840,7 +860,7 @@ class GroupCard extends StatelessWidget {
           if (g.iAmSquare && details.isNotEmpty)
             Padding(
               key: const Key('still-outstanding'),
-              padding: const EdgeInsets.only(left: 90, top: 8),
+              padding: EdgeInsets.only(left: _textInset(context), top: 8),
               child: Text(
                 'Still outstanding',
                 style: text.labelMedium?.copyWith(
@@ -851,7 +871,7 @@ class GroupCard extends StatelessWidget {
             ),
           for (final p in details)
             Padding(
-              padding: const EdgeInsets.only(left: 90, top: 6),
+              padding: EdgeInsets.only(left: _textInset(context), top: 6),
               child: _OwesLine(p),
             ),
           if (archiveHint)
@@ -872,6 +892,10 @@ class GroupCard extends StatelessWidget {
   }
 }
 
+/// Lines text under a group card's name: the cover's width plus the gap.
+double _textInset(BuildContext context) =>
+    Layout.fit(context, 76, 64) + Layout.fit(context, 14, 12);
+
 /// A one-line tip under a group card, like "Swipe left to archive".
 class _SwipeHint extends StatelessWidget {
   const _SwipeHint({super.key, required this.icon, required this.text});
@@ -881,7 +905,7 @@ class _SwipeHint extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(left: 90, top: 6),
+      padding: EdgeInsets.only(left: _textInset(context), top: 6),
       child: Row(
         children: [
           Icon(icon, size: 16, color: context.sq.greenDark),
@@ -1004,13 +1028,16 @@ class _SettleBanner extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
         onTap: () => context.go('/settle'),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          padding: EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: Layout.fit(context, 14, 9),
+          ),
           child: Row(
             children: [
               Container(
                 key: const Key('settle-banner-icon'),
-                width: 40,
-                height: 40,
+                width: Layout.fit(context, 40, 36),
+                height: Layout.fit(context, 40, 36),
                 decoration: BoxDecoration(
                   color: context.sq.green,
                   shape: BoxShape.circle,
@@ -1028,7 +1055,9 @@ class _SettleBanner extends StatelessWidget {
                   children: [
                     Text(
                       'Settle with Friends',
-                      style: text.titleMedium?.copyWith(fontSize: 19),
+                      style: text.titleMedium?.copyWith(
+                        fontSize: Layout.fit(context, 19, 17),
+                      ),
                     ),
                     Text(
                       count == 1

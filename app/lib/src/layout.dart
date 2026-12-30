@@ -15,6 +15,19 @@ abstract final class Layout {
 
   static bool isWide(BuildContext context) =>
       MediaQuery.sizeOf(context).width >= wideWidth;
+
+  /// A size that is [full] on the largest phones and eases down to [small]
+  /// on phones about 360 points wide or 800 tall.
+  ///
+  /// For spacing, panels and headings only: everyday text keeps its size on
+  /// every phone, and the phone's own text-size setting still applies.
+  static double fit(BuildContext context, double full, double small) {
+    final size = MediaQuery.sizeOf(context);
+    final narrow = (430 - size.width) / 70;
+    final short = (940 - size.height) / 140;
+    final t = (narrow > short ? narrow : short).clamp(0.0, 1.0);
+    return full + (small - full) * t;
+  }
 }
 
 /// Says whether pages below it sit in the right-hand pane, next to the

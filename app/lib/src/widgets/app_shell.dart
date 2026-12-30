@@ -73,7 +73,7 @@ class AppShell extends StatelessWidget {
               child: SafeArea(
                 top: false,
                 child: SizedBox(
-                  height: 68,
+                  height: Layout.fit(context, 68, 62),
                   child: Row(
                     children: [
                       for (final t in _tabs.take(2))
@@ -124,10 +124,9 @@ class _AddButton extends StatelessWidget {
           key: const Key('nav-add'),
           customBorder: const CircleBorder(),
           onTap: onTap,
-          child: const SizedBox(
-            width: 56,
-            height: 56,
-            child: Icon(Icons.add_rounded, color: Colors.white, size: 32),
+          child: SizedBox.square(
+            dimension: Layout.fit(context, 56, 52),
+            child: const Icon(Icons.add_rounded, color: Colors.white, size: 32),
           ),
         ),
       ),
@@ -200,6 +199,10 @@ class _Tab extends StatelessWidget {
           const SizedBox(height: 3),
           Text(
             tab.label,
+            // One line, so large text never outgrows the bar.
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.visible,
             style: TextStyle(
               color: color,
               fontSize: 12,
