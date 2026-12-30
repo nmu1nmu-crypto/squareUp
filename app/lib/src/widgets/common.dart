@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:squared_core/squared_core.dart';
 
@@ -286,13 +288,27 @@ class GroupCover extends StatelessWidget {
     );
   }
 
-  Widget _stock() => Image.asset(
-    sport?.coverAsset ?? kind.coverAsset,
-    fit: BoxFit.cover,
-    width: double.infinity,
-    height: double.infinity,
-    errorBuilder: (_, _, _) => _art(),
+  Widget _stock() => LayoutBuilder(
+    builder: (context, box) => Image.asset(
+      sport?.coverAsset ?? kind.coverAsset,
+      fit: BoxFit.cover,
+      width: double.infinity,
+      height: double.infinity,
+      cacheWidth: _decodeWidth(box, MediaQuery.devicePixelRatioOf(context)),
+      errorBuilder: (_, _, _) => _art(),
+    ),
   );
+
+  /// How wide to decode a stock photo to fill [box], so a thumbnail doesn't
+  /// hold the full picture in memory. The photos are at most twice as wide as
+  /// tall. In steps, so nearly equal sizes share one picture; null means full
+  /// size, which is also right for anything from 1000 pixels up.
+  static int? _decodeWidth(BoxConstraints box, double pixelRatio) {
+    if (!box.hasBoundedWidth || !box.hasBoundedHeight) return null;
+    final width = math.max(box.maxWidth, box.maxHeight * 2) * pixelRatio;
+    final step = (width / 250).ceil() * 250;
+    return step == 0 || step >= 1000 ? null : step;
+  }
 
   Widget _art() => CustomPaint(
     painter: CoverArtPainter(kind),

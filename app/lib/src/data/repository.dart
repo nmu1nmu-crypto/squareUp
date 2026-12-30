@@ -34,10 +34,13 @@ abstract class SquaredRepository extends ChangeNotifier {
   Future<T> remember<T>(String key, Future<T> Function() load) {
     final hit = _kept[key];
     if (hit != null && hit.fresh) return hit.future as Future<T>;
-    final kept = _Kept(load());
+    final kept = _Kept(load(), last: hit?.value ?? hit?.last);
     _kept[key] = kept;
     kept.future.then(
-      (value) => kept.value = value,
+      (value) {
+        kept.value = value;
+        kept.last = null;
+      },
       onError: (Object _) {
         if (identical(_kept[key], kept)) _kept.remove(key);
       },
@@ -54,9 +57,29 @@ abstract class SquaredRepository extends ChangeNotifier {
     return value is T ? value : null;
   }
 
-  /// Drops everything kept and tells open screens to reload, for example
-  /// when the app comes back to the front.
-  void refresh() => notifyListeners();
+  /// The latest answer that arrived for [key], however old, for a screen to
+  /// show while a new one loads. Null after a write, so nobody ever sees
+  /// their own change missing.
+  T? _latest<T>(String key) {
+    final hit = _kept[key];
+    final value = hit?.value ?? hit?.last;
+    return value is T ? value : null;
+  }
+
+  /// Has everything read again and tells open screens to reload, for example
+  /// when the app comes back to the front. Screens opened meanwhile show the
+  /// last answer until the new one arrives.
+  void refresh() {
+    for (final k in _kept.values) {
+      k.expired = true;
+    }
+    _sparing = true;
+    try {
+      notifyListeners();
+    } finally {
+      _sparing = false;
+    }
+  }
 
   /// Forgets everything kept without telling anyone.
   @protected
@@ -86,23 +109,40 @@ abstract class SquaredRepository extends ChangeNotifier {
     }
   }
 
-  /// The group if it is already loaded, so a screen can show it straight
-  /// away without a loading spinner.
+  /// The group if it was loaded before, so a screen can show it straight
+  /// away without a loading spinner. It may be out of date: show it only
+  /// while [loadGroup] fetches the current one.
   GroupDetail? loadedGroup(String groupId) =>
+      freshGroup(groupId) ??
+      _latest<List<GroupDetail>>('all-groups')
+          ?.where((g) => g.summary.id == groupId)
+          .firstOrNull ??
+      _latest<GroupDetail>('group:$groupId');
+
+  /// The group if it was loaded in the last [keepFor].
+  @protected
+  GroupDetail? freshGroup(String groupId) =>
       peek<GroupDetail>('group:$groupId') ??
       peek<List<GroupDetail>>('all-groups')
           ?.where((g) => g.summary.id == groupId)
           .firstOrNull;
 
-  /// The settle view if it is already loaded.
-  SettleView? get loadedSettleView => peek<SettleView>('settle-view');
+  /// The settle view if it was loaded before (see [loadedGroup]).
+  SettleView? get loadedSettleView => _latest<SettleView>('settle-view');
 
-  /// My profile if it is already loaded.
-  MyProfile? get loadedProfile => peek<MyProfile>('profile');
+  /// My profile if it was loaded before (see [loadedGroup]).
+  MyProfile? get loadedProfile => _latest<MyProfile>('profile');
 
-  /// All my groups if they are already loaded.
+  /// My settings if they were loaded before (see [loadedGroup]).
+  UserSettings? get loadedSettings => _latest<UserSettings>('settings');
+
+  /// My activity if it was loaded before (see [loadedGroup]).
+  List<ActivityEntry>? get loadedActivity =>
+      _latest<List<ActivityEntry>>('activity');
+
+  /// All my groups if they were loaded before (see [loadedGroup]).
   List<GroupDetail>? get loadedAllGroups =>
-      peek<List<GroupDetail>>('all-groups');
+      _latest<List<GroupDetail>>('all-groups');
 
   /// The account pins are saved to, or null to keep them on this device only.
   @protected
@@ -560,11 +600,16 @@ class SettledCleanup {
 }
 
 class _Kept {
-  _Kept(this.future);
+  _Kept(this.future, {this.last});
   final Future<Object?> future;
+
+  /// The answer before this one, shown until [value] arrives.
+  Object? last;
+  bool expired = false;
   final _at = DateTime.now();
   Object? value;
-  bool get fresh => DateTime.now().difference(_at) < SquaredRepository.keepFor;
+  bool get fresh =>
+      !expired && DateTime.now().difference(_at) < SquaredRepository.keepFor;
 }
 
 /// A suggested payment that involves me, with the group it belongs to.
