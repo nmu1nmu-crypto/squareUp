@@ -170,6 +170,12 @@ class PrivacyScreen extends StatelessWidget {
                       'phone contacts are never uploaded.',
                 ),
                 point(
+                  Icons.cloud_off_rounded,
+                  'Works without signal',
+                  'A copy of your groups is kept on your phone, so they show '
+                      'even offline. It is removed when you sign out.',
+                ),
+                point(
                   Icons.face_rounded,
                   'Face ID stays on your phone',
                   'The app lock uses your phone\'s own Face ID or passcode. '

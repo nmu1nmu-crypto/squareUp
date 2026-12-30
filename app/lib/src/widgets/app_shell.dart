@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../layout.dart';
 import '../theme.dart';
+import 'no_signal_bar.dart';
 
 /// Bottom tab bar: Home, Groups, (+), Activity, Profile.
 class AppShell extends StatelessWidget {
@@ -51,16 +52,23 @@ class AppShell extends StatelessWidget {
     // The shell keeps its place in the tree in both layouts, so folding or
     // unfolding an iPhone Duo keeps every tab's pages and scroll position.
     return Scaffold(
-      body: Row(
+      body: Column(
         children: [
-          if (wide)
-            _SideBar(
-              key: const ValueKey('side-bar'),
-              current: shell.currentIndex,
-              onTab: _go,
-              onAdd: () => context.push(_addLocation(context)),
+          Expanded(
+            child: Row(
+              children: [
+                if (wide)
+                  _SideBar(
+                    key: const ValueKey('side-bar'),
+                    current: shell.currentIndex,
+                    onTab: _go,
+                    onAdd: () => context.push(_addLocation(context)),
+                  ),
+                Expanded(key: const ValueKey('shell'), child: shell),
+              ],
             ),
-          Expanded(key: const ValueKey('shell'), child: shell),
+          ),
+          const NoSignalBar(),
         ],
       ),
       bottomNavigationBar: wide

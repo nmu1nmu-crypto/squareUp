@@ -103,7 +103,10 @@ class DemoAuthService extends AuthService {
 
 class SupabaseAuthService extends AuthService {
   SupabaseAuthService(this._client) {
-    _client.auth.onAuthStateChange.listen((_) => notifyListeners());
+    _client.auth.onAuthStateChange.listen(
+      (_) => notifyListeners(),
+      onError: (_) {}, // No signal while renewing the sign-in.
+    );
   }
 
   final SupabaseClient _client;

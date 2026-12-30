@@ -40,7 +40,12 @@ class _HomeScreenState extends State<HomeScreen> {
     final country =
         WidgetsBinding.instance.platformDispatcher.locale.countryCode;
     if (country == null) return;
-    final settings = await repo.loadSettings();
+    final UserSettings settings;
+    try {
+      settings = await repo.loadSettings();
+    } catch (_) {
+      return; // No signal: checked again next time the app opens.
+    }
     final wanted = currencyForCountry(country);
     if (settings.auto && settings.settleCurrency != wanted) {
       await repo.setSettleCurrency(wanted, auto: true);
@@ -48,11 +53,11 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<_HomeData> _load(SquaredRepository repo) async {
-    final groups = repo.loadAllGroups();
-    final view = repo.loadSettleView();
+    final groups = repo.showAllGroups();
+    final view = repo.showSettleView();
     // Asked for with the rest, not after the pins: Home waits for it too.
     final profile = repo
-        .loadProfile()
+        .showProfile()
         .then<MyProfile?>((p) => p)
         .catchError((_) => null);
     await repo.pinnedGroups();
