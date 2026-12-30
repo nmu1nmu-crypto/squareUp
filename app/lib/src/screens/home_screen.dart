@@ -50,11 +50,12 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<_HomeData> _load(SquaredRepository repo) async {
     final groups = repo.loadAllGroups();
     final view = repo.loadSettleView();
-    await repo.pinnedGroups();
+    // Asked for with the rest, not after the pins: Home waits for it too.
     final profile = repo
         .loadProfile()
         .then<MyProfile?>((p) => p)
         .catchError((_) => null);
+    await repo.pinnedGroups();
     return _data(await groups, await view, await profile);
   }
 

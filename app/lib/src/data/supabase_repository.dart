@@ -38,6 +38,16 @@ class SupabaseRepository extends SquaredRepository {
   /// the image cache instead of being downloaded again on every reload.
   final _signed = <String, (ImageProvider, DateTime)>{};
 
+  /// Decodes a photo no bigger than it is ever drawn, so a full-size picture
+  /// doesn't fill the memory for a small circle. One size per bucket: each
+  /// size would be downloaded separately. Receipts stay sharp for zooming.
+  static ImageProvider _sized(String bucket, ImageProvider image) =>
+      switch (bucket) {
+        'avatars' => ResizeImage(image, width: 256),
+        'group-images' => ResizeImage(image, width: 1200),
+        _ => image,
+      };
+
   /// Signed links for private storage files, by path. Missing ones are left
   /// out so a broken file never breaks a screen.
   Future<Map<String, ImageProvider>> _images(
@@ -65,7 +75,7 @@ class SupabaseRepository extends SquaredRepository {
           .from(bucket)
           .createSignedUrlsResult(wanted, lifetime.inSeconds);
       for (final u in urls.whereType<SignedUrlSuccess>()) {
-        final image = NetworkImage(u.signedUrl);
+        final image = _sized(bucket, NetworkImage(u.signedUrl));
         _signed['$bucket/${u.path}'] = (image, now.add(lifetime));
         out[u.path] = image;
       }
@@ -141,6 +151,14 @@ class SupabaseRepository extends SquaredRepository {
   Future<MyProfile> loadProfile() => remember('profile', _fetchProfile);
 
   Future<MyProfile> _fetchProfile() async {
+    // Ask the server, not the saved sign-in: an email change confirmed by
+    // link (perhaps on another device) shows straight away. Offline, show
+    // what we have. Sent together with the profile, to wait only once.
+    final saved = _db.auth.currentUser;
+    final asked = _db.auth
+        .getUser()
+        .then<User?>((r) => r.user ?? saved)
+        .catchError((Object _) => saved);
     final p = await _db
         .from('profiles')
         .select('display_name, avatar_path, phone, time_zone, language')
@@ -148,14 +166,7 @@ class SupabaseRepository extends SquaredRepository {
         .single();
     final path = p['avatar_path'] as String?;
     final photos = await _images('avatars', [path]);
-    // Ask the server, not the saved sign-in: an email change confirmed by
-    // link (perhaps on another device) shows straight away.
-    var user = _db.auth.currentUser;
-    try {
-      user = (await _db.auth.getUser()).user ?? user;
-    } catch (_) {
-      // Offline: show what we have.
-    }
+    final user = await asked;
     final pending = user?.newEmail;
     return MyProfile(
       name: p['display_name'] as String,
@@ -745,7 +756,7 @@ class SupabaseRepository extends SquaredRepository {
   @override
   Future<GroupDetail> loadGroup(String groupId) {
     // Already loaded with all the others (Home and Groups load them all).
-    final ready = loadedGroup(groupId);
+    final ready = freshGroup(groupId);
     if (ready != null) return Future.value(ready);
     return remember('group:$groupId', () async {
       final found = await _fetchDetails([groupId]);

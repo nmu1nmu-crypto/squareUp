@@ -108,8 +108,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return (await profile, await settings);
   }
 
+  /// Already loaded (Home reads both), so the tab opens without a spinner.
+  (MyProfile, UserSettings)? _ready(SquaredRepository repo) {
+    final profile = repo.loadedProfile;
+    final settings = repo.loadedSettings;
+    return profile == null || settings == null ? null : (profile, settings);
+  }
+
   Future<void> _changePhoto() async {
-    final photo = await pickPhoto(context);
+    final photo = await pickPhoto(
+      context,
+      maxSide: 512, // Only ever shown as a small circle.
+    );
     if (photo == null || !mounted) return;
     await AppScope.of(context).repository.setMyPhoto(photo);
   }
@@ -276,6 +286,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         listenable: scope.repository,
         builder: (context, _) => FutureBuilder<(MyProfile, UserSettings)>(
           future: _load(scope.repository),
+          initialData: _ready(scope.repository),
           builder: (context, snap) {
             if (!snap.hasData) return LoadingOrError(snap);
             final (me, s) = snap.data!;

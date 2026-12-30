@@ -4,10 +4,12 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Asks camera or library (unless [source] is given) and returns JPEG bytes,
-/// scaled down so uploads stay small. Null if the person cancels.
+/// scaled down to [maxSide] pixels so uploads stay small. Null if the person
+/// cancels.
 Future<Uint8List?> pickPhoto(
   BuildContext context, {
   ImageSource? source,
+  double maxSide = 1600,
 }) async {
   source ??= await showModalBottomSheet<ImageSource>(
     context: context,
@@ -34,8 +36,8 @@ Future<Uint8List?> pickPhoto(
   try {
     final file = await ImagePicker().pickImage(
       source: source,
-      maxWidth: 1600,
-      maxHeight: 1600,
+      maxWidth: maxSide,
+      maxHeight: maxSide,
       imageQuality: 80,
     );
     return await file?.readAsBytes();

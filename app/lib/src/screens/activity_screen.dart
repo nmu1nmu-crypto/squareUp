@@ -48,6 +48,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
         listenable: repo,
         builder: (context, _) => FutureBuilder<List<ActivityEntry>>(
           future: repo.loadActivity(),
+          initialData: repo.loadedActivity,
           builder: (context, snap) {
             if (!snap.hasData) return LoadingOrError(snap);
             final all = snap.data!;
