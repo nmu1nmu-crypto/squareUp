@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'android_text.dart';
 import 'app_scope.dart';
 import 'appearance.dart';
 import 'auth/auth_service.dart';
@@ -320,7 +321,8 @@ class _SquaredAppState extends State<SquaredApp> with WidgetsBindingObserver {
           darkTheme: _dark,
           themeMode: mode,
           routerConfig: _router,
-          builder: (context, child) => AppLockGate(child: child!),
+          builder: (context, child) =>
+              AndroidText(child: AppLockGate(child: child!)),
         ),
       ),
     );
