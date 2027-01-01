@@ -155,10 +155,37 @@ links and the banner on squareup365.com start working by themselves.
 
 ## 3. Google Play Console (Android)
 
-Your account is a new personal account, so Google requires a **closed test
-with at least 12 testers opted in for 14 days in a row** before it unlocks
-Production. Start this as early as possible; everything below can be filled
-in while it runs.
+The Play account is a verified **organisation** account, so the 12-tester,
+14-day closed test (only for personal accounts made after Nov 2023) does not
+apply: an internal test is enough before sending to Production review.
+
+Package name: `app.squareup.split` (permanent). Version name comes from
+`pubspec.yaml`; version code is the "Android to Google Play" run number.
+
+**First upload** (Test and release › Testing › Internal testing): upload the
+`.aab` from that workflow run's artifact by hand (Google requires the first
+one to be manual) and accept **Play App Signing** with a Google-generated
+key. Then, from Test and release › App integrity › App signing:
+- **SHA-1 of the app signing key** → Google Cloud console (project
+  670014183051) › APIs & Services › Credentials › Create OAuth client ID ›
+  Android, package `app.squareup.split`. Without it, Google sign-in fails on
+  installs from Play. (Optionally a second Android client with the upload
+  key's SHA-1, for builds installed straight from GitHub.)
+- **SHA-256 of the app signing key** → GitHub repo variable
+  `PLAY_SIGNING_SHA256`, then re-run the website deploy, so invite links open
+  the app (`/.well-known/assetlinks.json`).
+
+**Push on Android** needs Firebase: add an Android app `app.squareup.split`
+to a Firebase project (the existing Google Cloud project works), put its
+`google-services.json` contents in the GitHub secret `GOOGLE_SERVICES_JSON`,
+and a Firebase service-account key in the Supabase secret
+`FCM_SERVICE_ACCOUNT_JSON`. Builds without the secret work, just without
+push.
+
+**Later uploads by CI:** a Google Cloud service account with access to the
+app in Play Console › Users and permissions; its JSON key goes in the GitHub
+secret `PLAY_SERVICE_ACCOUNT_JSON`, and repo variable `PLAY_RELEASE_STATUS`
+= `completed` once the app has been rolled out once.
 
 **Store listing** (Grow › Store presence › Main store listing)
 - App name: `squareUp365: Split Bills` (30 characters max)
@@ -174,7 +201,8 @@ in while it runs.
 - App access: "All or some functionality is restricted" › add the review
   account's email and password, with the note "Tap 'Sign in with a
   password' on the first screen."
-- Ads: No ads.
+- Ads: No ads. Advertising ID: No (no ads or analytics SDKs; if Play flags
+  the AD_ID permission in the bundle, tell us before answering).
 - Content rating: category "Utility, productivity, communication or
   other", answer No to everything.
 - Target audience: 18 and over (keeps the app out of the Families rules).
@@ -186,15 +214,17 @@ in while it runs.
     info: User payment info (optional bank details under Get paid), Other
     financial info. Messages: Emails (booking emails people forward).
     Photos and videos: Photos. App activity: Other user-generated content.
-    (this covers reports people send too). Device or other IDs: the notification token. Do not tick Contacts: they
-    stay on the phone. For each: collected, not shared,
+    (this covers reports people send too). Device or other IDs: the
+    notification token. **Contacts: tick it.** The address book is read on
+    the phone, but the name of a contact someone picks is saved as a group
+    member (phone numbers and emails are not uploaded). For each: collected, not shared,
     processing not ephemeral, optional except Email and User IDs (required),
     purpose **App functionality** and **Account management**.
 - Financial features: "My app doesn't provide any financial features"
   (squareUp365 only records debts between friends; it moves no money).
 - Government app: No. Health: none.
 
-**Closed test:** Test and release › Testing › Closed testing › create a
-track, upload the build (or promote the internal one), add at least 12
-testers by email list or Google Group, roll out, and share the opt-in link.
-After 14 days, Dashboard › Apply for production access.
+**Release:** once the internal build works on a phone (sign in with Google,
+Apple and email, open an invite link), Test and release › Production ›
+Create new release › add the same build from the library › Send for review.
+Countries: all, or start with the UK.
