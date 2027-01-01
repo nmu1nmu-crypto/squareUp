@@ -121,11 +121,20 @@ platform :ios do
       UI.user_error!("Apple rejected build #{build.version} (#{build.processing_state}); check App Store Connect email")
     end
 
-    detail = build.get_build_beta_details.first
-    UI.message("Build #{build.version} internal testing state: #{detail&.internal_build_state}")
-    if detail&.internal_build_state == "MISSING_EXPORT_COMPLIANCE"
-      UI.user_error!("Build #{build.version} needs the export compliance answer in App Store Connect")
+    client = Spaceship::ConnectAPI
+    version = build.pre_release_version&.version
+    UI.message("Build #{build.version} (app version #{version}): processing=#{build.processing_state} " \
+               "expired=#{build.expired} encryption_answer=#{build.uses_non_exempt_encryption.inspect}")
+
+    if build.uses_non_exempt_encryption.nil?
+      # Info.plist says ITSAppUsesNonExemptEncryption=false, but record the
+      # answer on the build too so it can't sit at "Missing Compliance".
+      client.patch_builds(build_id: build.id, attributes: { usesNonExemptEncryption: false })
+      UI.success("Answered export compliance for build #{build.version} (no non-exempt encryption)")
     end
+
+    detail = Spaceship::ConnectAPI::Build.get(build_id: build.id, includes: "buildBetaDetail").build_beta_detail
+    UI.message("Build #{build.version} internal testing state: #{detail&.internal_build_state}")
 
     groups = app.get_beta_groups.select(&:is_internal_group)
     if groups.empty?
@@ -134,13 +143,25 @@ platform :ios do
         "add yourself, then run this again."
       )
     end
-    manual = groups.reject(&:has_access_to_all_builds)
-    groups.select(&:has_access_to_all_builds).each do |g|
-      UI.message("Group '#{g.name}' gets every build automatically")
-    end
-    unless manual.empty?
-      build.add_beta_groups(beta_groups: manual)
-      UI.success("Added build #{build.version} to #{manual.map(&:name).join(', ')}")
+    groups.each do |g|
+      in_group = client.get_builds_for_beta_group(group_id: g.id).to_models.map(&:id)
+      testers = client.get_beta_testers(filter: { betaGroups: g.id }).to_models
+      UI.message("Group '#{g.name}': automatic=#{g.has_access_to_all_builds} " \
+                 "has_build=#{in_group.include?(build.id)} testers=#{testers.size}")
+      testers.each do |t|
+        UI.message("  tester #{t.first_name} #{t.last_name} state=#{t.beta_tester_state} " \
+                   "installed=#{t.installed_cf_bundle_short_version_string} (#{t.installed_cf_bundle_version})")
+      end
+      UI.important("Group '#{g.name}' has no testers; add yourself in App Store Connect") if testers.empty?
+      next if in_group.include?(build.id)
+
+      begin
+        build.add_beta_groups(beta_groups: [g])
+        UI.success("Added build #{build.version} to '#{g.name}'")
+      rescue StandardError => e
+        # Groups with automatic distribution may refuse a manual add.
+        UI.message("Not added to '#{g.name}' by hand: #{e.message}")
+      end
     end
     UI.success("Build #{build.version} is ready in TestFlight")
   end
