@@ -64,5 +64,5 @@ void main() {
     final h = tester.getSize(find.byKey(const Key('total-card')).first).height;
     // Was 108.7 at this size.
     expect(h, closeTo(108.66 * 0.85, 1.5));
-  });
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 }
