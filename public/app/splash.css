@@ -1,0 +1,9 @@
+/* Shown while the app loads; Flutter draws over it once it starts. */
+html, body { margin: 0; height: 100%; background: #F7F7FA; }
+@media (prefers-color-scheme: dark) { html, body { background: #0A0F0D; } }
+#splash { position: fixed; inset: 0; display: grid; place-items: center; }
+#splash img { border-radius: 22px; box-shadow: 0 12px 40px rgba(6, 78, 59, .25); }
+@media (prefers-reduced-motion: no-preference) {
+  #splash img { animation: pulse 1.6s ease-in-out infinite; }
+}
+@keyframes pulse { 50% { transform: scale(.94); opacity: .8; } }

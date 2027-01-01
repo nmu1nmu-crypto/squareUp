@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.squareup.split",
+      "sha256_cert_fingerprints": ["C5:E0:A7:6C:BC:64:B3:D9:9E:8E:99:01:42:52:3D:CD:15:3A:3B:B1:EA:EB:1D:5A:09:0A:CF:CC:45:B1:F2:01","BD:C7:44:18:0A:C3:70:C6:3B:C2:17:36:CD:31:DE:E8:31:EE:E5:36:C7:B0:21:DE:F9:5A:72:6B:45:49:9E:AA","10:17:19:86:FF:C1:94:F6:AD:3A:D0:DD:52:4A:69:81:81:7B:B6:E3:1B:F0:05:58:DA:68:F8:E5:9B:02:7B:0E","2F:EF:B4:FE:51:24:E1:04:17:87:DA:12:EE:EB:E0:5D:B2:E5:6C:59:47:08:F1:9F:01:89:52:CD:96:06:80:20"]
+    }
+  }
+]

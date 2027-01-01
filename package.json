@@ -1,0 +1,16 @@
+{
+  "name": "squareup365-website",
+  "version": "1.0.0",
+  "private": true,
+  "description": "squareUp365.com: the squareUp365 website (download page, product site, help, privacy, terms, group invites).",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "UNLICENSED"
+}
